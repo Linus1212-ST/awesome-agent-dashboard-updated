@@ -105,9 +105,11 @@ def _fold(d: dict, st: FileState) -> None:
         text = _text_of((d.get("message") or {}).get("content"))
         if text.strip():
             st.prompts += 1
-            st.last_prompt = redact(text, 1500)
+            # P9 (the owner, 2026-12-13: "do it"): prompts kept whole up to 20,000 characters; at 1,500 the Sessions
+            # tab showed long owner messages ending with "…" (a cut-dots wall)
+            st.last_prompt = redact(text, 20000)
             if not st.first_prompt:
-                st.first_prompt = redact(text, 1500)
+                st.first_prompt = redact(text, 20000)
     elif kind == "assistant":
         m = d.get("message") or {}
         u = m.get("usage") or {}

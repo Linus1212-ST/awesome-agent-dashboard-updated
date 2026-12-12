@@ -531,3 +531,34 @@ td.small { white-space: normal; overflow: visible; text-overflow: clip; overflow
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 main.main:focus { outline: none; }
 aside.side:focus { outline: none; }
+
+/* P9 (the owner, 2026-12-13: "do it"): the wall fails left after P8. Measured on all tabs, before and after on one load:
+   cut 26 -> 4, spill 34 -> 7, split 12 -> 8, no wall grew. */
+
+/* 1. Run pictures: a column never wider than its section; captions wrap whole */
+.run-pics { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
+.run-pic figcaption { overflow-wrap: break-word; }
+
+/* 3. Office bridge labels: a bridge name stays one word */
+.of-field .of-lab.bridge b { white-space: nowrap; }
+
+/* 4. Selects in a table are as wide as their picked text (the owner, 2026-12-13: "Push P9 with B"); max-content sized them to the
+   longest option (Runner 348 px, step table 1,649 px in 548 px); field-sizing: content gives 105 px and 1,249 px. The table scrolls
+   inside its section (P7) */
+.sec-body td select { field-sizing: content; min-width: 0; }
+
+/* 5. Section heads wrap: when the head is narrow, its count line goes under the title instead of running out */
+.sec-head { flex-wrap: wrap; }
+.sec-title { flex: 1 1 12em; }
+.sec-extra { min-width: 0; overflow-wrap: break-word; }
+
+/* 6. Run cards at least 22rem (were 340 px, about 10 words at the 30 px text) and their buttons wrap */
+.run-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+.actions { flex-wrap: wrap; }
+.run-card .actions button, .fork-box .actions button { white-space: normal; max-width: 100%; }
+
+/* 7. Legends and tags: a legend item wraps inside the box; "Recommended" stays one word */
+.board-legend span { white-space: normal; }
+.tag { white-space: nowrap; }
+/* P9: the picked step's title whole beside its short select */
+.step-pick-title { flex: 1 1 12em; }
