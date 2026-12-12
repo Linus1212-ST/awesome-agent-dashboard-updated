@@ -264,7 +264,7 @@ export function Dashboard() {
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
 
-      <aside className="side" hidden={panes.leftHidden}>
+      <aside className="side" hidden={panes.leftHidden} tabIndex={-1}>
         <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>

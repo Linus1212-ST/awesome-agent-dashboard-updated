@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { getSettings } from "./prefs";
 
 const KEY = "aad.sections";
@@ -43,7 +43,29 @@ export function Section({
   const foldAll = useContext(FoldAll);
   const [isOpen, setOpen] = useState<boolean>(() => (main ? true : foldAll ? false : remembered()[id] ?? (getSettings().foldDefault ? false : open)));
 
+  // T6 (the owner, 2026-12-13: "T1b + T2b + T6"): the head that was clicked stays where it was on screen. The browser's
+  // scroll anchoring moved the UX check head up 284 px on unfold; anchoring stays on for the rest of the page, because
+  // with it off a live update above pushed the view 300 px (Runs, desk and phone; K:	mp	6checknchor.json).
+  const head = useRef<HTMLButtonElement>(null);
+  const keep = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const y0 = keep.current;
+    keep.current = null;
+    const el = head.current;
+    if (y0 === null || !el) return;
+    const fix = () => {
+      const dy = el.getBoundingClientRect().top - y0;
+      if (Math.abs(dy) < 1) return;
+      let sc: HTMLElement | null = el.parentElement;
+      while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      (sc ?? document.scrollingElement ?? document.documentElement).scrollTop += dy;
+    };
+    fix();
+    requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); // the anchoring step runs with the next frames
+  }, [isOpen]);
+
   function toggle() {
+    keep.current = head.current?.getBoundingClientRect().top ?? null;
     const next = !isOpen;
     setOpen(next);
     try {
@@ -56,7 +78,7 @@ export function Section({
   return (
     <section className={(isOpen ? "sec open" : "sec") + (stale ? " stale" : "")} title={stale}>
       <div className="sec-wrap">
-        <button className="sec-head" onClick={toggle} aria-expanded={isOpen}>
+        <button ref={head} className="sec-head" onClick={toggle} aria-expanded={isOpen}>
           <span className="chev" aria-hidden="true">
             ▸
           </span>
