@@ -68,6 +68,13 @@ describe("plan staleness", () => {
 });
 
 describe("panel layout", () => {
+  it("never folds a panel where the page stacks (phone and up to 900 px)", () => {
+    for (const w of [390, 560, 900]) {
+      const s = fit({ ...DEFAULT_LAYOUT, left: 700, right: 700 }, w, 32);
+      expect([s.leftHidden, s.rightHidden, s.folded.length]).toEqual([false, false, 0]);
+    }
+    expect(fit({ ...DEFAULT_LAYOUT, rightHidden: true }, 390).rightHidden).toBe(true);
+  });
   it("clamps a panel between 180 px and 60% of the window", () => {
     expect(clampWidth(50, 1200)).toBe(180);
     expect(clampWidth(900, 1200)).toBe(720);

@@ -41,7 +41,11 @@ export const MAIN_MIN = 22; // rem: about 40 characters of the page's text
 export const FOLD_AT = 240; // base px (15rem): narrower than this, a panel folds instead of being squeezed
 const GUT = 6;
 export type Shown = { left: number; right: number; leftHidden: boolean; rightHidden: boolean; folded: ("left" | "right")[] };
+// At STACK_AT px and below the page stacks (styles.css @media (max-width: 900px)): one column, no handles and no hide
+// buttons, so nothing folds there. Before this, a 390 px phone folded both panels and showed an empty page (2026-12-13).
+export const STACK_AT = 900;
 export function fit(l: Layout, windowWidth: number, root = 16): Shown {
+  if (windowWidth <= STACK_AT) return { left: l.left, right: l.right, leftHidden: l.leftHidden, rightHidden: l.rightHidden, folded: [] };
   const base = (px: number) => (px * 16) / root, px = (b: number) => (b * root) / 16;
   const hidden = { left: l.leftHidden, right: l.rightHidden };
   const folded: ("left" | "right")[] = [];
