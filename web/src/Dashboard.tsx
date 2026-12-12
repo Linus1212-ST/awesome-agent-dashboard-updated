@@ -2,7 +2,7 @@ import { BoxTag } from "./boxLook";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SelectAsk } from "./SelectAsk";
 import { QUOTE_EVENT, type QuoteAsk } from "./quote";
-import { DEFAULT_LAYOUT, clampWidth, gridColumns, loadLayout, saveLayout, type Layout } from "./layout";
+import { DEFAULT_LAYOUT, fit, gridColumns, loadLayout, maxWidth, MIN_PANEL, saveLayout, type Layout } from "./layout";
 import { SettingsSide, SettingsView } from "./Settings";
 import { OfficeTab } from "./OfficeTab";
 import { useSettings, type TabId } from "./prefs";
@@ -132,13 +132,27 @@ export function Dashboard() {
   const [layout, setLayout] = useState<Layout>(loadLayout);
   useEffect(() => saveLayout(layout), [layout]);
   const resetLayout = () => setLayout({ ...DEFAULT_LAYOUT });
+  // what is drawn for this window (layout.ts fit): panels fold when the window is narrow, widths are cut to what fits
+  const [winW, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; // widths are base px (layout.ts)
+  const panes = fit(layout, winW, rootPx);
+  // show or hide a panel; showing one the narrow window folded pins it, and the other one folds instead
+  const togglePanel = (side: "left" | "right") => setLayout((l) => {
+    const hiddenKey = side === "left" ? "leftHidden" : "rightHidden", pinKey = side === "left" ? "leftPinned" : "rightPinned";
+    const otherPin = side === "left" ? "rightPinned" : "leftPinned";
+    const isShown = side === "left" ? !panes.leftHidden : !panes.rightHidden;
+    return isShown ? { ...l, [hiddenKey]: true, [pinKey]: false } : { ...l, [hiddenKey]: false, [pinKey]: panes.folded.includes(side), [otherPin]: false };
+  });
   const drag = (side: "left" | "right") => (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const startX = e.clientX, start = layout[side];
-    const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; // widths are base px (layout.ts)
+    // the drag starts from the width as drawn, so the edge follows the pointer 1:1 from the first move
+    const startX = e.clientX, start = panes[side], max = maxWidth(panes, side, window.innerWidth, rootPx);
     const move = (ev: PointerEvent) => {
-      const dx = ((ev.clientX - startX) * 16) / root;
-      setLayout((l) => ({ ...l, [side]: clampWidth(side === "left" ? start + dx : start - dx, window.innerWidth, root) }));
+      const dx = ((ev.clientX - startX) * 16) / rootPx;
+      const want = side === "left" ? start + dx : start - dx;
+      // both widths are stored as drawn, so the other panel's cut width does not scale this one back down
+      setLayout((l) => ({ ...l, left: panes.left, right: panes.right, [side]: Math.round(Math.max(MIN_PANEL, Math.min(max, want))) }));
     };
     const up = () => (window.removeEventListener("pointermove", move), window.removeEventListener("pointerup", up));
     window.addEventListener("pointermove", move);
@@ -202,10 +216,10 @@ export function Dashboard() {
 
   return (
     <div className={phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app"}
-      style={{ gridTemplateColumns: gridColumns(layout) }}>
+      style={{ gridTemplateColumns: gridColumns(panes) }}>
       <header className="top">
-        <button className="chip panel-btn" title={layout.leftHidden ? "Show the left panel" : "Hide the left panel"}
-          onClick={() => setLayout((l) => ({ ...l, leftHidden: !l.leftHidden }))}>{layout.leftHidden ? "›" : "‹"}</button>
+        <button className="chip panel-btn" title={panes.leftHidden ? (panes.folded.includes("left") ? "Show the left panel (the window is narrow: the right one folds)" : "Show the left panel") : "Hide the left panel"}
+          onClick={() => togglePanel("left")}>{panes.leftHidden ? "›" : "‹"}</button>
         <strong>Agent dashboard</strong>
         {source.source === "none" && <span className="stat wait-fg" data-boxes="none">no bridge plugged in · no data</span>}
         {source.source === "off" && (
@@ -246,11 +260,11 @@ export function Dashboard() {
         <button className="right" onClick={() => signOut(auth)}>
           Sign out
         </button>
-        <button className="chip panel-btn" title={layout.rightHidden ? "Show the right panel" : "Hide the right panel"}
-          onClick={() => setLayout((l) => ({ ...l, rightHidden: !l.rightHidden }))}>{layout.rightHidden ? "‹" : "›"}</button>
+        <button className="chip panel-btn" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
+          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
 
-      <aside className="side" hidden={layout.leftHidden}>
+      <aside className="side" hidden={panes.leftHidden}>
         <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
@@ -328,7 +342,7 @@ export function Dashboard() {
         </>
         )}
       </aside>
-      <div className="gutter gl" hidden={layout.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
+      <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
       <main className="main" ref={mainRef} tabIndex={-1}>
         {(source.source === "off" || source.source === "none") && tab !== "money" && tab !== "rates" && tab !== "settings" && (
@@ -393,10 +407,10 @@ export function Dashboard() {
           </>
         )}
       </main>
-      <div className="gutter gr" hidden={layout.rightHidden} onPointerDown={drag("right")} title="Drag to resize the right panel" />
+      <div className="gutter gr" hidden={panes.rightHidden} onPointerDown={drag("right")} title="Drag to resize the right panel" />
       <FileViewer />
 
-      <section className="usage" hidden={layout.rightHidden}>
+      <section className="usage" hidden={panes.rightHidden}>
         <Section id="usage.health" title="Bridge health" extra={`${bridgeSum.on.length} of ${bridgeSum.total} on · each pinged every 20 s`}>
           <HealthPanel b={bridges} jobs={jobs ?? []} />
         </Section>
