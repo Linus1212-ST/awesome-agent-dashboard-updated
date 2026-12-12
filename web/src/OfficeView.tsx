@@ -138,7 +138,7 @@ export function OfficeRoom({ p, turn, replay }: { p: OfficePlan; turn?: Turn; re
   const sceneKey = sc ? sc.a : NOW;
   useEffect(() => {
     const L = live.current;
-    L.pp = 0; L.snap = true; L.playing = !!sc && !getSettings().reduceMotion;
+    L.pp = 0; L.snap = true; L.playing = !!sc && !getSettings().reduceMotion && !matchMedia("(prefers-reduced-motion: reduce)").matches; // T4: the system setting too
     setSelected(null);
   }, [sceneKey]);
 

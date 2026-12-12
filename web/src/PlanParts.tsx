@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { useSource } from "./fs";
+import { announce } from "./announce";
 import { PlanReading } from "./PlanReading";
 import { notRead } from "./data";
 import {
@@ -795,6 +796,10 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
   const step = rows.find((r) => r.id === id);
   const on = chain?.state === "on";
   const going = runs.some((r) => r.planId === plan.id && r.stepId === id && (r.status === "new" || r.status === "running"));
+  // T7 (the owner, 2026-12-12: "All five"): the click shows at once; "Starting" until the run shows as going (15 s at most)
+  const [starting, setStarting] = useState("");
+  useEffect(() => { if (going || !starting) return; const t = setTimeout(() => setStarting(""), 15000); return () => clearTimeout(t); }, [going, starting]);
+  useEffect(() => { if (going) setStarting(""); }, [going]);
   const left = rows.filter((r) => !done(r.id)).length;
   const w = step ? pickOf(picks, step.id, prefs, plan.machine) : null;
   const fail = (e: { code?: string }) => setError(String(e?.code ?? e));
@@ -814,8 +819,8 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       <select value={id} onChange={(e) => setPick(e.target.value)} aria-label="step">
         {rows.map((r) => <option key={r.id} value={r.id}>{r.id} · {done(r.id) ? "done" : "not done"} · {r.title.slice(0, 40)}</option>)}
       </select>
-      <button className="primary" disabled={!step || going}
-        onClick={() => step && w && runStep(plan, step, harness, w, needs[step.id]).catch(fail)}>{going ? `${id} running` : `Run step ${id}`}</button>
+      <button className="primary" disabled={!step || going || starting === id}
+        aria-busy={starting === id} onClick={() => { if (!step || !w) return; setStarting(id); runStep(plan, step, harness, w, needs[step.id]).then(() => announce(`Step ${id} started`), (e) => { setStarting(""); fail(e); }); }}>{going ? `${id} running` : starting === id ? `Starting ${id}…` : `Run step ${id}`}</button>
       {on ? (
         <button className="danger" onClick={() => stopChain(plan.id).catch(fail)}>{chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (

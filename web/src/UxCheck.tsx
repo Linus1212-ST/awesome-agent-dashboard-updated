@@ -2,6 +2,7 @@
 // session on the picked bridge that runs the ui-ux agent: the uxlab gate measures every tab at desktop and phone size
 // against the readability walls, and the session posts one review card with the fails and its fix proposals. It
 // builds nothing (dec:704, the owner: "Agent proposes, you approve").
+import { announce } from "./announce";
 import { useState } from "react";
 import { startRun } from "./data";
 import { RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
@@ -29,6 +30,7 @@ export function UxCheck() {
     try {
       await startRun(t.box, path, UX_PROMPT, { model: t.model, effort: t.effort }, true);
       setMsg("UX check started: it shows on the Runs tab, and its review card comes to the inbox.");
+      announce("UX check started");
     } catch (e) {
       setMsg(String((e as { code?: string }).code ?? e));
     }

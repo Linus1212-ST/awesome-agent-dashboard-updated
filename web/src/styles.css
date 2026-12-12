@@ -83,8 +83,8 @@ td { padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
   width: min(560px, 100%); max-height: 80vh; overflow: auto; text-align: left; }
 .modal h3 { margin: 0 0 0.5rem; }
 .plan-name-input { width: 100%; box-sizing: border-box; }
-.plan-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; overflow-wrap: anywhere; }
-.del-list { padding-left: 1.125rem; margin: 0.375rem 0; overflow-wrap: anywhere; }
+.plan-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; overflow-wrap: break-word; }
+.del-list { padding-left: 1.125rem; margin: 0.375rem 0; overflow-wrap: break-word; }
 .row-btns { display: flex; gap: 0.5rem; justify-content: flex-end; }
 button.danger { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }
 .sec-wrap { display: flex; align-items: flex-start; gap: 0.25rem; }
@@ -145,7 +145,7 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 button.pill { padding: 0.0625rem 0.625rem; border-radius: 999px; font-size: 0.8125rem; border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 button.pill.wait { background: var(--wait); color: var(--wait-fg); border-color: var(--wait-fg); }
 .dot.wait { background: var(--wait); border-color: var(--wait); }
-.options { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.options { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); } /* P7: grids in rem, so they grow with the text */
 .options.wide { grid-template-columns: 1fr; }
 .option-wrap { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
 .option-wrap > .option { width: 100%; }
@@ -236,7 +236,7 @@ select { width: 100%; font: inherit; padding: 0.375rem 0.5rem; border-radius: 8p
 .legend { list-style: none; margin: 0.375rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 .legend li { display: flex; align-items: center; gap: 0.375rem; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
-.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem 0.75rem; margin: 0.5rem 0 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.5rem 0.75rem; margin: 0.5rem 0 0; }
 .stats div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.375rem 0.5rem; }
 .stats dt { margin: 0; }
 .stats dd { margin: 0; font-weight: 600; }
@@ -331,11 +331,11 @@ td + td { padding-left: 0.75rem; }
 .ledger h4 { margin: 0.875rem 0 0.25rem; }
 .ledger-lock { border: 1px solid var(--live); border-radius: 8px; padding: 0.375rem 0.625rem; color: var(--live); }
 .ledger-lock.locked { border-color: var(--wait-fg); color: var(--wait-fg); }
-.ledger-lock ul { margin: 0.25rem 0 0; padding-left: 1.125rem; overflow-wrap: anywhere; }
+.ledger-lock ul { margin: 0.25rem 0 0; padding-left: 1.125rem; overflow-wrap: break-word; }
 .ledger-rows, .ledger-rounds { list-style: none; padding-left: 0; margin: 0; }
-.ledger-rows li { border: 1px solid var(--line, #3a3a3a); border-left: 3px solid var(--wait-fg); border-radius: 8px; padding: 0.375rem 0.625rem; margin: 0.375rem 0; overflow-wrap: anywhere; }
+.ledger-rows li { border: 1px solid var(--line, #3a3a3a); border-left: 3px solid var(--wait-fg); border-radius: 8px; padding: 0.375rem 0.625rem; margin: 0.375rem 0; overflow-wrap: break-word; }
 .ledger-rows li.done { border-left-color: var(--live); }
-.ledger-rounds li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.ledger-rounds li { margin: 0.25rem 0; overflow-wrap: break-word; }
 .ledger-words { margin: 0.25rem 0; }
 .ledger .pill.wait { border-color: var(--wait-fg); color: var(--wait-fg); }
 .ledger .chips { margin-top: 0.25rem; align-items: center; }
@@ -345,7 +345,7 @@ td + td { padding-left: 0.75rem; }
 .gen-kind { margin: 0.375rem 0; border: 1px solid var(--line, #3a3a3a); border-radius: 8px; padding: 0.25rem 0.625rem; }
 .gen-kind summary { cursor: pointer; }
 .gen-files { list-style: none; padding-left: 0.25rem; }
-.gen-files li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.gen-files li { margin: 0.25rem 0; overflow-wrap: break-word; }
 
 /* The plan's Generated section (GeneratedView.tsx): approved files, pictures inline. */
 .gen-figure { margin: 0.625rem 0; }
@@ -358,7 +358,7 @@ td + td { padding-left: 0.75rem; }
 .pill.phase { border-color: var(--accent); color: var(--accent); }
 .status-bar { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
 .status-bar .chips { margin: 0.25rem 0; }
-.board { display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); gap: 0.5rem; overflow-x: auto; margin: 0.5rem 0; }
+.board { display: grid; grid-template-columns: repeat(6, minmax(11rem, 1fr)); gap: 0.5rem; overflow-x: auto; margin: 0.5rem 0; }
 .board-col { border: 1px solid var(--line); border-radius: 10px; padding: 0.375rem; min-height: 60px; }
 .board-head { font-weight: 600; font-size: 0.8125rem; margin-bottom: 0.375rem; }
 .board-card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.375rem; margin-bottom: 0.375rem; cursor: pointer; }
@@ -374,11 +374,13 @@ td + td { padding-left: 0.75rem; }
 .health table td:first-child { padding-right: 0.75rem; }
 .bridge-picks { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.5rem; }
 .bridge-picks .chip.on .dot { border-color: var(--bg); }
-.health td.num { overflow-wrap: anywhere; }
+.health td.num { overflow-wrap: break-word; }
 
 /* Settings classes (index.html aadApplySettings). Density on desktop (wider than 560 px) and on the phone, each its own. */
 html.tnum body { font-variant-numeric: tabular-nums; }
 html.rm *, html.rm *::before, html.rm *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+/* T4 (the owner, 2026-12-12: "All five"): the system's reduced-motion setting stops animations too, not only Settings > Reduce (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 html.hc { --muted: color-mix(in srgb, var(--fg) 85%, var(--bg)); --line: color-mix(in srgb, var(--fg) 45%, var(--bg)); }
 html.w-wide .main > * { max-width: 75rem; margin-left: auto; margin-right: auto; }
 html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: auto; }
@@ -432,7 +434,7 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 .run-target .prov-why { flex-basis: 100%; }
 .run-target .pick-full { flex-basis: 100%; overflow-wrap: break-word; } /* P1: the long part of the picks, under them, whole */
 .run-with { flex-wrap: wrap; }
-.pick-full { margin: 0 0 0.375rem; overflow-wrap: anywhere; }
+.pick-full { margin: 0 0 0.375rem; overflow-wrap: break-word; }
 .run-target.compact { margin: 0 0 0 0.375rem; display: inline-flex; }
 .run-target.compact select, .run-target.compact .chip { font-size: 0.6875rem; padding: 0 0.25rem; }
 .run-with .run-target { margin: 0; }
@@ -441,7 +443,7 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 .file-picker .file-list { max-height: 14rem; overflow-y: auto; }
 .file-picker .file-list label, .file-picker .file-list p { display: block; margin: 0.125rem 0; }
 .file-picker .picked { margin: 0.125rem 0; word-break: break-all; }
-.model-score { overflow-wrap: anywhere; margin: 0.25rem 0 1.75rem; }
+.model-score { overflow-wrap: break-word; margin: 0.25rem 0 1.75rem; }
 
 /* hayaku avatar packs (Settings › hayaku avatar) */
 .pack { margin: 0.75rem 0; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }

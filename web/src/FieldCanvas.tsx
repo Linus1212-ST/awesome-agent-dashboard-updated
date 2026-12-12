@@ -33,7 +33,7 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
   useEffect(() => {
     const cv = cvRef.current!, box = boxRef.current!, labs = labsRef.current!, g = cv.getContext("2d")!;
     const labels: Record<string, HTMLDivElement> = {}, widths: Record<string, number> = {};
-    const still = getSettings().reduceMotion;
+    const still = getSettings().reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches; // T4: the system setting too
     let raf = 0, seen: Record<string, 1> = {};
     const R = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
     const lab = (id: string, cls: string, top: string, bottom: string, x: number, y: number, w: number, W: number, H: number, bc = "") => {

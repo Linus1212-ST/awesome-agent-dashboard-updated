@@ -15,7 +15,7 @@
 .sec-body > h2:first-child { margin-top: 0; }
 .sec .sec { background: var(--bg); }
 
-.md { font-size: 0.875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.md { font-size: 0.875rem; line-height: 1.6; overflow-wrap: break-word; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md blockquote, .md pre, .md table { margin: 0 0 0.625rem; }
@@ -91,7 +91,7 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 @media (max-width: 560px) {
   .sec-wrap { flex-wrap: wrap; }
   .sec-wrap > .sec-head { flex: 1 1 100%; }
-  .sec-wrap > .sec-head .sec-title { white-space: normal; overflow-wrap: anywhere; }
+  .sec-wrap > .sec-head .sec-title { white-space: normal; overflow-wrap: break-word; }
   .sec-wrap > .step-tools, .sec-wrap > .step-actions { padding: 0 0.625rem 0.5rem 2.125rem; margin-left: 0; }
 }
 
@@ -102,7 +102,7 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
    the extra wraps below it; a tap leaves no hover colour behind. */
 @media (max-width: 560px) {
   .sec-head { flex-wrap: wrap; }
-  .sec-head > .sec-title { flex: 1 1 calc(100% - 30px); white-space: normal; overflow-wrap: anywhere; }
+  .sec-head > .sec-title { flex: 1 1 calc(100% - 30px); white-space: normal; overflow-wrap: break-word; }
   .sec-head > .sec-extra { flex: 1 1 100%; padding-left: 1.625rem; }
 }
 @media (hover: none) { .sec-head:hover { background: transparent; } }
@@ -158,19 +158,19 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 .plan-folders label { display: flex; flex-direction: column; gap: 0.25rem; }
 .plan-folders textarea { width: 100%; box-sizing: border-box; padding: 0.375rem 0.5rem; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: inherit; resize: vertical; }
 .run-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0.5rem; align-items: start; }
-.run-card { border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+.run-card { border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; min-width: 0; overflow-wrap: break-word; }
 .run-card.on { border-color: var(--accent, #2fbf9b); border-width: 2px; }
 .run-card .actions { flex-wrap: wrap; }
 .run-card .actions button { white-space: nowrap; flex: 0 1 auto; max-width: 100%; }
 .run-card p { margin: 0.125rem 0; }
 .run-report { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0.375rem 0; padding: 0.25rem 0; }
 .put-box { border-top: 1px solid var(--line); margin-top: 0.375rem; padding-top: 0.375rem; }
-.copy-row { padding: 0.375rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.copy-row { padding: 0.375rem 0; border-top: 1px solid var(--line); overflow-wrap: break-word; }
 .copy-row:first-child { border-top: 0; }
 .check-chip { display: inline-block; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
 .check-chip.pass { background: var(--live); color: var(--bg); }
 .check-chip.fail { background: var(--bad); color: var(--bg); }
-.check-out { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.check-out { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: break-word; }
 /* the owner, 2026-12-04: a resizable box for the check output; drag the corner, scroll inside */
 .resize-box { resize: vertical; overflow: auto; min-height: 2.5em; margin-top: 0.25rem; padding: 0 0.375rem; border: 1px solid var(--line); border-radius: 6px; }
 .resize-box > .check-out { margin: 0; }
@@ -212,13 +212,13 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 /* F5: the LLM check's findings, each with its disposition (Findings.tsx) */
 .findings { margin: 0.375rem 0; padding: 0.375rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; }
 .findings-list { margin: 0.25rem 0 0; padding-left: 1.1rem; }
-.findings-list > li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.findings-list > li { margin: 0.25rem 0; overflow-wrap: break-word; }
 .disp-chip { display: inline-block; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: var(--bg); }
 .disp-chip.confirmed { background: var(--bad); }
 .disp-chip.fixed { background: var(--live); }
 .disp-chip.rejected { background: var(--muted, #888); }
 .evidence-pic img { width: 100%; height: auto; display: block; cursor: zoom-in; }
-.evidence-pic figcaption { padding: 0.25rem 0.125rem 0; overflow-wrap: anywhere; }
+.evidence-pic figcaption { padding: 0.25rem 0.125rem 0; overflow-wrap: break-word; }
 @media (max-width: 560px) { .evidence-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Run reports (2026-11-15, "A + exact report fields"): the board keeps its columns, a sorted reply line keeps its depth */
@@ -290,17 +290,17 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .kb-line .warn { color: var(--wait-fg); font-weight: bold; }
 
 /* F2 session headline on a run row */
-.run-head .headline { display: block; flex-basis: 100%; font-size: 0.8rem; font-weight: normal; margin-top: 0.15rem; white-space: normal; overflow-wrap: anywhere; }
+.run-head .headline { display: block; flex-basis: 100%; font-size: 0.8rem; font-weight: normal; margin-top: 0.15rem; white-space: normal; overflow-wrap: break-word; }
 .run-head .headline progress { width: 4rem; height: 0.5rem; margin-left: 0.3rem; vertical-align: middle; }
 .run-head .headline.stale { color: var(--wait-fg); }
-.run-head .end-guard { display: block; flex-basis: 100%; font-size: 0.8rem; font-weight: bold; margin-top: 0.15rem; white-space: normal; overflow-wrap: anywhere; color: var(--wait-fg); }
+.run-head .end-guard { display: block; flex-basis: 100%; font-size: 0.8rem; font-weight: bold; margin-top: 0.15rem; white-space: normal; overflow-wrap: break-word; color: var(--wait-fg); }
 .sec-title:has(.headline) { white-space: normal; }
 
 /* Source chips on the report board (plan 44fc4979 s3; the owner's picks 2026-11-19 "Source chip per line", "Open under
    the line", "Red chip now, refuse after s6"): chips on the same line (rule B5), full text opens under it (rule B6). */
 .src-line { margin: 0.15rem 0; }
 .src-row { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
-.src-text { flex: 1 1 0; min-width: 0; }
+.src-text { flex: 1 1 16em; min-width: min(16em, 100%); } /* P7 (the owner, 2026-12-12: "Build and push P7"): the text keeps 16em before the source chips share its row; past that the chips wrap under it (was 0: 12 chips squeezed "Next" to one letter per line) */
 .src-text p { margin: 0; }
 .src-text > p, .src-text p:only-child { margin: 0; display: inline; }
 .src-bullet > .src-row::before { content: "•"; color: var(--second); flex: 0 0 auto; }
@@ -313,7 +313,7 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .src-chip.k-bad { border-color: var(--bad); }
 .src-open { margin: 0.3rem 0 0.5rem 0.6rem; padding: 0.4rem 0.7rem; border-left: 3px solid var(--muted); background: var(--bg);
   border-radius: 0 6px 6px 0; font-size: 0.88rem; }
-.src-head { font-weight: bold; color: var(--second); margin: 0 0 0.2rem; overflow-wrap: anywhere; }
+.src-head { font-weight: bold; color: var(--second); margin: 0 0 0.2rem; overflow-wrap: break-word; }
 .src-lines { white-space: pre-wrap; font-size: 0.8rem; margin: 0.2rem 0; max-height: 22rem; overflow: auto; }
 .src-lines .hit { background: var(--line); display: block; }
 .src-md { max-height: 30rem; overflow: auto; font-size: 0.88rem; }
@@ -379,7 +379,7 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .of-hud { display: flex; flex-wrap: wrap; gap: 0.375rem; font-size: 0.75rem; margin: 0.25rem 0 0.5rem; }
 .of-chip { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 0.125rem 0.5rem; }
 .of-chip b { color: var(--muted); font-weight: 600; margin-right: 0.4em; }
-.of-chip.plan { flex: 1 1 100%; overflow-wrap: anywhere; }
+.of-chip.plan { flex: 1 1 100%; overflow-wrap: break-word; }
 .of-chip.hot { border-color: var(--wait-fg); color: var(--wait-fg); }
 .of-pbar { display: block; height: 0.375rem; background: var(--line); border-radius: 3px; margin: 0.25rem 0 0.125rem; overflow: hidden; }
 .of-pbar i { display: block; height: 100%; background: var(--live); }
@@ -389,7 +389,7 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .of-tag { position: absolute; right: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.72); color: #2fbf9b; font-size: 0.6875rem; line-height: 1.3; padding: 2px 8px; border-radius: 4px; border: 1px solid #2fbf9b; }
 .of-cap { position: absolute; transform: translate(-50%, -50%); color: #f8f8f8; font-weight: 700; font-size: 0.6875rem; line-height: 1.25; white-space: nowrap; pointer-events: none; }
 /* P4 (the owner, 2026-12-12: "Layout makes room (code)"): a label wraps inside its width and shows all its text; FieldCanvas grows the room to hold it */
-.of-lab { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1.25; font-size: 0.6875rem; cursor: pointer; white-space: normal; overflow-wrap: anywhere; pointer-events: auto; color: #d8d8e4; }
+.of-lab { position: absolute; transform: translateX(-50%); text-align: center; line-height: 1.25; font-size: 0.6875rem; cursor: pointer; white-space: normal; overflow-wrap: break-word; pointer-events: auto; color: #d8d8e4; }
 .of-lab[hidden] { display: none; }
 .of-lab b, .of-lab span { display: block; }
 .of-lab.working b { color: #2fbf9b; }
@@ -402,8 +402,8 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .of-bar input[type="range"] { flex: 1 1 12rem; min-width: 8rem; }
 .of-when { font-size: 0.8125rem; margin: 0.25rem 0; }
 .of-legend { list-style: none; margin: 0.25rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.125rem 1rem; font-size: 0.75rem; color: var(--muted); }
-.of-pick { margin: 0.5rem 0 0; padding: 0.375rem 0.625rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
-.of-row { padding: 0.375rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.of-pick { margin: 0.5rem 0 0; padding: 0.375rem 0.625rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow-wrap: break-word; }
+.of-row { padding: 0.375rem 0; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 .of-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; margin-right: 0.4em; background: #666; }
 .of-dot.working, .of-dot.done { background: #2fbf9b; }
 .of-dot.needs, .of-dot.review { background: #e0a33a; }
@@ -419,9 +419,9 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
    table scrolls sideways), and a code block in markdown still scrolls sideways. */
 .main, .side, .usage, .modal { overflow-wrap: break-word; }
 .step-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
-.step-card { min-width: 0; overflow-wrap: anywhere; }
-.board-box, .run-report, .result-report, .stepcheck, .src-open, .file-change { overflow-wrap: anywhere; }
-textarea, .resize-box, .quote, .diff, .src-lines, .check-out, .viewer-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-card { min-width: 0; overflow-wrap: break-word; }
+.board-box, .run-report, .result-report, .stepcheck, .src-open, .file-change { overflow-wrap: break-word; }
+textarea, .resize-box, .quote, .diff, .src-lines, .viewer-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea, input, select { max-width: 100%; }
 /* Phones draw no resize corner: phoneBox.ts sizes each text box to its text, up to 40% of the visible screen (the
    owner, 2026-12-08: "on mobile the input textbox is not resize, I need to place it on the screen good enough to stay
@@ -524,3 +524,9 @@ td.small { white-space: normal; overflow: visible; text-overflow: clip; overflow
 /* P1 (W2 select text): the play session's model box is as wide as its short name, never squeezed by its row */
 [data-play-open] select { width: auto; field-sizing: content; max-width: 100%; }
 [data-play-open] label { flex: 0 0 auto; max-width: 100%; }
+
+/* P7: a table wider than its section scrolls inside the section instead of running out of it */
+.sec-body table { display: block; max-width: 100%; overflow-x: auto; }
+/* T3: the live region is read aloud, not shown; T1: the main area takes focus after a tab change without a ring */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+main.main:focus { outline: none; }

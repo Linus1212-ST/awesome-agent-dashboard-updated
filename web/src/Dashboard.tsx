@@ -285,7 +285,7 @@ export function Dashboard() {
         ) : tab === "office" ? (
           <>
             <div className="pad"><StartForm machines={machines ?? []} /></div>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "plans" ? (
@@ -293,7 +293,7 @@ export function Dashboard() {
             <div className="pad">
               <StartForm machines={machines ?? []} plan />
             </div>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "inbox" ? (
@@ -330,7 +330,7 @@ export function Dashboard() {
       </aside>
       <div className="gutter gl" hidden={layout.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
-      <main className="main" ref={mainRef}>
+      <main className="main" ref={mainRef} tabIndex={-1}>
         {(source.source === "off" || source.source === "none") && tab !== "money" && tab !== "rates" && tab !== "settings" && (
           <p className="bad" data-no-data>
             {source.source === "none" ? "No bridge is plugged in: there is no data to show, and an empty list here does not mean none exists. Plug one in under Bridge health."

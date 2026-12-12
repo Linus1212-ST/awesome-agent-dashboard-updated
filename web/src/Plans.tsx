@@ -30,7 +30,7 @@ import { usePhone } from "./phone";
 const when = (iso: string) => dt(iso);
 const roundName = (n: number) => (n === 0 ? "Questions before v1" : `Questions on v${n}`);
 
-export function PlanList({ plans, items, picked, onPick }: { plans: Plan[]; items: InboxItem[]; picked?: string; onPick: (id: string) => void }) {
+export function PlanList({ plans, items, picked, onPick, loading }: { plans: Plan[]; items: InboxItem[]; picked?: string; onPick: (id: string) => void; loading?: boolean }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   return (
     <ul className="list">
@@ -51,9 +51,10 @@ export function PlanList({ plans, items, picked, onPick }: { plans: Plan[]; item
           </li>
         );
       })}
-      {plans.length === 0 && (
-        <li className="muted row">No plans yet. A session opens one with plan_start; its questions then group here by round.</li>
-      )}
+      {/* T2 (the owner, 2026-12-12: "All five"): while the list is still read, say so; "No plans yet" only when it is empty */}
+      {plans.length === 0 && (loading
+        ? <li className="muted row" aria-busy="true">Loading plans…</li>
+        : <li className="muted row">No plans yet. A session opens one with plan_start; its questions then group here by round.</li>)}
     </ul>
   );
 }

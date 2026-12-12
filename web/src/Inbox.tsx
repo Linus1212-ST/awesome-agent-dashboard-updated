@@ -1,4 +1,5 @@
 import { BoxTag } from "./boxLook";
+import { announce } from "./announce";
 import { useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PcText } from "./FileView";
@@ -373,8 +374,8 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
     return ok;
   }
   const save = (c: string) =>
-    phone ? run(() => saveDraft(q, batch, c, text.trim(), false)).then((ok) => ok && (sent(), onSaved!(q.id)))
-      : run(() => saveDraft(q, batch, c, text.trim())).then((ok) => ok && sent());
+    phone ? run(() => saveDraft(q, batch, c, text.trim(), false)).then((ok) => ok && (announce("Answer saved"), sent(), onSaved!(q.id)))
+      : run(() => saveDraft(q, batch, c, text.trim())).then((ok) => ok && (announce("Answer saved"), sent()));
   const left = batch.filter((x) => x.status === "open" && !x.draft && x.id !== q.id).length;
   return (
     <div className="qcard">
@@ -490,6 +491,7 @@ function PhoneBatch({ batch }: { batch: InboxItem[] }) {
     setBusy(true);
     try {
       await sendBatch(batch);
+      announce("Answers sent");
     } catch (e) {
       setError(String((e as { code?: string; message?: string }).message ?? e));
     }
@@ -541,6 +543,7 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
     setBusy(true);
     try {
       await answerItem(item.id, c, text.trim());
+      announce(item.kind === "result" ? "Marked reviewed" : "Answer sent");
       sent();
       const gen = approvesNote(c, text.trim()) ? generatedApproval(item, plan) : null;
       if (gen && plan) await sendApproveGenerated(plan, gen);

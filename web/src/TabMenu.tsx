@@ -31,7 +31,7 @@ export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; o
         <div className="tab-menu-list" role="menu">
           {tabs.map((t) => (
             <button key={t.id} role="menuitem" title={t.title} className={t.id === tab ? "tab-menu-item on" : "tab-menu-item"}
-              onClick={() => (setOpen(false), onPick(t.id))}>
+              onClick={() => { setOpen(false); onPick(t.id); /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3) */ requestAnimationFrame(() => document.querySelector<HTMLElement>("main.main")?.focus({ preventScroll: true })); }}>
               {t.label}{t.badge}
             </button>
           ))}
