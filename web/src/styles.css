@@ -449,7 +449,7 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 .pack { margin: 0.75rem 0; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
 .pack.on { border-color: var(--accent, #4c8dff); }
 .pack-head { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; align-items: baseline; }
-.pack-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 7rem)); gap: 0.5rem; margin: 0.5rem 0; }
+.pack-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); /* P8: "progress" stays one word */ gap: 0.5rem; margin: 0.5rem 0; }
 .pack-pics figure { margin: 0; text-align: center; }
 .pack-pics img, .pack-empty { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--line); }
 .pack-empty { display: grid; place-items: center; font-size: 0.75rem; opacity: 0.7; }
@@ -470,3 +470,8 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 
 /* plan 6ac2e964 s8 missed line */
 .missed-line { width: 100%; }
+
+/* P8: a form row that wraps (Runs > Play sessions labels ran 172 to 701 px past the section) */
+.row.wrap { flex-wrap: wrap; }
+/* P8: Storage ids on one line, the table scrolls inside its section; not the cells with a clamped long value (nowrap hid 181 to 836 px there) */
+.store td.small:not(:has(.clamp)) { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
