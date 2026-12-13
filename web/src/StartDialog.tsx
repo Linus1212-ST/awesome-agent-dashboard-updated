@@ -1,0 +1,40 @@
+import { useEffect, useRef } from "react";
+import { StartForm } from "./Runs";
+
+// D1 (the owner, 2026-12-14, s10: "One + Start button"): one Start form for the whole page. The header's "+ Start"
+// button and Ctrl+K open it as a popup on any tab; session or plan is a pick inside. It replaces the five copies that
+// sat in the left panels of Inbox, Office, Runs, Sessions and Plans (s8 duplicates D1 and D2).
+export type StartKind = "session" | "plan";
+
+export function StartDialog({ kind, onKind, onClose }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = box.current;
+    if (!d) return;
+    if (kind && !d.open) d.showModal();
+    else if (!kind && d.open) d.close();
+  }, [kind]);
+  return (
+    // a native modal dialog: focus stays inside, Escape closes it, focus goes back to the button that opened it; a press on
+    // the dim backdrop (the dialog itself, outside its padded body) closes it too
+    <dialog ref={box} className="start-dialog" aria-labelledby="start-dialog-title" onClose={onClose}
+      onMouseDown={(e) => e.target === box.current && onClose()}>
+      {kind && (
+        <div className="start-dialog-body">
+          <div className="start-dialog-head">
+            <h2 id="start-dialog-title">Start a {kind}</h2>
+            <div className="start-kind" role="radiogroup" aria-label="What to start">
+              {(["session", "plan"] as const).map((k) => (
+                <button key={k} role="radio" aria-checked={kind === k} className={kind === k ? "chip on" : "chip"} onClick={() => onKind(k)}>
+                  {k === "session" ? "Session" : "Plan"}
+                </button>
+              ))}
+            </div>
+            <button className="start-dialog-close" onClick={onClose}>Close</button>
+          </div>
+          <StartForm key={kind} plan={kind === "plan"} />
+        </div>
+      )}
+    </dialog>
+  );
+}

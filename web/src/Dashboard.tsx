@@ -10,7 +10,8 @@ import { signOut } from "firebase/auth";
 import { auth } from "./firebase";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox, StartForm } from "./Runs";
+import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
+import { StartDialog, type StartKind } from "./StartDialog";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
 import { FileViewer, PcText } from "./FileView";
@@ -85,6 +86,7 @@ export function Dashboard() {
   // listing session or messages")
   const sessions = liveSessions ? newestFirst(dedupe([...liveSessions, ...moreSessions.rows]), "lastAt") : null;
   const source = useSource(); // which bridges answer now (fs.ts)
+  const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
   const usage = useUsage(spendDays);
   const workTypes = useWorkTypes();
@@ -240,15 +242,22 @@ export function Dashboard() {
         <button className={waiting ? "pill wait" : "pill"} onClick={() => setTab("inbox")}>
           {waiting} waiting for you
         </button>
+        <button className="pill start-btn" title="Start a session or a plan (also Ctrl+K, then type start)" aria-haspopup="dialog"
+          onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
+          + Start
+        </button>
         <span className="stat">
           {sessions.filter(isActive).length} active
         </span>
         <span className="stat" title="list-price estimate; your plan is a subscription, not this bill">
           today {num(todayUse?.total ?? 0)} tok · {usd(todayUse?.costUsd ?? 0)} est.
         </span>
-        <span className="stat">
-          {spendDays === 1 ? "today" : `${usage.length} days`} {num(month.tokens)} tok · {usd(month.cost)} est.
-        </span>
+        {/* D5 (the owner, 2026-12-14: "Show once"): with the range at one day it is the same line as today's, so it shows only for a longer range */}
+        {spendDays !== 1 && (
+          <span className="stat">
+            {usage.length} days {num(month.tokens)} tok · {usd(month.cost)} est.
+          </span>
+        )}
         <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>
         <HealthPill b={bridges} />
         {push && (
@@ -263,6 +272,7 @@ export function Dashboard() {
         <button className="chip panel-btn" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
       <aside className="side" hidden={panes.leftHidden} tabIndex={-1}>
         <div className="chips">
@@ -281,6 +291,9 @@ export function Dashboard() {
           { id: "office", label: "Office", title: "The plan's sessions as a pixel art office: who works, who waits for you" },
           ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
           { id: "settings", label: "Settings", title: "Font, size, theme and layout: this browser only" },
+        ]} actions={[
+          { id: "start-session", label: "Start a session", run: () => setStarting("session") },
+          { id: "start-plan", label: "Start a plan", run: () => setStarting("plan") },
         ]} />
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
@@ -293,26 +306,19 @@ export function Dashboard() {
         ) : tab === "rates" ? (
           <RatesSide fx={fx} gold={gold} />
         ) : tab === "runs" ? (
-          <div className="pad">
-            <StartForm machines={machines ?? []} />
-          </div>
+          null /* D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
-            <div className="pad"><StartForm machines={machines ?? []} /></div>
             <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "plans" ? (
           <>
-            <div className="pad">
-              <StartForm machines={machines ?? []} plan />
-            </div>
             <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "inbox" ? (
           <>
-            <div className="pad"><StartForm machines={machines ?? []} /></div>
             <InboxList items={items} picked={item?.id} onPick={pickItem} />
             <ul className="list"><MoreRow pager={moreInbox} what="items" /></ul>
             <div className="pad"><CoordinatorList /></div>
@@ -320,7 +326,6 @@ export function Dashboard() {
         ) : (
         <>
         <div className="pad">
-          <StartForm machines={machines ?? []} />
           <LocalSearch onPick={setPicked} known={new Set(sessions.map((s) => s.id))} />
         </div>
         <ul className="list">

@@ -5,18 +5,23 @@ import type { TabId } from "./prefs";
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
 // button so shrink it back to portable size"). The row of ten tabs set the panel's smallest width; one button does not.
 export type TabEntry = { id: TabId; label: string; title?: string; badge?: ReactNode };
+// D1 (the owner, 2026-12-14: "One + Start button", "also in Ctrl+K"): actions sit under the tabs in the same list and
+// filter the same way ("start" finds both); data-action keeps them apart from the tabs for the UX gate.
+export type MenuAction = { id: string; label: string; run: () => void };
+type Row = { id: string; label: string; title?: string; badge?: ReactNode; run?: () => void };
 
 // P15 (the owner, 2026-12-13: "the hamburger button can have keyboard support with search menu"): Ctrl+K (Cmd+K on a
 // Mac) opens the menu from anywhere with a search box; typing filters the tabs, Up and Down move, Enter opens, Escape
 // closes and gives focus back to the button.
-export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void }) {
+export function TabMenu({ tabs, tab, onPick, actions = [] }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[] }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const find = useRef<HTMLInputElement>(null);
-  const shown = tabs.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const rows: Row[] = [...tabs, ...actions];
+  const shown = rows.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
   function show(v: boolean) {
     setOpen(v);
     setQ("");
@@ -39,9 +44,10 @@ export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; o
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
-  function pick(id: TabId) {
+  function pick(row: Row) {
     setOpen(false);
-    onPick(id);
+    if (row.run) return row.run(); // an action: the popup it opens takes the focus
+    onPick(row.id as TabId);
     /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3); T1b: on a phone the list shows in the side area, so focus goes to whichever is drawn */
     requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true }));
   }
@@ -49,7 +55,7 @@ export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; o
     if (e.key === "Escape") { e.preventDefault(); setOpen(false); btn.current?.focus(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
-    else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at].id); }
+    else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
   }
   const now = tabs.find((t) => t.id === tab);
   // a count or a live dot of a tab that is not the open one still shows on the closed button
@@ -69,12 +75,13 @@ export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; o
           <div id="tab-menu-items" role="listbox" aria-label="Tabs">
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
-                className={"tab-menu-item" + (t.id === tab ? " on" : "") + (i === at ? " at" : "")}
-                onMouseEnter={() => setAt(i)} onClick={() => pick(t.id)}>
+                data-action={t.run ? t.id : undefined}
+                className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "")}
+                onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
               </button>
             ))}
-            {!shown.length && <p className="muted small tab-menu-none">No tab named "{q}"</p>}
+            {!shown.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
           </div>
         </div>
       )}

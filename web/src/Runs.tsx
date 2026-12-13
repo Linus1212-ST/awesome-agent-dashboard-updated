@@ -61,6 +61,8 @@ export function RunWithPicker({ box, value, onChange, compact = false, fresh = f
 export const scoreText = (x: LocalModel) =>
   x.score ? `score ${x.score.pass}/${x.score.runs}${x.score.tokensPerSec != null ? `, ${x.score.tokensPerSec} tok/s` : ""}` : "no score yet";
 
+// D1 (the owner, 2026-12-14: "One + Start button"): the form lives only in the Start popup (StartDialog.tsx), opened from
+// the header and from Ctrl+K; the five copies in the left panels are gone.
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
 export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boolean }) {
@@ -92,7 +94,7 @@ export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boole
 
   const m = t.models.find((x) => x.name === t.model);
   return (
-    <Section id={plan ? "plans.start" : "runs.start"} title={plan ? "Start a plan" : "Start a session"} shut>
+    <div className="start-form">
       <RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""), setFiles([]))} claudeOnly={plan ? "a plan is a Claude session" : ""} />
       {local && m && <p className="small model-score" data-mark="score">{t.box} / {m.name}{m.server ? ` · ${m.server}` : ""}{m.quant ? ` · ${m.quant}` : ""} · {scoreText(m)}</p>}
       {!local && (
@@ -134,7 +136,7 @@ export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boole
       </button>
       {t.why && <span className="muted small"> {t.why}</span>}
       {!plan && !local && <AddFolder machines={bridges.map((b) => ({ name: b.name }) as Machine)} />}
-    </Section>
+    </div>
   );
 }
 

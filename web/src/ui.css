@@ -593,3 +593,15 @@ aside.side:focus { outline: none; }
   aside.side, section.usage { zoom: 0.733; }
   aside.side .sec-body, section.usage .sec-body { padding: 0 0.5rem 0.5rem; }
 }
+
+/* s10 (the owner, 2026-12-14). D3 "Keep 4, fix text size": a text box takes the text size of the place it sits in (22 px
+   drawn in the side panels, 30 px in the middle, 17 px on a phone); the browser's own 13.3 px drew 9.8 px in the panels. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) { font: inherit; }
+/* D1 "One + Start button": the Start popup and the Ctrl+K actions under the tabs */
+.start-dialog { padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit; width: min(36rem, 92vw); max-height: 88vh; }
+.start-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.start-dialog-body { padding: 1rem 1.25rem; }
+.start-dialog-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; }
+.start-dialog-head h2 { margin: 0; font-size: 1.25rem; flex: 1 1 auto; }
+.start-kind { display: flex; gap: 0.5rem; }
+.tab-menu-item:not(.action) + .tab-menu-item.action { border-top: 1px solid var(--line); }
