@@ -17,7 +17,9 @@ from .logs import FileState, read_lines, session_files
 class State:
     """Per log file: how far it was read and what it held; per document: the hash last written. Kept outside the repo."""
 
-    VERSION = 3  # 3: dashboard messages count as prompts (logs.py is_prompt); an older state is read again from the logs
+    VERSION = 4  # 3: dashboard messages count as prompts (logs.py is_prompt); an older state is read again from the logs
+    # 4 (the owner, 2026-12-13: "propose and rewrite"): prompts kept up to 20,000 characters (P9, logs.py); a state saved
+    #   under the 1,500 cap kept "…" on the Sessions tab, so every log is read again once
 
     def __init__(self, path: Path):
         self.path = path
