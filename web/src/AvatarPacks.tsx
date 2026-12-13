@@ -55,7 +55,7 @@ function Card({ p, box, current, busy, act, call }: { p: Pack; box: string; curr
       <div className="pack-pics">
         {STATUSES.map(([k, label]) => (
           <figure key={k}>
-            {p.statuses[k] ? (pics?.[k] ? <img src={pics[k]} alt={label} /> : <div className="pack-empty">{err ? "!" : "…"}</div>)
+            {p.statuses[k] ? (pics?.[k] ? <img src={pics[k]} alt={label} /> : <div className="pack-empty" aria-busy={!err}>{err ? "!" : "loading"}</div>)
               : <div className="pack-empty" title="no picture: hayaku shows its robot">robot</div>}
             <figcaption className="small">{label}</figcaption>
           </figure>

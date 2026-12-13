@@ -842,7 +842,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       {w && <span className="small muted">{id}: Claude · {w.model} · {w.effort} · handoff {w.fresh}</span>}
       {chain && (
         <span className={"status " + (on ? "running" : chain.state === "done" ? "done" : "failed")}>
-          {on ? `${chain.failing ? `a step failed${chain.held?.length ? `, held: ${chain.held.join(", ")}` : ""}; running` : "running"} ${Object.keys(chain.running ?? {}).join(", ") || chain.stepId || "…"}${chain.left ? ` · ${chain.left} left` : ""}` : chain.state === "done" ? `all done · ${chain.reason ?? ""}` : `stopped · ${chain.reason ?? ""}`}
+          {on ? `${chain.failing ? `a step failed${chain.held?.length ? `, held: ${chain.held.join(", ")}` : ""}; running` : "running"} ${Object.keys(chain.running ?? {}).join(", ") || chain.stepId || ""}${chain.left ? ` · ${chain.left} left` : ""}` : chain.state === "done" ? `all done · ${chain.reason ?? ""}` : `stopped · ${chain.reason ?? ""}`}
         </span>
       )}
       {error && <span className="bad small"> {error}</span>}

@@ -42,7 +42,7 @@ function CallRows({ s }: { s: PlaySession }) {
                   <td>{c.task}</td>
                   <td><span className={"chip " + (c.route === "claude" ? "second" : "")}>{c.route}</span></td>
                   <td><code>{c.model}</code></td>
-                  <td>{c.seconds == null ? "…" : c.seconds.toFixed(2)}</td>
+                  <td>{c.seconds == null ? "running" : c.seconds.toFixed(2)}</td>
                   <td title={c.note || ""}>{c.result}</td>
                   <td>{c.usd == null ? "" : c.usd.toFixed(4)}</td>
                 </tr>
