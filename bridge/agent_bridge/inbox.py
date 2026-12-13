@@ -944,6 +944,24 @@ def review_verdict(item: dict) -> str:
 CANCELLED = "you cancelled its review"
 
 
+# The owner, 2026-12-13: "how to close the inbox message with its questions for later phases it can show back to me when
+# I continue working on the plan?"; "Yes build it"; "close the inbox message and the question along with it will be on
+# hold". The page's Hold button closes the message and sets its open questions to "held" with the phase they wait for
+# (data.ts holdQuestions); held is not waiting, so nothing is delivered and no session re-asks it. When the owner moves
+# the plan to that phase, the bridge opens them again (release_held, called from plan_version's phase move).
+HELD = "held"
+
+
+def release_held(store, plan_id: str, phase: str) -> list[str]:
+    """Opens the plan's questions held for phase again, as waiting for the owner. Returns their ids."""
+    out = []
+    for q in store.where("inbox", "planId", plan_id):
+        if q.get("status") == HELD and (q.get("held") or {}).get("phase") == phase:
+            store.update(f"inbox/{q['id']}", {"status": "open", "unheld": {**q["held"], "back": now_iso()}, "held": None})
+            out.append(q["id"])
+    return out
+
+
 def settle_review(store, item: dict) -> str:
     """Closes a review on the owner's bare word, status only: no message, no run; a cancel closes its questions too.
     Returns the verdict, "" when none."""
@@ -1278,8 +1296,12 @@ class Inbox:
             version["change"] = {"kind": change, "message": redact((run or {}).get("ownerText") or (run or {}).get("prompt", ""), 2000)}
         self.store.put_many({f"planVersions/{plan_id}_v{n}": version})
         self.store.update(f"plans/{plan_id}", {"current": n, "last": n, "chosen": n, "updatedAt": now_iso(), "phase": phase})
+        back = release_held(self.store, plan_id, phase) if phase != was else []
         if self.push is not None:
             self.push.notify(f"Plan v{n}: {plan.get('title', '')}", note or "New version.", f"/?plan={plan_id}", f"plan-{plan_id}")
+            if back:
+                self.push.notify(f"{len(back)} held question(s) back: {plan.get('title', '')}", f"held for {phase}",
+                                 f"/?item={back[0]}", f"held-{plan_id}")
         return n
 
     def step_update(self, plan_id: str, step_id: str, state: str, reply: str, check_command: str = "",
@@ -1910,7 +1932,12 @@ def repeat_of(store, plan_id: str, titles: list[str]) -> str:
         return n > 0 and a[:n] == b[:n]
 
     for item in store.where("inbox", "planId", plan_id):
-        if item.get("kind") != "question" or item.get("status") not in WAITING or item.get("withdrawn"):
+        if item.get("kind") != "question" or item.get("withdrawn"):
+            continue
+        if item.get("status") == HELD and any(starts(same_title(item.get("title", "")).split(), w) for w in want):
+            return (f'Not asked: the owner put "{item.get("title", "")}" (id {item["id"]}) on hold until the '
+                    f'{(item.get("held") or {}).get("phase", "")} phase; it comes back to the owner then. Never ask it again.')
+        if item.get("status") not in WAITING:
             continue
         if any(starts(same_title(item.get("title", "")).split(), w) for w in want):
             i = item["id"]
@@ -2136,6 +2163,11 @@ def server(slog=None):
                     return "\n".join([*texts, *([note] if note else []), *extra])
             if any(x.get("closedWhy") == CANCELLED for x in items):
                 return "The owner cancelled the review: its questions are closed, nothing to do."
+            held = next((x for x in items if x.get("status") == HELD), None)
+            if held:
+                return (f'The owner put "{held.get("title", "")}" (id {held["id"]}) and its review on hold until the '
+                        f'{(held.get("held") or {}).get("phase", "")} phase: stop waiting, nothing to do now; the '
+                        "question opens for the owner again when the plan moves to that phase.")
             if items[0].get("kind") == "result" and items[0].get("verdict"):
                 return f"The owner closed review {item_id} as {items[0]['verdict']}: nothing to do."
             step += 1

@@ -3,7 +3,7 @@ import { announce } from "./announce";
 import { useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PcText } from "./FileView";
-import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, type InboxItem, type Plan, type Session } from "./data";
+import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, type InboxItem, type Plan, type Session } from "./data";
 import { MissedLine } from "./Missed";
 import { relPath, tmpFolderOf, versionFolderOf } from "./planCheck";
 import { dotState, isSaved, nextTodo, step, swipeDir } from "./phone";
@@ -15,6 +15,7 @@ import { fileName, openFile } from "./FileView";
 import { Section } from "./Section";
 import { colourCode } from "./codeColour";
 import { tm, ago } from "./fmt";
+import { PHASES, phaseName, phaseOf, type Phase } from "./phases";
 
 const KIND = { question: "Question", suggestion: "Suggestion", result: "Result to review", approval: "Approval" };
 // The type tag (the owner, 2026-11-27: "make the tag and different the inbox message type so no work on 1 type replace
@@ -35,10 +36,12 @@ const STATUS = {
   delivering: "sending to the session",
   delivered: "delivered",
   closed: "closed",
+  held: "on hold",
 };
 
 // a review closed by the owner's bare ok / approved / cancel shows that status (the owner, 2026-11-29)
 export const statusText = (i: InboxItem) =>
+  i.status === "held" && i.held ? `on hold until ${phaseName(i.held.phase as Phase)}` :
   cancelPending(i) ? "failed" : i.kind === "result" && i.status === "closed" && i.verdict ? i.verdict : STATUS[i.status];
 
 export const isWaiting = (i: InboxItem) => i.status === "open";
@@ -311,6 +314,40 @@ export const cancelPending = (i: InboxItem) =>
 export const heldFor = (item: InboxItem, items: InboxItem[]) =>
   item.kind === "result" && item.status === "answered" && !item.sendNow && !cancelPending(item)
     ? reviewQuestions(item, items).filter((q) => isWaiting(q) && !q.withdrawn) : [];
+// The owner's hold (2026-12-13: "close the inbox message and the question along with it will be on hold"): the open
+// questions of this message (its review's, or its batch's) wait for the phase picked; the bridge brings them back
+// when the plan moves there (inbox.py release_held).
+export const toHold = (item: InboxItem, items: InboxItem[]) =>
+  (item.kind === "result" ? reviewQuestions(item, items)
+    : item.reviewId ? items.filter((q) => q.kind === "question" && q.reviewId === item.reviewId)
+    : batchOf(item, items)).filter((q) => q.status === "open" && !q.withdrawn);
+function HoldBox({ item, items, plan }: { item: InboxItem; items: InboxItem[]; plan: Plan }) {
+  const qs = toHold(item, items);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (qs.length === 0) return null;
+  const now = phaseOf(plan);
+  async function hold(phase: string) {
+    setBusy(true);
+    try {
+      await holdQuestions(item, qs, phase);
+      announce(`${qs.length} question(s) on hold until ${phaseName(phase as Phase)}`);
+    } catch (e) {
+      setError(String((e as { code?: string }).code ?? e));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="chips" data-hold>
+      <b className="small">Close and hold {qs.length} question(s) for</b>
+      {PHASES.filter((p) => p.id !== now).map((p) => (
+        <button key={p.id} className="chip" disabled={busy} title={p.means} onClick={() => hold(p.id)}>{p.name}</button>
+      ))}
+      <span className="small muted">they come back when the plan moves to that phase (now {phaseName(now)})</span>
+      {error && <p className="bad small">{error}</p>}
+    </div>
+  );
+}
 export function HeldNote({ item, items }: { item: InboxItem; items: InboxItem[] }) {
   const qs = heldFor(item, items);
   const [error, setError] = useState("");
@@ -597,6 +634,7 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
         )}
       </p>
 
+      {plan && item.planId === plan.id && <HoldBox item={item} items={items.length ? items : [item]} plan={plan} />}
       {item.withdrawn && (
         <p className="small" data-withdrawn>
           <b>Withdrawn</b> by the session {ago(item.withdrawn.at)}: {item.withdrawn.reason}

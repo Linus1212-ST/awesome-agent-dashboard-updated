@@ -86,7 +86,9 @@ export type InboxItem = {
   // parts, and the header the bridge measured from the run (runId, startedAt, seconds, at)
   report?: ResultReport;
   reviewId?: string; // a question asked on this result: listed inside the review card, answered and sent once
-  status: "open" | "answered" | "delivering" | "delivered" | "closed";
+  status: "open" | "answered" | "delivering" | "delivered" | "closed" | "held";
+  held?: { phase: string; at: string; from: string } | null; // on hold until the plan moves to phase (holdQuestions)
+  unheld?: { phase: string; at: string; from: string; back: string }; // the bridge opened it again on that phase move
   closedWhy?: string; // why the bridge closed it, as shown on the card (a cancelled review closes its questions)
   verdict?: "done" | "failed" | null; // the owner's bare ok / approved / cancel on a review: status only, no run (2026-11-29)
   // s8 missed-expectation log (plan 6ac2e964): the owner's one line on what this result missed; record = its KB find
@@ -570,6 +572,22 @@ export const reopenItem = (item: InboxItem, choice: string, text: string) =>
     history: [...(item.history ?? []), ...(item.answer ? [item.answer] : [])],
     answer: { choice, text, at: new Date().toISOString() },
   });
+// The owner, 2026-12-13: "close the inbox message and the question along with it will be on hold" (for later phases,
+// shown back when the plan goes on). The message closes; its open questions wait as "held" for the phase picked, not
+// waiting and never delivered; the bridge opens them again when the plan moves to that phase (inbox.py release_held).
+// A review already answered keeps its answer and is not closed here: with no open question left it goes to the session.
+export async function holdQuestions(item: InboxItem, qs: InboxItem[], phase: string) {
+  const at = new Date().toISOString();
+  for (const q of qs.filter((x) => x.status === "open"))
+    await updateDoc(doc(db, "inbox", q.id), { status: "held", held: { phase, at, from: item.id }, waitReason: null });
+  if (item.kind !== "question" && item.status === "open")
+    await updateDoc(doc(db, "inbox", item.id), { status: "closed", closedWhy: `its questions are held for the ${phase} phase`, waitReason: null });
+}
+// The owner's "Bring back now" (2026-12-14): one held question waits for the owner again at once, without the phase move.
+export const unholdQuestion = (q: InboxItem) =>
+  updateDoc(doc(db, "inbox", q.id), { status: "open", held: null, unheld: { ...q.held!, back: new Date().toISOString() } });
+// every held question (few): the plan board counts them per plan
+export const useHeld = () => useCollection<InboxItem>("inbox@held", where("status", "==", "held"));
 // Close or reopen a plan: only the owner, on the page (2026-11-09, choice "Only you"). Closed is a label; nothing on
 // the plan stops ("make the close plan is just a status ... no blocking my action").
 export const setPlanStatus = (planId: string, status: "open" | "closed") =>

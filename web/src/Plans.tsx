@@ -3,7 +3,7 @@ import { PlanReading } from "./PlanReading";
 import { useState } from "react";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
-import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, useLedger, usePlanVersions, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
+import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
 import { approvals, approvedFiles, checkGenerate, compareBase, FORMATS, generateFolder, generatePrompt, relPath, versionFolderOf, kindName, lastOrder, ownKind, PICK, resumePrompt, type Base, type Format, type GenerateCheck, type Kind } from "./planCheck";
 import { openFile } from "./FileView";
 import { HarnessSection } from "./HarnessView";
@@ -241,6 +241,34 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
   );
 }
 
+// The questions the owner put on hold (Inbox.tsx HoldBox), by the phase they wait for: they come back to the inbox
+// when the plan moves to that phase (bridge inbox.py release_held).
+function HeldSection({ items }: { items: InboxItem[] }) {
+  const held = items.filter((q) => q.status === "held" && q.held);
+  const [error, setError] = useState("");
+  if (held.length === 0) return null;
+  return (
+    <Section id="plan.held" title="Questions on hold" extra={`${held.length}`}>
+      <ul>
+        {PHASES.filter((p) => held.some((q) => q.held!.phase === p.id)).map((p) => (
+          <li key={p.id}>
+            back at {p.name}
+            <ul>
+              {held.filter((q) => q.held!.phase === p.id).map((q) => (
+                <li key={q.id} data-held={q.id}>
+                  {q.title} <span className="small muted">held {when(q.held!.at)}</span>{" "}
+                  <button className="chip" data-unhold={q.id} onClick={() => unholdQuestion(q).catch((e) => setError(String(e?.code ?? e)))}>Bring back now</button>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="bad small">{error}</p>}
+    </Section>
+  );
+}
+
 // Reopen an answered question with another choice: the session branches the plan from there (on the List tab, the owner,
 // 2026-12-01: "Move to the List.").
 function Reopen({ q }: { q: InboxItem }) {
@@ -273,6 +301,7 @@ function Reopen({ q }: { q: InboxItem }) {
 // status; Close or Reopen on the card, a click on the card opens the plan.
 export function PlanBoard({ plans, items, picked, onPick }: { plans: Plan[]; items: InboxItem[]; picked?: string; onPick: (id: string) => void }) {
   const [error, setError] = useState("");
+  const held = useHeld() ?? [];
   const fail = (e: unknown) => setError(String((e as { code?: string })?.code ?? e));
   const open = plans.filter((p) => !isClosed(p)).length;
   return (
@@ -291,6 +320,7 @@ export function PlanBoard({ plans, items, picked, onPick }: { plans: Plan[]; ite
                     <div className="small muted">
                       <span className={isClosed(p) ? "pill closed" : "pill open"}>{isClosed(p) ? "Closed" : "Open"}</span> v{p.current}
                       {waiting > 0 && <span className="wait-fg"> · {waiting} waiting</span>}
+                      {held.some((q) => q.planId === p.id) && <span data-held-count> · {held.filter((q) => q.planId === p.id).length} on hold</span>}
                     </div>
                     <button className="chip" onClick={(e) => (e.stopPropagation(), setPlanStatus(p.id, isClosed(p) ? "open" : "closed").catch(fail))}>
                       {isClosed(p) ? "Reopen" : "Close"}
@@ -356,6 +386,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
         ))}
       </div>
       <StatusBar plan={plan} runs={runs} versions={versions} />
+      <HeldSection items={asked} />
       <GenerateBox plan={plan} items={items} runs={runs} versions={versions} />
       {versions && plan.kind !== "parts" && (() => {
         const cur = versions.find((x) => x.n === plan.current);
