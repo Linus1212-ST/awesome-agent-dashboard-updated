@@ -80,7 +80,7 @@ export function Section({
   }
 
   return (
-    <section className={(isOpen ? "sec open" : "sec") + (stale ? " stale" : "")} title={stale}>
+    <section className={(isOpen ? "sec open" : "sec") + (stale ? " stale" : "")} title={stale} data-sec={id}>
       <div className="sec-wrap">
         <button ref={head} className="sec-head" onClick={toggle} aria-expanded={isOpen}>
           <span className="chev" aria-hidden="true">

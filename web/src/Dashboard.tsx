@@ -12,6 +12,7 @@ import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachin
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
 import { StartDialog, type StartKind } from "./StartDialog";
+import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
 import { FileViewer, PcText } from "./FileView";
@@ -108,6 +109,9 @@ export function Dashboard() {
   const [tab, setTab] = useState<TabId>(opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : settings.startTab);
   const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
   useEffect(() => { if (!shownTab(tab)) setTab("inbox"); }, [settings.hiddenTabs]);
+  // s9 (the owner's pick: "Usage counter + walkthrough"): tab opens and presses counted by name only (uses.ts)
+  useEffect(() => startCounting(), []);
+  useEffect(() => countTab(tab), [tab]);
   // "Ask about this" on words of a plan, a session or a run (SelectAsk.tsx): open the plan or the session whose message
   // box takes the quote, if it is not on screen (the owner's words, 2026-11-10: "when in sessions and run then the cite
   // will direct to the message box")
