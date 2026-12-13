@@ -217,7 +217,7 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
       {name && <p className="muted small pick-full">{name} {bridges.find((b) => b.name === name)?.online ? "online" : "offline"}</p>}
       {error && <p className="bad small">{error}</p>}
       <p className="muted small">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
-      {mine && !r && <p className="muted small">sent…</p>}
+      {mine && !r && <p className="muted small">sent</p>}
       {r && (
         <div className="search-answer">
           <p className="small">

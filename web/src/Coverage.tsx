@@ -53,7 +53,7 @@ export function CoverageBar({ planId, base, ctx }: { planId: string; base: Base;
     return () => { live = false; };
   }, [logKey, planId, ctx.cwd]);
   if (err) return <div className="board-box cov" data-cov="error"><Section id="plan.board.coverage" title="Coverage" extra="could not count"><p className="small bad">Coverage: could not count ({err})</p></Section></div>;
-  if (records === null || logRows === null) return <div className="board-box cov"><Section id="plan.board.coverage" title="Coverage" extra="counting…"><p className="small muted">Coverage: counting…</p></Section></div>;
+  if (records === null || logRows === null) return <div className="board-box cov"><Section id="plan.board.coverage" title="Coverage" extra="counting"><p className="small muted">Coverage: counting</p></Section></div>;
   const groups = coverage({ ...base, records, logRows });
   const st = covStats(groups);
   const used = groups.filter((g) => g.items.length);

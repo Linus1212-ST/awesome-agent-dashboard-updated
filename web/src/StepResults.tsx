@@ -106,7 +106,7 @@ export function RunCard({ plan, r, shown, byOwner, next, all, copy, puts }: {
       {off && <p className="small wait-fg" data-box-off>Continue on box {box!.name} is off: {off}</p>}
       {press && press !== "going" && <p className="small bad" data-press-error>{press}</p>}
       {at.length > 0 && <Sent plan={plan} r={r} />}
-      {cmd && <p className="small" data-said>{busy ? "sent…" : c?.status === "failed" ? <span className="bad">{c.error}</span> : c?.said ?? "done"}</p>}
+      {cmd && <p className="small" data-said>{busy ? "sent" : c?.status === "failed" ? <span className="bad">{c.error}</span> : c?.said ?? "done"}</p>}
       <ForkBox plan={plan} r={r} copy={copy} can={said} />
       {copy && <PutBox plan={plan} r={r} copy={copy} puts={puts} />}
     </div>
@@ -149,7 +149,7 @@ function PutBox({ plan, r, copy, puts }: { plan: Plan; r: PlanResult; copy: Plan
           </span>
         ))}
       </div>
-      {open && busy && !look && <p className="small muted">looking…</p>}
+      {open && busy && !look && <p className="small muted">looking</p>}
       {look && !busy && look.state === "failed" && <p className="bad small" data-put-error>{look.error}</p>}
       {look && look.state === "look" && <LookList key={look.digest} look={look} busy={busy} onClose={() => setOpen("")}
         onWrite={(picks) => sendPut(plan, r.id, { stage: "write", undo: look.of ?? "", digest: look.digest, picks }).then(setCmd)} />}

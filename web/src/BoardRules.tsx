@@ -75,7 +75,7 @@ export function GlanceTest({ plan, version }: { plan: Plan; version: number }) {
     <div className="glance" data-glance={last?.score ?? "none"}>
       <button className="link" disabled={phase !== "idle" || busy} onClick={() => { setAnswers({}); setLeft(LOOK); setPhase("look"); }}>
         Glance test</button>
-      {busy && <span className="small muted"> · scoring…</span>}
+      {busy && <span className="small muted"> · scoring</span>}
       {last && (
         <details className="small">
           <summary>

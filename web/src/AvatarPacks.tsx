@@ -82,7 +82,7 @@ export function AvatarPacks() {
     setPicked(name);
     try { localStorage.setItem(PICK, name); } catch { /* private window: picked until the page is loaded again */ }
   };
-  if (!all) return <p className="small muted">Loading…</p>;
+  if (!all) return <p className="small muted">Loading</p>;
   if (!box) return <p className="small muted">No bridge that keeps packs is plugged in: plug one in under Bridge health.</p>;
   return (
     <>
@@ -146,7 +146,7 @@ function BoxPacks({ box }: { box: Box }) {
         <button className="chip" disabled={busy} onClick={() => void load()}>Refresh</button>
       </div>
       {msg && <p className="small">{msg}</p>}
-      {!list ? <p className="small muted">Loading…</p>
+      {!list ? <p className="small muted">Loading</p>
         : !list.packs.length ? <p className="small muted">No pack yet. Upload a .hayaku file, or use hayaku's Avatar › Save current as pack.</p>
         : list.packs.map((p) => <Card key={p.id} p={p} box={box.name} call={call} current={p.id === cur} busy={busy} act={act} />)}
     </>

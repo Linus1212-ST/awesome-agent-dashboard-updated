@@ -822,7 +822,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       {/* P9 (the owner's pick for dropdowns, 2026-12-12: "Short text in the box"): the step's title whole beside the box, not cut at 40 inside it */}
       {step && <span className="step-pick-title">{step.title}</span>}
       <button className="primary" disabled={!step || going || starting === id}
-        aria-busy={starting === id} onClick={() => { if (!step || !w) return; setStarting(id); runStep(plan, step, harness, w, needs[step.id]).then(() => announce(`Step ${id} started`), (e) => { setStarting(""); fail(e); }); }}>{going ? `${id} running` : starting === id ? `Starting ${id}…` : `Run step ${id}`}</button>
+        aria-busy={starting === id} onClick={() => { if (!step || !w) return; setStarting(id); runStep(plan, step, harness, w, needs[step.id]).then(() => announce(`Step ${id} started`), (e) => { setStarting(""); fail(e); }); }}>{going ? `${id} running` : starting === id ? `Starting ${id}` : `Run step ${id}`}</button>
       {on ? (
         <button className="danger" onClick={() => stopChain(plan.id).catch(fail)}>{chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (

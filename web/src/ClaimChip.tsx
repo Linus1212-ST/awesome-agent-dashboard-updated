@@ -44,7 +44,7 @@ export function ClaimLine({ c }: { c?: Claim }) {
           <button className="primary" data-release-confirm onClick={go}>Release now</button>{" "}
           <button onClick={() => setState("")}>Keep</button>
         </>
-      ) : state === "busy" ? <span className="muted">releasing…</span>
+      ) : state === "busy" ? <span className="muted">releasing</span>
         : state === "released" ? <span>released</span>
         : <button data-release onClick={() => setState("asking")} title="Free the run: delete this claim">Release</button>}
       {state.startsWith("not released") && <span className="bad"> {state}</span>}

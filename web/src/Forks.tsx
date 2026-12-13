@@ -46,7 +46,7 @@ export function ForkBox({ plan, r, copy, can }: { plan: Plan; r: PlanResult; cop
       )}
       {cmd && (
         <p className="small" data-fork-said>
-          {busy ? "opening the fork…" : c?.status === "failed" ? <span className="bad">{c.error}</span> : <>{c?.said} · <a href={`/?plan=${c?.newPlanId}`}>Open it</a></>}
+          {busy ? "opening the fork" : c?.status === "failed" ? <span className="bad">{c.error}</span> : <>{c?.said} · <a href={`/?plan=${c?.newPlanId}`}>Open it</a></>}
         </p>
       )}
     </div>

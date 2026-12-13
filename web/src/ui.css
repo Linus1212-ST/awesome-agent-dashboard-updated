@@ -197,6 +197,8 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 /* small and grey since 2026-11-27: the coloured tag is the type (kind-chip below) */
 .topic-chip { display: inline-block; margin-right: 0.4rem; padding: 0 0.4rem; border-radius: 999px; font-size: 0.6875rem;
   font-weight: 600; vertical-align: middle; border: 1px solid var(--line); color: var(--muted, #8b949e); text-transform: lowercase; }
+/* P15 (the owner, 2026-12-14: "White chip text on a picked row"): on the blue picked row the grey chip read 3.49:1 */
+.row.on .topic-chip { color: #f8f8f8; }
 /* the inbox type: one colour per type on its tag and on the row's and card's left bar (the owner's pick 2026-11-27
    "B: tag + left bar") */
 [data-kind="question"] { --kind: #2ea043; }
@@ -583,3 +585,11 @@ aside.side:focus { outline: none; }
 .picks-grid label, .picks-grid > div { display: flex; flex-direction: column; gap: 0.2rem; }
 .picks-grid label:has(input[type=checkbox]) { flex-direction: row; align-items: center; gap: 0.4rem; }
 .kw { white-space: nowrap; } /* P13 (the owner, 2026-12-13: "A: keep short tokens whole"): a short token with punctuation inside stays on one line */
+
+/* P15 (the owner, 2026-12-13: "the current usabilities of left and right panel is worst, a lot of space taken and the font
+   too big"; pick 2026-12-14: "A: panels 22 px"): on desktop both side panels draw at 22 px (30 x 0.733), padding with
+   them; the middle column keeps the 30 px body wall. Phones keep 17 px. */
+@media (min-width: 561px) {
+  aside.side, section.usage { zoom: 0.733; }
+  aside.side .sec-body, section.usage .sec-body { padding: 0 0.5rem 0.5rem; }
+}

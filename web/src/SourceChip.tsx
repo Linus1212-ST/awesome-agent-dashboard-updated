@@ -118,7 +118,7 @@ function RecordText({ id, cwd }: { id: string; cwd: string }) {
   useEffect(() => {
     getDoc(doc(db, "records", id)).then((s) => { setRec(s.exists() ? (s.data() as Rec) : null); }, () => setRec(null));
   }, [id, upKey]);
-  if (rec === undefined) return <p className="small muted">reading {id}…</p>;
+  if (rec === undefined) return <p className="small muted">reading {id}</p>;
   if (rec === null) return <p className="small bad">{id}: no such record</p>;
   const v = rec.versions?.length ? ` · v${rec.versions[rec.versions.length - 1].v}` : "";
   return (
@@ -195,7 +195,7 @@ function TextFile({ id, cwd }: { id: string; cwd: string }) {
     return () => { live = false; };
   }, [id, cwd]);
   if (err) return <p className="small bad">{label(id)}: could not open ({err})</p>;
-  if (text === null) return <p className="small muted">reading {label(id)}…</p>;
+  if (text === null) return <p className="small muted">reading {label(id)}</p>;
   const all = text.split(/\r?\n/);
   const q = quoteOf(m.quote);
   if (q) {
