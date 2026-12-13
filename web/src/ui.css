@@ -566,3 +566,4 @@ aside.side:focus { outline: none; }
 /* P10 (the owner, 2026-12-13: "propose and rewrite"): in a step card or a board feature the source chips sit under the
    text (column), so the P7 16em floor only pushed the text past a narrow card (13 spills, 40 to 167 px) */
 .step-card .src-text, .board-feat .src-text { min-width: 0; }
+.step-card .src-row, .board-feat .src-row { flex-wrap: nowrap; } /* P10: a column that wraps sizes its line to the widest text (637 px in a 448 px card) */
