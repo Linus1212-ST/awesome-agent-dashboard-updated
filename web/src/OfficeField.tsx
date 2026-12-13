@@ -61,7 +61,7 @@ function WorkerCard({ w, room, now }: { w: Worker; room: Room; now: number }) {
         <b>Bridge</b><span><BoxTag name={w.machine} /></span>
         <b>Headline</b><span>{w.head || "none set"}{w.headAt && <span className="muted small"> (set by the session, {ago(w.headAt, now)})</span>}</span>
         <b>Next</b><span>{w.next || "not said"}</span>
-        <b>Fast track</b><span className="of-fast">{w.line}</span>
+        <b>Fast track</b><span className="of-fast">{w.text}</span>
         <b>So far</b><span>{w.runId ? `${w.n} actions · ${w.files} files touched · at work for ${dur(now - w.since)}` : `asks you, for ${dur(now - w.since)}`}</span>
       </div>
       <Section id="office.card.last" title="Last actions" extra={String(w.last.length)}>

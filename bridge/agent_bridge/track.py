@@ -24,9 +24,11 @@ EVERY = 5
 KEEP = 8
 
 
-def _cut(s, n: int) -> str:
-    s = redact(" ".join(str(s or "").split()), n + 40)
-    return s if len(s) <= n else s[: n - 1] + "…"
+def _cut(s, n: int = 0) -> str:
+    """The whole text on one line, secrets redacted. P12 (the owner, 2026-12-13: "B: whole in list, action on desk"): never
+    cut with "…" (the Live track showed "UI/UX agent for the dashboard…"); the desk label shows the action alone (field.ts
+    ACTION), the Live track and the worker card the whole text. n is kept for the callers and no longer cuts."""
+    return redact(" ".join(str(s or "").split()), 10**6)
 
 
 def _name(p) -> str:

@@ -49,7 +49,8 @@ describe("field: the records to the rooms", () => {
     const [a, b] = F.rooms[0].workers;
     expect([a.head, a.next, a.n, a.files]).toEqual(["Builds s1", "Tests", 3, 2]);
     expect(b.line).toBe("Works");
-    expect(fieldOf(plans, runs, [], [track("r1", "Reads office.ts")], {}, NOW).rooms[0].workers[0].line).toBe("Reads office.ts");
+    expect(fieldOf(plans, runs, [], [track("r1", "Reads office.ts")], {}, NOW).rooms[0].workers[0].line).toBe("Reads a file"); // P12: the action on the desk
+    expect(fieldOf(plans, runs, [], [track("r1", "Reads office.ts")], {}, NOW).rooms[0].workers[0].text).toBe("Reads office.ts"); // the whole text
   });
   it("a session whose question waits is in its room and asks, working or not", () => {
     expect(F.rooms[0].workers[0]).toMatchObject({ st: "needs", line: "Keep it?", asks: 1 });

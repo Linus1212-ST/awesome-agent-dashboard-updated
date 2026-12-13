@@ -22,10 +22,16 @@ export const stampOf = (o: Pick<Order, "hlc" | "at" | "machine">) =>
 export const byClock = <T extends Pick<Order, "hlc" | "at" | "machine">>(rows: T[] | null): T[] | null =>
   rows && [...rows].sort((a, b) => stampOf(b).localeCompare(stampOf(a)));
 
+// P12 (the owner, 2026-12-13: "B: whole in list, action on desk"): a desk label shows the action alone, so it stays short
+// with no cut; the whole text is in the Live track and the worker's card (Worker.text)
+export const ACTION: Record<string, string> = {
+  read: "Reads a file", write: "Edits a file", run: "Runs a command", search: "Searches the code", helper: "Starts a helper",
+  ask: "Asks you", result: "Hands in a result", head: "Sets its headline", step: "Reports a step", other: "Uses a tool",
+};
 export const NO_PLAN = ""; // the room of the sessions that work outside any plan
 export type Worker = {
   key: string; runId: string; sessionId: string; s: string; machine: string; cwd: string; planId: string; step: string;
-  st: "working" | "needs"; head: string; next: string; headAt: string; line: string; kind: string; since: number;
+  st: "working" | "needs"; head: string; next: string; headAt: string; line: string; text: string; kind: string; since: number;
   n: number; files: number; last: TrackLine[]; asks: number;
 };
 export type Room = { planId: string; title: string; phase: string; lead: boolean; workers: Worker[]; asks: InboxItem[]; review: InboxItem[] };
@@ -55,7 +61,7 @@ export function fieldOf(plans: Plan[], runs: Run[], inbox: InboxItem[], tracks: 
     const w: Worker = {
       key: c.sessionId, runId: c.id, sessionId: c.sessionId, s: short(c.sessionId), machine: c.machine, cwd: c.cwd ?? c.folder ?? "", planId: r.planId,
       step: c.stepId || c.answerStep || "", st: "working", head: c.headline?.now ?? "", next: c.headline?.next ?? "", headAt: c.headline?.at ?? "",
-      line: t?.text || c.headline?.now || "Works", kind: t?.kind ?? "other", since: a, n: t?.n ?? 0, files: t?.files ?? 0, last: t?.last ?? [], asks: 0,
+      line: t ? ACTION[t.kind] ?? "Works" : "Works", text: t?.text || c.headline?.now || "Works", kind: t?.kind ?? "other", since: a, n: t?.n ?? 0, files: t?.files ?? 0, last: t?.last ?? [], asks: 0,
     };
     const old = bySession.get(c.sessionId); // one avatar per session: its newest run
     if (old) { const from = rooms.get(old.planId)!; from.workers = from.workers.filter((x) => x !== old); }
@@ -74,7 +80,7 @@ export function fieldOf(plans: Plan[], runs: Run[], inbox: InboxItem[], tracks: 
     let w = bySession.get(x.sessionId);
     if (!w) {
       w = { key: x.sessionId, runId: "", sessionId: x.sessionId, s: short(x.sessionId), machine: x.machine, cwd: x.cwd, planId: r.planId, step: x.stepId ?? "",
-        st: "needs", head: "", next: "", headAt: "", line: x.title, kind: "ask", since: sec(x.createdAt), n: 0, files: 0, last: [], asks: 0 };
+        st: "needs", head: "", next: "", headAt: "", line: x.title, text: x.title, kind: "ask", since: sec(x.createdAt), n: 0, files: 0, last: [], asks: 0 };
       bySession.set(x.sessionId, w);
       r.workers.push(w);
     }
