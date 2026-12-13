@@ -92,7 +92,7 @@ export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boole
 
   const m = t.models.find((x) => x.name === t.model);
   return (
-    <Section id={plan ? "plans.start" : "runs.start"} title={plan ? "Start a plan" : "Start a session"}>
+    <Section id={plan ? "plans.start" : "runs.start"} title={plan ? "Start a plan" : "Start a session"} shut>
       <RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""), setFiles([]))} claudeOnly={plan ? "a plan is a Claude session" : ""} />
       {local && m && <p className="small model-score" data-mark="score">{t.box} / {m.name}{m.server ? ` · ${m.server}` : ""}{m.quant ? ` · ${m.quant}` : ""} · {scoreText(m)}</p>}
       {!local && (
@@ -358,7 +358,7 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
   }
 
   return (
-    <Section id="session.message" title="Send a message to this session" extra={mine.length ? `${mine.length} sent` : ""}>
+    <Section id="session.message" title="Send a message to this session" shut extra={mine.length ? `${mine.length} sent` : ""}>
       <textarea
         ref={box}
         rows={3}

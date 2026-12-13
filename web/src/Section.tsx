@@ -26,6 +26,7 @@ export function Section({
   tools,
   stale,
   main,
+  shut,
   children,
 }: {
   id: string;
@@ -37,11 +38,14 @@ export function Section({
   // open on every load, over fold-all, the remembered state and Settings (the owner's pick, 2026-11-16, for the plan's
   // Report board: "Board open, rest folded")
   main?: boolean;
+  // P15 (the owner, 2026-12-13: "start a session section must be default closed, and default closed to all the start a
+  // session section and send a message section"): closed on every load, over the remembered state and Settings
+  shut?: boolean;
   children: ReactNode;
 }) {
   // a section this browser never folded or opened starts as the Settings tab says (Sections start: Open or Folded)
   const foldAll = useContext(FoldAll);
-  const [isOpen, setOpen] = useState<boolean>(() => (main ? true : foldAll ? false : remembered()[id] ?? (getSettings().foldDefault ? false : open)));
+  const [isOpen, setOpen] = useState<boolean>(() => (main ? true : shut ? false : foldAll ? false : remembered()[id] ?? (getSettings().foldDefault ? false : open)));
 
   // T6 (the owner, 2026-12-13: "T1b + T2b + T6"): the head that was clicked stays where it was on screen. The browser's
   // scroll anchoring moved the UX check head up 284 px on unfold; anchoring stays on for the rest of the page, because

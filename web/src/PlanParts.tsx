@@ -119,7 +119,7 @@ function PlanMessage({ plan }: { plan: Plan }) {
     setBusy(false);
   }
   return (
-    <Section id="plan.message" title="Send a message on this plan">
+    <Section id="plan.message" title="Send a message on this plan" shut>
       <div className="part-kinds">
         {PLAN_KINDS.map(([k, name]) => (
           <button key={k} className={kind === k ? "chip on" : "chip"} onClick={() => setKind(k)}>{name}</button>

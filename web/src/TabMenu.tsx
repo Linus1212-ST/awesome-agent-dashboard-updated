@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
@@ -6,35 +6,76 @@ import type { TabId } from "./prefs";
 // button so shrink it back to portable size"). The row of ten tabs set the panel's smallest width; one button does not.
 export type TabEntry = { id: TabId; label: string; title?: string; badge?: ReactNode };
 
+// P15 (the owner, 2026-12-13: "the hamburger button can have keyboard support with search menu"): Ctrl+K (Cmd+K on a
+// Mac) opens the menu from anywhere with a search box; typing filters the tabs, Up and Down move, Enter opens, Escape
+// closes and gives focus back to the button.
 export function TabMenu({ tabs, tab, onPick }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const find = useRef<HTMLInputElement>(null);
+  const shown = tabs.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
+  function show(v: boolean) {
+    setOpen(v);
+    setQ("");
+    setAt(Math.max(0, tabs.findIndex((t) => t.id === tab)));
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        show(true);
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  });
   useEffect(() => {
     if (!open) return;
+    find.current?.focus();
     const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => (document.removeEventListener("mousedown", close), document.removeEventListener("keydown", esc));
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
+  function pick(id: TabId) {
+    setOpen(false);
+    onPick(id);
+    /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3); T1b: on a phone the list shows in the side area, so focus goes to whichever is drawn */
+    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true }));
+  }
+  function keys(e: React.KeyboardEvent) {
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); btn.current?.focus(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
+    else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at].id); }
+  }
   const now = tabs.find((t) => t.id === tab);
   // a count or a live dot of a tab that is not the open one still shows on the closed button
   const others = tabs.filter((t) => t.id !== tab && t.badge);
   return (
     <div className="tab-menu" ref={box}>
-      <button className="tab-menu-btn" aria-label="Tabs" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={btn} className="tab-menu-btn" aria-label="Tabs (Ctrl+K)" title="Tabs (Ctrl+K)" aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
         <span className="tab-menu-icon" aria-hidden="true">☰</span>
         <span className="tab-menu-now">{now?.label ?? tab}{now?.badge}</span>
         {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}
       </button>
       {open && (
-        <div className="tab-menu-list" role="menu">
-          {tabs.map((t) => (
-            <button key={t.id} role="menuitem" title={t.title} className={t.id === tab ? "tab-menu-item on" : "tab-menu-item"}
-              onClick={() => { setOpen(false); onPick(t.id); /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3) */ requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true })); /* T1b: on a phone the list shows in the side area, so focus goes to whichever is drawn */ }}>
-              {t.label}{t.badge}
-            </button>
-          ))}
+        <div className="tab-menu-list" onKeyDown={keys}>
+          <input ref={find} className="tab-menu-find" type="search" placeholder="Search tabs" aria-label="Search tabs"
+            role="combobox" aria-expanded="true" aria-controls="tab-menu-items" aria-activedescendant={shown[at] ? `tab-menu-${shown[at].id}` : undefined}
+            value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
+          <div id="tab-menu-items" role="listbox" aria-label="Tabs">
+            {shown.map((t, i) => (
+              <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
+                className={"tab-menu-item" + (t.id === tab ? " on" : "") + (i === at ? " at" : "")}
+                onMouseEnter={() => setAt(i)} onClick={() => pick(t.id)}>
+                {t.label}{t.badge}
+              </button>
+            ))}
+            {!shown.length && <p className="muted small tab-menu-none">No tab named "{q}"</p>}
+          </div>
         </div>
       )}
     </div>
