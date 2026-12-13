@@ -329,7 +329,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       </h1>
       {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}
       {/* T2b: the plan's parts are still read: say so at once (they take 1 to 2 s) */}
-      {versions === null && <p className="muted" aria-busy="true">Loading the plan…</p>}
+      {versions === null && <p className="muted" aria-busy="true">Loading the plan</p>}
       <p className="meta">
         Plan · v{plan.current} · {isClosed(plan) ? "closed" : "open"} · {plan.workType} · updated {when(plan.updatedAt)}
         <br />
