@@ -562,3 +562,7 @@ aside.side:focus { outline: none; }
 .tag { white-space: nowrap; }
 /* P9: the picked step's title whole beside its short select */
 .step-pick-title { flex: 1 1 12em; }
+
+/* P10 (the owner, 2026-12-13: "propose and rewrite"): in a step card or a board feature the source chips sit under the
+   text (column), so the P7 16em floor only pushed the text past a narrow card (13 spills, 40 to 167 px) */
+.step-card .src-text, .board-feat .src-text { min-width: 0; }
