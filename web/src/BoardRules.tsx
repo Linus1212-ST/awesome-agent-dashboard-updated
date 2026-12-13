@@ -1,3 +1,4 @@
+import { KeepWords } from "./keepWords";
 import { useEffect, useState, type ReactNode } from "react";
 import { askGlance, usePlanGlance, type BoardCheck, type Plan } from "./data";
 import { SrcLine, type SrcCtx } from "./SourceChip";
@@ -45,7 +46,7 @@ export function RulesBox({ check, ctx }: { check?: BoardCheck; ctx: SrcCtx }) {
             <span className={STATE_CLASS[r.state]} data-rule={r.id} data-rule-state={r.state} data-state={STATE_OF[r.state]}>
               {r.id} {r.name}: {r.state}{r.n ? ` (${r.n})` : ""}
             </span>
-            {r.lines.length > 0 && <span className="small muted"> · {r.lines.join(" · ")}</span>}
+            {r.lines.length > 0 && <span className="small muted"> · <KeepWords text={r.lines.join(" · ")} /></span>}
           </SrcLine>
         ))} />
       ))}

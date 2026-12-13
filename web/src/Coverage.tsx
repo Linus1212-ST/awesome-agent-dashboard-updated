@@ -1,3 +1,4 @@
+import { KeepWords } from "./keepWords";
 import { useEffect, useState } from "react";
 import { collection, getDocs, query, useUpKey, where } from "./fs";
 import { db } from "./firebase";
@@ -112,7 +113,7 @@ export function CoverageBar({ planId, base, ctx }: { planId: string; base: Base;
           <p className="small"><b>Missing ({st.missing})</b> · no chip on the board opens these yet</p>
           {missing.map((g) => (
             <Chunks key={g.source} head={`Missing ${g.source}`} state="next" items={g.items.filter((i) => !i.covered).map((i, k) => (
-              <SrcLine key={k} ids={[i.chip]} ctx={ctx} className="src-bullet cov-miss"><span data-state="next">{i.label}</span></SrcLine>
+              <SrcLine key={k} ids={[i.chip]} ctx={ctx} className="src-bullet cov-miss"><span data-state="next"><KeepWords text={String(i.label)} /></span></SrcLine>
             ))} />
           ))}
         </div>
