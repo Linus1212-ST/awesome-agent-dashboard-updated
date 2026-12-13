@@ -567,3 +567,12 @@ aside.side:focus { outline: none; }
    text (column), so the P7 16em floor only pushed the text past a narrow card (13 spills, 40 to 167 px) */
 .step-card .src-text, .board-feat .src-text { min-width: 0; }
 .step-card .src-row, .board-feat .src-row { flex-wrap: nowrap; } /* P10: a column that wraps sizes its line to the widest text (637 px in a 448 px card) */
+/* P10 C: per-step picks as a list of whole titles; the … button opens the step's picks in a popup */
+.picks-list { list-style: none; margin: 0; padding: 0; }
+.picks-list > li { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+.picks-title { flex: 1 1 auto; min-width: 0; }
+.picks-more { flex: 0 0 auto; min-width: 2.75rem; min-height: 2.75rem; }
+.picks-pop { max-width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; }
+.picks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.6rem 1rem; align-items: start; }
+.picks-grid label, .picks-grid > div { display: flex; flex-direction: column; gap: 0.2rem; }
+.picks-grid label:has(input[type=checkbox]) { flex-direction: row; align-items: center; gap: 0.4rem; }

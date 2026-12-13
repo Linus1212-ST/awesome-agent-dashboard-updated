@@ -922,6 +922,7 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
   // the plan's bridge's own Claude list (the owner, 2026-12-09: "A: each bridge publishes its list"); steps run there
   const claude = provOf(useBridges().find((b) => b.name === plan.machine), "claude").models;
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(""); // the step whose picks popup is open
   // a change saves the step's whole row as shown, so the row always names exactly what runs
   const set = (id: string, change: Partial<StepPick>) =>
     setStepPick(plan.id, id, { ...pickOf(picks, id, prefs, plan.machine), ...change }).catch((e) => setError(String(e?.code ?? e)));
@@ -929,52 +930,65 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
   const needs = needsOf(rows, picks?.steps);
   return (
     <Section id="plan.steps.picks" title="Per-step picks" extra={`runner, model, effort, handoff, together, heavy, needs, optional · ${saved} of ${rows.length} set, the rest follow the Runs tab`} open={false}>
-      <table className="picks">
-        <thead><tr><th>Step</th><th>Runner</th><th>Model</th><th>Effort</th><th>Handoff</th>
-          <th title="May run beside other ticked steps, each in its own fresh session">Together</th>
-          <th title="Blender, Unreal, GPU: runs alone, even when ticked Together">Heavy</th>
-          <th title="The steps that must be done first. None: it can start any time. Not set: every step before it">Needs</th>
-          <th title="Your tick: an optional step is never waited for and its fail holds no step">Optional</th></tr></thead>
-        <tbody>
-          {rows.map((r) => {
-            const w = pickOf(picks, r.id, prefs, plan.machine);
-            const own = !!picks?.steps?.[r.id];
-            return (
-              <tr key={r.id} data-step={r.id}>
-                <td title={r.title}><b>{r.id}</b> <span className="small">{r.title.slice(0, 36)}</span>{own ? "" : <span className="small muted"> · Runs tab</span>}</td>
-                <td>
-                  <select value="claude" aria-label={`${r.id} runner`} onChange={() => undefined}>
-                    <option value="claude">Claude</option>
-                    <option value="local" disabled>local model (needs agent stage)</option>
-                  </select>
-                </td>
-                <td>
-                  <select value={w.model} aria-label={`${r.id} model`} onChange={(e) => set(r.id, { model: e.target.value })}>
-                    {!claude.some((m) => m.name === w.model) && <option value={w.model}>{w.model} (not on {plan.machine})</option>}
-                    {claude.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={w.effort} aria-label={`${r.id} effort`} onChange={(e) => set(r.id, { effort: e.target.value })}>
-                    {(claude.find((m) => m.name === w.model)?.efforts ?? [w.effort]).map((k) => <option key={k} value={k}>{k}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={w.fresh} aria-label={`${r.id} handoff`} onChange={(e) => set(r.id, { fresh: e.target.value as Fresh })}>
-                    <option value="auto">auto</option>
-                    <option value="always">fresh with a handoff</option>
-                    <option value="never">resume as is</option>
-                  </select>
-                </td>
-                <td><input type="checkbox" checked={w.together} aria-label={`${r.id} together`} onChange={(e) => set(r.id, { together: e.target.checked })} /></td>
-                <td><input type="checkbox" checked={w.heavy} aria-label={`${r.id} heavy`} onChange={(e) => set(r.id, { heavy: e.target.checked })} /></td>
-                <td><NeedsCell id={r.id} rows={rows} step={r} own={w.needs} now={needs[r.id]} set={(n) => set(r.id, { needs: n })} /></td>
-                <td><OptionalTick step={r} rows={picks?.steps} set={(on) => set(r.id, { optional: on })} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      {/* P10 C (the owner, 2026-12-13: "I want to see only the title, the rest move to a "..." button when clicked then show
+          a popup to config"): each step shows its whole title; its picks open in a popup from the … button */}
+      <ul className="picks-list">
+        {rows.map((r) => {
+          const w = pickOf(picks, r.id, prefs, plan.machine);
+          const own = !!picks?.steps?.[r.id];
+          return (
+            <li key={r.id} data-step={r.id}>
+              <span className="picks-title"><b>{r.id}</b> {r.title}{own ? "" : <span className="small muted"> · Runs tab</span>}</span>
+              <button type="button" className="picks-more" aria-label={`${r.id} picks`} title="Runner, model, effort, handoff, together, heavy, needs, optional"
+                onClick={() => setOpen(r.id)}>…</button>
+              {open === r.id && (
+                <div className="modal-back" onClick={() => setOpen("")}>
+                  <div className="modal picks-pop" role="dialog" aria-label={`${r.id} picks`} onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.key === "Escape" && setOpen("")}>
+                    <h3><b>{r.id}</b> {r.title}</h3>
+                    <div className="picks-grid">
+                      <label>Runner
+                        <select autoFocus value="claude" aria-label={`${r.id} runner`} onChange={() => undefined}>
+                          <option value="claude">Claude</option>
+                          <option value="local" disabled>local model (needs agent stage)</option>
+                        </select>
+                      </label>
+                      <label>Model
+                        <select value={w.model} aria-label={`${r.id} model`} onChange={(e) => set(r.id, { model: e.target.value })}>
+                          {!claude.some((m) => m.name === w.model) && <option value={w.model}>{w.model} (not on {plan.machine})</option>}
+                          {claude.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+                        </select>
+                      </label>
+                      <label>Effort
+                        <select value={w.effort} aria-label={`${r.id} effort`} onChange={(e) => set(r.id, { effort: e.target.value })}>
+                          {(claude.find((m) => m.name === w.model)?.efforts ?? [w.effort]).map((k) => <option key={k} value={k}>{k}</option>)}
+                        </select>
+                      </label>
+                      <label>Handoff
+                        <select value={w.fresh} aria-label={`${r.id} handoff`} onChange={(e) => set(r.id, { fresh: e.target.value as Fresh })}>
+                          <option value="auto">auto</option>
+                          <option value="always">fresh with a handoff</option>
+                          <option value="never">resume as is</option>
+                        </select>
+                      </label>
+                      <label title="May run beside other ticked steps, each in its own fresh session">
+                        <input type="checkbox" checked={w.together} aria-label={`${r.id} together`} onChange={(e) => set(r.id, { together: e.target.checked })} /> Together</label>
+                      <label title="Blender, Unreal, GPU: runs alone, even when ticked Together">
+                        <input type="checkbox" checked={w.heavy} aria-label={`${r.id} heavy`} onChange={(e) => set(r.id, { heavy: e.target.checked })} /> Heavy</label>
+                      <div title="The steps that must be done first. None: it can start any time. Not set: every step before it">Needs
+                        <NeedsCell id={r.id} rows={rows} step={r} own={w.needs} now={needs[r.id]} set={(n) => set(r.id, { needs: n })} /></div>
+                      <div title="Your tick: an optional step is never waited for and its fail holds no step">Optional
+                        <OptionalTick step={r} rows={picks?.steps} set={(on) => set(r.id, { optional: on })} /></div>
+                    </div>
+                    {error && <p className="bad small">{error}</p>}
+                    <div className="row-btns"><button type="button" onClick={() => setOpen("")}>Close</button></div>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {error && <p className="bad small">{error}</p>}
     </Section>
   );
