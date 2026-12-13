@@ -28,13 +28,34 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
   const size = useRef({ W: 472, H: 200 });
   // P4 (the owner, 2026-12-12: "Layout makes room (code)"): each label's height, in canvas units, read after the last
   // frame; the next frame grows the wall, a room's name strip and its desk rows so every label has its own room.
-  const fit = useRef({ main: 0, bridge: 0, room: {} as Record<string, number>, work: {} as Record<string, number> });
+  // P11 (the owner, 2026-12-13: "do P11"): and each room name's and the Review cap's longest word, so the room and the
+  // shelf grow wide enough to hold it whole ("collabor|ate" and "REVIE|W" broke over 2 lines in a one-desk room and the
+  // 56-unit shelf).
+  const fit = useRef({ main: 0, bridge: 0, room: {} as Record<string, number>, work: {} as Record<string, number>, word: {} as Record<string, number>, workWord: {} as Record<string, number>, review: 0 });
 
   useEffect(() => {
     const cv = cvRef.current!, box = boxRef.current!, labs = labsRef.current!, g = cv.getContext("2d")!;
     const labels: Record<string, HTMLDivElement> = {}, widths: Record<string, number> = {};
     const still = getSettings().reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches; // T4: the system setting too
     let raf = 0, seen: Record<string, 1> = {};
+    const meas = document.createElement("canvas").getContext("2d"), wcache: Record<string, number> = {};
+    // the widest word of a label's lines (its top and its line), in css px, each measured in its own font
+    const wordPx = (el: HTMLDivElement | undefined) => {
+      if (!el || el.hidden || !meas) return 0;
+      let best = 0;
+      for (const c of [el.firstChild, el.lastChild] as HTMLElement[]) {
+        const t = c.textContent ?? "";
+        if (!t) continue;
+        const cs = getComputedStyle(c), font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, key = font + "|" + t;
+        if (wcache[key] === undefined) {
+          if (Object.keys(wcache).length > 400) for (const k of Object.keys(wcache)) delete wcache[k];
+          meas.font = font;
+          wcache[key] = Math.max(0, ...t.split(/\s+/).map((w) => meas.measureText(w).width));
+        }
+        best = Math.max(best, wcache[key]);
+      }
+      return best;
+    };
     const R = (x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
     const lab = (id: string, cls: string, top: string, bottom: string, x: number, y: number, w: number, W: number, H: number, bc = "") => {
       let el = labels[id];
@@ -54,7 +75,11 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
     function draw(now: number) {
       const L = live.current, fcols = box.clientWidth > 0 && box.clientWidth < 520 ? 3 : 6;
       // each room eases to the width its workers need, so it is seen to grow and shrink
-      const want = L.rooms.map((r) => roomSize(r.workers.length).w);
+      // and never narrower than its name's longest word: the label is the room less 6 units, plus 4 for rounding (P11)
+      // a desk cell as wide as its workers' longest label word (label = cell less 4 units, plus 4 for rounding), while
+      // the room still fits the field; past that the word breaks as before (P11)
+      const cellW = L.rooms.map((r) => { const cols = Math.min(Math.max(1, r.workers.length), 3); return Math.max(CELLW, Math.min(Math.floor((fcols * CELLW) / cols), Math.ceil((fit.current.workWord[r.key] ?? 0) + 8))); });
+      const want = L.rooms.map((r, i) => Math.min(fcols * CELLW, Math.max(roomSize(r.workers.length, undefined, undefined, cellW[i]).w, Math.ceil((fit.current.word[r.key] ?? 0) + 10))));
       L.rooms.forEach((r, i) => {
         const w = widths[r.key];
         widths[r.key] = w === undefined || still ? want[i] : Math.abs(w - want[i]) < 0.5 ? want[i] : w + (want[i] - w) * 0.14;
@@ -64,11 +89,11 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
       const top = Math.max(wallH + 12, Math.ceil(ly + 14 + F.bridge + 4));
       const strip = (key: string) => Math.max(14, Math.ceil(F.room[key] ?? 0));
       const lay = layoutRooms(L.rooms.map((r) => r.workers.length), fcols, L.rooms.map((r) => widths[r.key]), {
-        top, heads: L.rooms.map((r) => Math.max(ROOM_HEAD, strip(r.key) + 18)), cellHs: L.rooms.map((r) => Math.max(CELLH, Math.ceil(41 + (F.work[r.key] ?? 0) + 2))),
+        top, heads: L.rooms.map((r) => Math.max(ROOM_HEAD, strip(r.key) + 18)), cellHs: L.rooms.map((r) => Math.max(CELLH, Math.ceil(41 + (F.work[r.key] ?? 0) + 2))), cellWs: cellW,
       }), W = lay.W, H = Math.round(lay.H);
       size.current = { W, H };
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-      const board = { x: 40, w: fcols > 3 ? 100 : 62 }, sh = { x: W - 66, w: 56 };
+      const board = { x: 40, w: fcols > 3 ? 100 : 62 }, shW = Math.min(W / 3, Math.max(56, Math.ceil(F.review + 4))), sh = { x: W - 10 - shW, w: shW };
       for (let y = wallH; y < H; y += 16) for (let x = 0; x < W; x += 16) R(x, y, 16, 16, ((x + y - wallH) / 16) % 2 ? "#2c2a33" : "#32303a");
       R(0, 0, W, wallH, "#2a2438"); R(0, wallH - 3, W, 3, "#1b1726"); R(12, 16, 20, wallH - 16, "#3a2616"); R(14, 18, 16, wallH - 18, "#7a4f2c"); R(26, 33, 2, 2, "#e0c060");
       R(board.x, 5, board.w, 39, "#5a4630"); R(board.x + 2, 7, board.w - 4, 9, "#2f6f8f"); R(board.x + 2, 17, board.w - 4, 25, "#b89468");
@@ -123,7 +148,7 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
           R(ax - 1, ay + 7 + bob, 10, 5 - bob, a.colour ?? SHIRTS[h % SHIRTS.length]); R(ax, ay + 12, 8, 3, "#2a2a36");
           if (a.colour) R(d.x, d.y + 7, 40, 2, a.colour); // the desk edge in the bridge's colour too, so it reads behind the screen
           hs.push({ x: d.x - 4, y: d.y - 12, w: 48, h: 44, hit: { t: "worker", room: r.key, worker: a.key } });
-          lab("w:" + r.key + ":" + a.key, a.needs ? "needs fast" : "working fast", a.top, a.line, d.cx, ay + 17, CELLW - 4, W, H, a.colour ?? "");
+          lab("w:" + r.key + ":" + a.key, a.needs ? "needs fast" : "working fast", a.top, a.line, d.cx, ay + 17, b.cellW - 4, W, H, a.colour ?? "");
         });
       });
       for (const k of Object.keys(labels)) if (!seen[k]) labels[k].hidden = true;
@@ -131,11 +156,11 @@ export function FieldCanvas({ rooms, review, leadName, tag, onHit, leads, leadTo
       const k = box.clientWidth > 0 ? box.clientWidth / W : 0;
       if (k > 0) {
         const hOf = (id: string) => (labels[id] && !labels[id].hidden ? labels[id].offsetHeight / k : 0);
-        const next = { main: hOf("main"), bridge: 0, room: {} as Record<string, number>, work: {} as Record<string, number> };
+        const next = { main: hOf("main"), bridge: 0, room: {} as Record<string, number>, work: {} as Record<string, number>, word: {} as Record<string, number>, workWord: {} as Record<string, number>, review: wordPx(labels.capR) / k };
         for (const id of Object.keys(labels)) {
           if (id.startsWith("lead:")) next.bridge = Math.max(next.bridge, hOf(id));
-          else if (id.startsWith("room:")) next.room[id.slice(5)] = hOf(id);
-          else if (id.startsWith("w:")) { const r = live.current.rooms.find((x) => id.startsWith("w:" + x.key + ":")); if (r) next.work[r.key] = Math.max(next.work[r.key] ?? 0, hOf(id)); }
+          else if (id.startsWith("room:")) { next.room[id.slice(5)] = hOf(id); next.word[id.slice(5)] = wordPx(labels[id]) / k; }
+          else if (id.startsWith("w:")) { const r = live.current.rooms.find((x) => id.startsWith("w:" + x.key + ":")); if (r) { next.work[r.key] = Math.max(next.work[r.key] ?? 0, hOf(id)); next.workWord[r.key] = Math.max(next.workWord[r.key] ?? 0, wordPx(labels[id]) / k); } }
         }
         fit.current = next;
       }

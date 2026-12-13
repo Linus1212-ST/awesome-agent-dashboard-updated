@@ -21,6 +21,7 @@ IDLE_SECONDS = 3600  # the 1-hour prompt cache: a resume after it writes the who
 IDLE_OVER = 200_000  # tokens of context
 HANDOFF_TURNS = 6
 HANDOFF_CHARS = 24_000
+SHOWN = 20_000  # logs.py keeps a session prompt whole up to this many characters (P9); a longer one ends with "…"
 TAIL_BYTES = 2 * 1024 * 1024
 CHOICES = ("auto", "always", "never")
 
@@ -85,28 +86,41 @@ def handoff_prompt(old_sid: str, old_log: str, turns: list[dict], message: str, 
     head = [f"This is a fresh session that continues session {old_sid} with a handoff, so each turn stays fast: the old "
             f"session's context had grown to about {context:,} tokens. Its log is at {old_log}; read it with your tools "
             f"only when this handoff is not enough. Keep the owner's rules and the work's state as this handoff says."]
-    body: list[str] = []
-    budget = HANDOFF_CHARS
-    for t in turns[-HANDOFF_TURNS:]:
-        prompt = redact(str(t.get("prompt") or ""), 2000)
-        reply = redact(str(t.get("text") or ""), max(500, budget // max(1, len(turns[-HANDOFF_TURNS:]))))
-        block = f"### turn {t.get('n', '?')} · {t.get('at', '')}\nThe owner asked:\n{prompt}\n\nThe session replied:\n{reply}"
-        budget -= len(block)
-        body.append(block)
-        if budget <= 0:
-            break
-    parts = head + ["## The last turns of the old session", *body]
+    tail: list[str] = []
     if plan_id:
-        parts.append(f"## Plan\nPlan {plan_id} now belongs to this session: its tools (plan_version, step_update, the "
-                     f"inbox) work with plan_id=\"{plan_id}\" as before. Read the plan's parts with plan_get before "
-                     f"changing anything.")
+        tail.append(f"## Plan\nPlan {plan_id} now belongs to this session: its tools (plan_version, step_update, the "
+                    f"inbox) work with plan_id=\"{plan_id}\" as before. Read the plan's parts with plan_get before "
+                    f"changing anything.")
         rules = [r for r in (plan_parts or {}).get("rules") or [] if isinstance(r, dict) and r.get("rule")]
         lessons = [x for x in (plan_parts or {}).get("lessons") or [] if isinstance(x, dict) and x.get("lesson")]
         if rules or lessons:
-            parts.append("## The plan's rules and lessons (keep them, every step)\n" + "\n".join(
+            tail.append("## The plan's rules and lessons (keep them, every step)\n" + "\n".join(
                 [f"- rule: {r['rule']}" + (f" (source: {r['source']})" if r.get("source") else "") for r in rules]
                 + [f"- lesson: {x['lesson']}" + (f" (taught by: {x['taughtBy']})" if x.get("taughtBy") else "") for x in lessons]))
-    parts.append("## The owner's feedback\nBefore building, read the project's owner feedback log (OWNER_FEEDBACK.md), "
-                 "as the owner's global rules say; its newest lines win over this handoff.")
-    parts.append(f"## The owner's message now\n{message}")
+    tail.append("## The owner's feedback\nBefore building, read the project's owner feedback log (OWNER_FEEDBACK.md), "
+                "as the owner's global rules say; its newest lines win over this handoff.")
+    tail.append(f"## The owner's message now\n{message}")
+    # P11 (the owner, 2026-12-13: "do P11"): every turn goes in whole, prompt and reply, never cut with "…" (a cut reply
+    # showed on Sessions as "P8 is pushed and live (main 9f8ea45; I c…"). The newest turns go first; when the next older
+    # turn would pass the budget it and the older ones are left out whole and named, to read in the log. The budget is
+    # HANDOFF_CHARS, and also what keeps the whole prompt inside SHOWN (Sessions keeps a prompt whole up to SHOWN; a
+    # longer handoff ended with "…" there). The newest turn always goes in, even alone over the budget.
+    fixed = sum(len(x) + 2 for x in head + tail) + len("## The last turns of the old session") + 200
+    budget = min(HANDOFF_CHARS, SHOWN - fixed)
+    picked: list[str] = []
+    last = turns[-HANDOFF_TURNS:]
+    left_out: list[str] = []
+    for i, t in enumerate(reversed(last)):
+        prompt = redact(str(t.get("prompt") or ""), 10**9)
+        reply = redact(str(t.get("text") or ""), 10**9)
+        block = f"### turn {t.get('n', '?')} · {t.get('at', '')}\nThe owner asked:\n{prompt}\n\nThe session replied:\n{reply}"
+        if picked and len(block) + 2 > budget:
+            left_out = [str(x.get("n", "?")) for x in last[: len(last) - i]]
+            break
+        budget -= len(block) + 2
+        picked.append(block)
+    body = list(reversed(picked))
+    if left_out:
+        body.insert(0, f"Older turns left out whole to keep this handoff short (read them in the log): {', '.join(left_out)}.")
+    parts = head + ["## The last turns of the old session", *body] + tail
     return "\n\n".join(parts)

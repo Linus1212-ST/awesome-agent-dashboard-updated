@@ -45,13 +45,18 @@ describe("the phone drag handle", () => {
 });
 
 describe("word wrap", () => {
+  // P7 (the owner, 2026-12-12: "Build and push P7"): text wraps between whole words; a word breaks only when it is wider
+  // than its box. P8 (the owner, 2026-12-13: "Build and push P8"): code blocks keep their lines and scroll sideways.
+  // Rewritten to these rules (the owner, 2026-12-13: "ok on update"); the old checks wanted "anywhere" and pre-wrap.
   const css = fs.readFileSync("web/src/ui.css", "utf8");
-  it("breaks a long word inside the step card, the report cards and every text box", () => {
-    expect(css).toMatch(/\.step-card \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere/);
-    expect(css).toMatch(/\.board-box, \.run-report, \.result-report[^{]*\{ overflow-wrap: anywhere/);
+  it("wraps whole words inside the step card, the report cards and every box, and breaks code in text boxes", () => {
+    expect(css).toMatch(/\.step-card \{ min-width: 0; overflow-wrap: break-word; \}/);
+    expect(css).toMatch(/\.main, \.side, \.usage, \.modal \{ overflow-wrap: break-word; \}/);
     expect(css).toMatch(/textarea, \.resize-box[^{]*\{ white-space: pre-wrap; overflow-wrap: anywhere/);
+    expect(css).not.toMatch(/\.(step-card|board-box|run-report|result-report)[^{]*\{[^}]*overflow-wrap: anywhere/);
   });
-  it("breaks a long line inside a markdown code block", () => {
-    expect(css).toMatch(/\.md pre, \.md pre code \{ white-space: pre-wrap; overflow-wrap: anywhere/);
+  it("keeps a markdown code block's lines whole and scrolls it sideways", () => {
+    expect(css).toMatch(/\.md pre \{[^}]*overflow-x: auto/);
+    expect(css).not.toMatch(/\.md pre[^{]*\{[^}]*white-space: pre-wrap/);
   });
 });

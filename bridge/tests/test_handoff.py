@@ -58,3 +58,23 @@ def test_handoff_carries_the_plans_rules_lessons_and_the_feedback_log():
     assert "- lesson: measure, never guess (taught by: s4)" in text
     assert "OWNER_FEEDBACK.md" in text and text.endswith("## The owner's message now\ngo")
     assert "rules and lessons" not in handoff_prompt("s", "l", [], "go", plan_id="p1", plan_parts={"rules": []})
+
+
+def test_handoff_keeps_every_turn_whole_and_leaves_out_older_ones_by_name():
+    # P11 (the owner, 2026-12-13: "do P11"): no reply or prompt is cut with "…"; older turns over the budget are named
+    from agent_bridge import handoff as h
+    long = "word " * 3000  # 15,000 characters, more than one sixth of the budget
+    turns = [{"n": i, "at": "t", "prompt": f"ask {i} " + "p" * 2500, "text": f"reply {i} " + long} for i in range(1, 7)]
+    out = handoff_prompt("old", "log.jsonl", turns, "now")
+    assert "…" not in out
+    assert out.count(long.strip()) == 1  # the newest turn whole; the next one would pass the budget
+    assert "### turn 6" in out and "### turn 5" not in out
+    assert "left out whole" in out and "1, 2, 3, 4, 5." in out
+    assert len(out) <= h.SHOWN  # Sessions shows it whole
+
+
+def test_handoff_newest_turn_goes_in_even_over_the_budget():
+    from agent_bridge import handoff as h
+    big = "x " * h.HANDOFF_CHARS
+    out = handoff_prompt("old", "log.jsonl", [{"n": 1, "prompt": "a", "text": "small"}, {"n": 2, "prompt": "b", "text": big}], "now")
+    assert big.strip() in out and "### turn 1" not in out and "left out whole" in out and "…" not in out
