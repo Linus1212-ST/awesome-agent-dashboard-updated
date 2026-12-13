@@ -3,6 +3,7 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { SANITIZE, splitDrawings, svgSrc } from "./richText";
+import { rehypeKeepWords } from "./keepWords";
 import { fileName, isLocal, LocalImg, looksLikeFile, openFile } from "./FileView";
 
 // Prompts, replies and inbox text are markdown. Safe raw HTML in them renders (tables, details, b, br; rehype-sanitize),
@@ -44,7 +45,7 @@ function MdPiece({ text, cwd, line }: { text: string; cwd?: string; line?: boole
   return (
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, SANITIZE]]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, SANITIZE], rehypeKeepWords]}
         // react-markdown blanks a link with an unknown protocol, and "K:\x" or "file:" reads as one: the blank href
         // reloaded the page on a phone (the owner, 2026-11-17: "everytime I click it then the page on mobile phone
         // reload and lost"). A PC path is kept for the file viewer; every other link is cleaned as before.
@@ -52,28 +53,31 @@ function MdPiece({ text, cwd, line }: { text: string; cwd?: string; line?: boole
         urlTransform={(u) => (cwd !== undefined && isLocal(unescape(u)) ? unescape(u) : defaultUrlTransform(u))}
         components={{
           ...(line ? { p: ({ children }) => <span>{children}</span> } : {}),
-          a: ({ href, children }) =>
+          a: ({ href, children, className: k }) =>
             cwd !== undefined && isLocal(href) ? (
-              <a href="#" className="file-link" title={href} onClick={(e) => (e.preventDefault(), openFile(href!, cwd))}>
+              <a href="#" className={k ? "file-link " + k : "file-link"} title={href} onClick={(e) => (e.preventDefault(), openFile(href!, cwd))}>
                 {String(children) === href ? fileName(href!) : children}
               </a>
             ) : !href ? (
-              <span>{children}</span>
+              <span className={k}>{children}</span>
             ) : (
-              <a href={href} target="_blank" rel="noopener noreferrer">
+              <a href={href} className={k} target="_blank" rel="noopener noreferrer">
                 {children}
               </a>
             ),
           img: ({ src, alt }) =>
             cwd !== undefined && typeof src === "string" && isLocal(src) ? <LocalImg src={src} alt={alt} cwd={cwd} /> : <img src={src as string} alt={alt} />,
-          code: ({ className: c, children }) => {
+          code: ({ className: cls, children }) => {
             const s = String(children ?? "");
+            // P13: "kw" (a short token kept on one line, keepWords.tsx) is not a code language
+            const kw = (cls ?? "").split(" ").includes("kw");
+            const c = (cls ?? "").split(" ").filter((x) => x && x !== "kw").join(" ") || undefined;
             return cwd !== undefined && !c && looksLikeFile(s) ? (
-              <code className="file-link" role="button" title={s} onClick={() => openFile(s, cwd)}>
+              <code className={kw ? "file-link kw" : "file-link"} role="button" title={s} onClick={() => openFile(s, cwd)}>
                 {fileName(s)}
               </code>
             ) : (
-              <code className={c}>{children}</code>
+              <code className={cls}>{children}</code>
             );
           },
         }}

@@ -1746,10 +1746,12 @@ class Runs:
     def _fresh_message(self, c: dict, sid: str, cwd: str, text: str, wt: str, context: int) -> str:
         """The message goes to a new session with a handoff built from the old session's log on this PC. A plan the
         message belongs to moves to the new session; the run row links the two."""
-        from .texts import turns_of
+        from .texts import NO_CAP, turns_of
 
         path = self._log_of(sid)
-        turns = turns_of(path, 2000) if path else []
+        # P13 (the owner, 2026-12-13: "A: read prompts whole"): the turns are read whole; handoff.py leaves older turns
+        # out whole when over its budget, so no owner prompt ends with "…" (the 2,000 cap here cut them after P11)
+        turns = turns_of(path, NO_CAP) if path else []
         new_sid = str(uuid.uuid4())
         plan_id = str(c.get("planId") or "")
         plan = self.store.get(f"plans/{plan_id}") if plan_id else None

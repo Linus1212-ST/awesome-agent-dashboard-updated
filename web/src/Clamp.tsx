@@ -1,3 +1,4 @@
+import { KeepWords } from "./keepWords";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 // A long text shown to its first lines, then "Show more" (the owner's pick, 2026-11-12, "Both": fold to the header,
@@ -21,7 +22,7 @@ export function Clamp({ lines = 4, children }: { lines?: number; children: React
   return (
     <div className="clamp-wrap">
       <div ref={box} className={more ? "clamp open" : "clamp"} style={more ? undefined : { maxHeight: `${lines * 1.8}em` }}>
-        {children}
+        {typeof children === "string" ? <KeepWords text={children} /> : children}
       </div>
       {(long || more) && (
         <button className="link small" onClick={(e) => { e.stopPropagation(); setMore(!more); }}>{more ? "Show less" : "Show more"}</button>

@@ -78,3 +78,23 @@ def test_handoff_newest_turn_goes_in_even_over_the_budget():
     big = "x " * h.HANDOFF_CHARS
     out = handoff_prompt("old", "log.jsonl", [{"n": 1, "prompt": "a", "text": "small"}, {"n": 2, "prompt": "b", "text": big}], "now")
     assert big.strip() in out and "### turn 1" not in out and "left out whole" in out and "…" not in out
+
+
+def test_p13_fresh_message_reads_owner_prompts_whole(tmp_path):
+    # P13 (the owner, 2026-12-13: "A: read prompts whole"): runs.py read the turns with a 2,000 cap, so a handoff still
+    # showed "The owner asked: Plan this with the owne…" on Sessions after P11.
+    import inspect
+
+    from agent_bridge import runs
+    from agent_bridge.texts import NO_CAP, turns_of
+
+    src = inspect.getsource(runs.Runner._fresh_message) if hasattr(runs, "Runner") else inspect.getsource(runs)
+    assert "turns_of(path, NO_CAP)" in src and "turns_of(path, 2000)" not in src
+    long = "Plan this with the owner. " + "x" * 5000 + " END"
+    p = tmp_path / "s.jsonl"
+    p.write_text("\n".join(json.dumps(x) for x in [
+        {"type": "user", "message": {"content": long}},
+        {"type": "assistant", "message": {"id": "a", "content": [{"type": "text", "text": "ok"}]}},
+    ]) + "\n", encoding="utf-8")
+    out = handoff_prompt("old", str(p), turns_of(p, NO_CAP), "now")
+    assert long in out and "owne…" not in out
