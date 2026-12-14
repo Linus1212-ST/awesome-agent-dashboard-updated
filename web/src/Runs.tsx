@@ -1,4 +1,5 @@
 import { BoxTag, useLooks } from "./boxLook";
+import { PersonalTag } from "./ViewSwitch";
 import { lookFor } from "./look";
 import { useEffect, useRef, useState } from "react";
 import { useKept } from "./kept";
@@ -522,6 +523,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
           title={
             <span className="run-head">
               <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+              <PersonalTag x={r} />
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
               {(r.headline || r.status === "running") && <Headline r={r} />}
               {r.endGuard && <EndGuard g={r.endGuard} />}

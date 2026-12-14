@@ -24,7 +24,10 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { closeOnLeave, cursorKey, isItemKey, loneAlt, moveCursor, pageKey, screenBox } from "./keyNav";
+import { closeOnLeave, cursorKey, isItemKey, isViewKey, loneAlt, moveCursor, pageKey, screenBox } from "./keyNav";
+import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
+import { PersonalTag, ViewSwitch } from "./ViewSwitch";
+import type { Row as MenuRow } from "./TabMenu";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 import { SplitChip, SplitOffice, splitClass, togglePresent, toggleSplit, useSplit } from "./Split";
@@ -110,12 +113,23 @@ export function Dashboard() {
   const [picked, setPicked] = useState<string | null>(null);
   // the tab this browser opens on and the tabs it shows (Settings tab, this browser only); a link still opens its own tab
   const [settings] = useSettings();
-  const [openTab, setTab] = useState<TabId>(opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : settings.startTab);
+  // two views (dec:732, dec:740): the last view of this browser; a link opens its own tab, in the view that lists it
+  const linkTab: TabId | null = opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : null;
+  const [view, setView] = useState<View>(() => (linkTab ? viewOf(linkTab, loadView()) : loadView()));
+  const personal = view === "personal";
+  const [openTab, setTab] = useState<TabId>(linkTab ?? viewFirstTab(view, settings.startTab));
+  const switchView = (v: View, to?: TabId) => { setView(v); saveView(v); setTab((t) => to ?? (viewOf(t, v) === v ? t : viewFirstTab(v, settings.startTab))); };
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
   const tab = split.tab;
   const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
-  useEffect(() => { if (!shownTab(tab)) setTab("inbox"); }, [settings.hiddenTabs]);
+  useEffect(() => { if (!shownTab(tab)) setTab(viewFirstTab(view, settings.startTab)); }, [settings.hiddenTabs]);
+  // s6 (dec:738): Ctrl + Shift + Space switches the view, anywhere
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (isViewKey(e)) { e.preventDefault(); switchView(otherView(view)); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  });
   // s9 (the owner's pick: "Usage counter + walkthrough"): tab opens and presses counted by name only (uses.ts)
   useEffect(() => startCounting(), []);
   useEffect(() => countTab(tab), [tab]);
@@ -162,14 +176,15 @@ export function Dashboard() {
   // Ctrl + Backspace). 900 px and narrower keep the panel as before.
   const keyNav = winW > STACK_AT;
   const [itemsOpen, setItemsOpen] = useState(false);
-  const shownPanes = keyNav ? { ...panes, leftHidden: true } : panes;
+  // s4 (dec:741): Personal has no right panel; the body takes its width
+  const shownPanes = { ...panes, ...(keyNav ? { leftHidden: true } : {}), ...(personal ? { rightHidden: true } : {}) };
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
   const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
   useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
   // Ctrl + Backspace outside a text box ("Outside text boxes"): the item popup of the tab shown, again
   useEffect(() => {
     if (!keyNav) return;
-    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs") { e.preventDefault(); setItemsOpen(true); } };
+    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs" && tab !== "home") { e.preventDefault(); setItemsOpen(true); } };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [keyNav, tab]);
@@ -261,14 +276,15 @@ export function Dashboard() {
   const fx = useFx(tab === "money" || tab === "rates");
   const gold = useGold(tab === "money" || tab === "rates");
 
-  const shown = useMemo(() => (sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt]);
+  // Plans, Sessions and Runs: Personal lists only personal work, Agent governor all of it (views.ts inView)
+  const shown = useMemo(() => inView(view, sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt, view]);
   const current = shown.find((s) => s.id === picked) ?? shown[0];
   const items = (inbox ?? []).filter((i) => wt === "all" || i.workType === wt);
   const cancelled = new Set((inbox ?? []).filter(cancelPending).map((i) => i.id)); // their questions close with them
   const waits = (i: InboxItem) => isWaiting(i) && !cancelled.has(i.reviewId ?? "");
   const waiting = (inbox ?? []).filter(waits).length;
   const item = shownItem(items.find((i) => i.id === pickedItem) ?? items.find(waits) ?? items[0], items);
-  const shownPlans = (plans ?? []).filter((p) => wt === "all" || p.workType === wt);
+  const shownPlans = inView(view, plans ?? []).filter((p) => wt === "all" || p.workType === wt);
   const toShow = planToShow(shownPlans, pickedPlan, readPlan);
   const plan = typeof toShow === "object" ? toShow : undefined;
   // the address holds the open plan's link, so a reload opens the same plan (planName.ts)
@@ -294,11 +310,15 @@ export function Dashboard() {
     }, {}),
   ).sort((a, b) => b[1].costUsd - a[1].costUsd);
 
+  // Personal header (dec:741): what waits for the owner and what runs, personal work only
+  const needsYou = (inbox ?? []).filter((i) => waits(i) && isPersonal(i)).length;
+  const myRunning = inView("personal", runs ?? []).filter((r) => r.status === "running").length;
   const menuTabs: TabEntry[] = [
+    { id: "home", label: "Home", badge: needsYou > 0 && <span className="count">{needsYou}</span> },
     { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
-    { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "runs", label: "Runs", badge: inView(view, runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
     { id: "office", label: "Office", title: "The plan's sessions as a pixel art office: who works, who waits for you" },
     ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
@@ -310,9 +330,21 @@ export function Dashboard() {
     { id: "split", label: "Split: Office + work", run: () => split.setMode(toggleSplit(split.mode)) },
     { id: "present", label: "Present", run: () => split.setMode(togglePresent(split.mode)) },
   ];
+  // the popup rows of this view (views.ts rowsFor): the switch row on top, the other view's tabs only when typed, marked
+  const menuList = (q: string): MenuRow[] => rowsFor(view, q, settings.hiddenTabs).map((r): MenuRow => {
+    if (r.id === "switch") return { ...r, run: () => switchView(otherView(view)) };
+    if (r.id === "new-task") return { ...r, run: () => setStarting("session") }; // the bridge marks it personal (s5)
+    if (r.id === "start") return { ...r, title: "Start a session or a plan", run: () => setStarting(tab === "plans" ? "plan" : "session") };
+    const t = menuTabs.find((x) => x.id === r.id);
+    return { ...r, title: r.mark ? `Enter switches to ${r.mark} and opens ${r.label}` : t?.title, badge: t?.badge };
+  }).concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present, both views
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
-  const pickTab = (t: TabId) => { setTab(t); if (t === "runs") closeItems(); else setItemsOpen(true); };
+  // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
+  const pickTab = (t: TabId) => {
+    if (viewOf(t, view) !== view) switchView(otherView(view), t); else setTab(t);
+    if (t === "runs" || t === "home") closeItems(); else setItemsOpen(true);
+  };
 
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
 
@@ -325,7 +357,10 @@ export function Dashboard() {
         {!topFolded && <>
         {!keyNav && <button className="chip panel-btn" title={panes.leftHidden ? (panes.folded.includes("left") ? "Show the left panel (the window is narrow: the right one folds)" : "Show the left panel") : "Hide the left panel"}
           onClick={() => togglePanel("left")}>{panes.leftHidden ? "›" : "‹"}</button>}
-        <strong>Agent dashboard</strong>
+        </>}
+        {/* s3 (dec:732): the view switch takes the title's place; it stays on the folded top (dec:741) */}
+        <ViewSwitch view={view} onView={(v) => v !== view && switchView(v)} />
+        {!topFolded && <>
         {source.source === "none" && <span className="stat wait-fg" data-boxes="none">no bridge plugged in · no data</span>}
         {source.source === "off" && (
           <span className="stat wait-fg" data-boxes="off" title="No bridge answers: the page shows no data. It tries again by itself.">
@@ -343,10 +378,25 @@ export function Dashboard() {
           </span>
         )}
         </>}
-        <button className={waiting ? "pill wait" : "pill"} onClick={() => setTab("inbox")}>
-          {waiting} waiting for you
+        {personal ? (
+          <button className={needsYou ? "pill wait" : "pill"} onClick={() => setTab("home")}>{needsYou} need you</button>
+        ) : (
+          <button className={waiting ? "pill wait" : "pill"} onClick={() => setTab("inbox")}>
+            {waiting} waiting for you
+          </button>
+        )}
+        {!topFolded && personal && <>
+        <button className="pill start-btn" title="Start a personal task (also Ctrl+Space, then type new)" aria-haspopup="dialog" onClick={() => setStarting("session")}>
+          + New task
         </button>
-        {!topFolded && <>
+        <SplitChip mode={split.mode} onMode={split.setMode} />
+        <span className="stat">{myRunning} running</span>
+        <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>
+        <button className="right" onClick={() => signOut(auth)}>
+          Sign out
+        </button>
+        </>}
+        {!topFolded && !personal && <>
         <SplitChip mode={split.mode} onMode={split.setMode} />
         <button className="pill start-btn" title="Start a session or a plan (also Ctrl+Space, then type start)" aria-haspopup="dialog"
           onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
@@ -378,12 +428,12 @@ export function Dashboard() {
         </>}
         {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
             left and yes I need the toggle in right side which open the current right panel") */}
-        <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
-          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
+        {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
+          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
-      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} />}
+      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
@@ -397,7 +447,7 @@ export function Dashboard() {
             </button>
           ))}
         </div>
-        {!keyNav && <TabMenu tab={openTab} onPick={setTab} tabs={menuTabs} actions={menuActions} />}
+        {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} />}
         {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
@@ -409,7 +459,7 @@ export function Dashboard() {
           <EntryForm fx={fx} gold={gold} />
         ) : tab === "rates" ? (
           <RatesSide fx={fx} gold={gold} />
-        ) : tab === "runs" ? (
+        ) : tab === "runs" || tab === "home" ? (
           null /* D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
@@ -437,7 +487,7 @@ export function Dashboard() {
             <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => setPicked(s.id)}>
               <span className={isActive(s) ? "dot live" : "dot"} />
               <div className="grow">
-                <div className="title">{s.title}</div>
+                <div className="title"><PersonalTag x={s} />{s.title}</div>
                 <div className="muted small">
                   {s.workType} · {ago(s.lastAt)} · {num(s.tokens.total)} tok · {usd(s.tokens.costUsd)}
                 </div>
@@ -465,7 +515,14 @@ export function Dashboard() {
         )}
         <SelectAsk root={mainRef} />
         <BackToTop main={mainRef} />
-        {tab === "settings" ? (
+        {tab === "home" ? (
+          <section data-home>
+            {/* Home content: s5 (PersonalHome.tsx) takes this place */}
+            <h1>Home</h1>
+            <p>{needsYou} need you · {myRunning} running</p>
+            <p className="muted">Home: personal tasks land here</p>
+          </section>
+        ) : tab === "settings" ? (
           <SettingsView onResetLayout={resetLayout} />
         ) : tab === "storage" ? (
           <StorageView name={store} />
@@ -481,10 +538,10 @@ export function Dashboard() {
             <ModeSwitch />
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
               runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
-            <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
-            <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
+            <RunList runs={inView(view, liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
+            <JobList jobs={inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
             <PlaySessions />
-            {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
+            {moreRuns.rows.length > 0 && <RunList runs={inView(view, moreRuns.rows).filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
             <ul className="list"><MoreRow pager={moreRuns} what="runs" /></ul>
           </>
         ) : tab === "office" ? (
@@ -519,10 +576,10 @@ export function Dashboard() {
           </>
         )}
       </main>
-      <div className="gutter gr" hidden={panes.rightHidden} onPointerDown={drag("right")} title="Drag to resize the right panel" />
+      <div className="gutter gr" hidden={shownPanes.rightHidden} onPointerDown={drag("right")} title="Drag to resize the right panel" />
       <FileViewer />
 
-      <section className="usage" hidden={panes.rightHidden}>
+      <section className="usage" hidden={shownPanes.rightHidden}>
         <Section id="usage.health" title="Bridge health" extra={`${bridgeSum.on.length} of ${bridgeSum.total} on · each pinged every 20 s`}>
           <HealthPanel b={bridges} jobs={jobs ?? []} />
         </Section>

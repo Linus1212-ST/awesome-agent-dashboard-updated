@@ -9,7 +9,8 @@ export type TabEntry = { id: TabId; label: string; title?: string; badge?: React
 // D1 (the owner, 2026-12-14: "One + Start button", "also in Ctrl+K"): actions sit under the tabs in the same list and
 // filter the same way ("start" finds both); data-action keeps them apart from the tabs for the UX gate.
 export type MenuAction = { id: string; label: string; run: () => void };
-type Row = { id: string; label: string; title?: string; badge?: ReactNode; run?: () => void };
+// two views (dec:738): mark names the other view of a row found by search; chord shows the switch row's key
+export type Row = { id: string; label: string; title?: string; badge?: ReactNode; run?: () => void; mark?: string; chord?: string };
 
 // P15 (the owner, 2026-12-13: "the hamburger button can have keyboard support with search menu"): Ctrl+K (Cmd+K on a
 // Mac) opens the menu from anywhere with a search box; typing filters the tabs, Up and Down move, Enter opens, Escape
@@ -17,7 +18,8 @@ type Row = { id: string; label: string; title?: string; badge?: ReactNode; run?:
 // s11 (the owner, 2026-12-14: "use Ctrl + Space to open the popup search tab and search action"; "Ctrl + Space only"):
 // the key is Ctrl + Space now, Ctrl + K is gone. popup: the desktop form, no button, the list drawn as a popup in the
 // middle of the screen; the caller opens the tab's item popup after a tab pick.
-export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean }) {
+// list: the rows for what is typed (views.ts rowsFor); without it the tabs then the actions, filtered by their label
+export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean; list?: (q: string) => Row[] }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
@@ -25,11 +27,11 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { ta
   const btn = useRef<HTMLButtonElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const rows: Row[] = [...tabs, ...actions];
-  const shown = rows.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = list ? list(q) : rows.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
   function show(v: boolean) {
     setOpen(v);
     setQ("");
-    setAt(Math.max(0, tabs.findIndex((t) => t.id === tab)));
+    setAt(Math.max(0, (list ? list("") : rows).findIndex((t) => t.id === tab)));
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -90,8 +92,11 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { ta
                 className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "")}
                 onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
+                {t.chord && <span className="tab-menu-chord"> · {t.chord}</span>}
+                {t.mark && <span className="view-mark">{t.mark}</span>}
               </button>
             ))}
+            {shown[at]?.mark && <p className="muted small tab-menu-none" data-view-hint>Enter switches to {shown[at].mark} and opens {shown[at].label}</p>}
             {!shown.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
           </div>
         </div>

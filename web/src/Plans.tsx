@@ -1,4 +1,5 @@
 import { useSource } from "./fs";
+import { PersonalTag } from "./ViewSwitch";
 import { PlanReading } from "./PlanReading";
 import { useEffect, useState } from "react";
 import { isTextBox } from "./keyNav";
@@ -42,7 +43,7 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
           <li key={p.id} className={p.id === picked ? "row on" : "row"} onClick={() => onPick(p.id)}>
             <span className={waiting ? "dot wait" : isClosed(p) ? "dot" : "dot live"} />
             <div className="grow">
-              <div className="title">{p.title}</div>
+              <div className="title"><PersonalTag x={p} />{p.title}</div>
               <div className="muted small">
                 <StatusChips plan={p} />v{p.current} · {p.workType}
                 {waiting > 0 && ` · ${waiting} waiting for you`}

@@ -8,7 +8,12 @@ import type { FocusEvent } from "react";
 type Key = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey?: boolean; target?: EventTarget | null };
 
 // Ctrl + Space (Cmd + Space is the Mac's own search, so only Ctrl): the search popup of tabs and actions
-export const isSearchKey = (e: Key) => e.ctrlKey && !e.altKey && !e.metaKey && (e.code === "Space" || e.key === " ");
+const isSpace = (e: Key) => e.code === "Space" || e.key === " ";
+export const isSearchKey = (e: Key) => e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isSpace(e);
+
+// s6 (the owner, dec:738): Ctrl + Shift + Space switches between Personal and Agent governor, anywhere (as Ctrl + Space:
+// inside a text box too)
+export const isViewKey = (e: Key) => e.ctrlKey && !!e.shiftKey && !e.altKey && !e.metaKey && isSpace(e);
 
 // a place where Ctrl + Backspace deletes a word: a text box, a text area, a select or editable text
 export function isTextBox(t: EventTarget | null | undefined): boolean {
