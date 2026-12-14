@@ -368,9 +368,11 @@ export function Dashboard() {
         <button className="right" onClick={() => signOut(auth)}>
           Sign out
         </button>
-        <button className="chip panel-btn" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
-          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
         </>}
+        {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
+            left and yes I need the toggle in right side which open the current right panel") */}
+        <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
+          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
