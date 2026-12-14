@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState, type ReactNode } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
-import { isSearchKey } from "./keyNav";
+import { closeOnLeave, isSearchKey } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
@@ -48,6 +48,10 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { ta
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
+  // the owner, 2026-12-14: "when goes down pass the screen the list not move with the focus": the marked row stays in view
+  useLayoutEffect(() => {
+    if (open && shown[at]) document.getElementById(`tab-menu-${shown[at].id}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, at, q]);
   function pick(row: Row) {
     setOpen(false);
     if (row.run) return row.run(); // an action: the popup it opens takes the focus
@@ -74,11 +78,12 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { ta
         {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}
       </button>}
       {open && (
-        <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}>
+        <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}
+          onBlur={popup ? closeOnLeave(() => setOpen(false)) : undefined}>
           <input ref={find} className="tab-menu-find" type="search" placeholder="Search tabs and actions" aria-label="Search tabs and actions"
             role="combobox" aria-expanded="true" aria-controls="tab-menu-items" aria-activedescendant={shown[at] ? `tab-menu-${shown[at].id}` : undefined}
             value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
-          <div id="tab-menu-items" role="listbox" aria-label="Tabs">
+          <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
                 data-action={t.run ? t.id : undefined}

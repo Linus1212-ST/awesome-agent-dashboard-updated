@@ -24,7 +24,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { isItemKey, loneAlt, pageKey, screenBox } from "./keyNav";
+import { closeOnLeave, isItemKey, loneAlt, pageKey, screenBox } from "./keyNav";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 
@@ -357,6 +357,7 @@ export function Dashboard() {
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
+        onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && !t.closest("button, a, input, select, textarea")) closeItems(); } : undefined}>
         <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (

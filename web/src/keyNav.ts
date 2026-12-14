@@ -1,3 +1,5 @@
+import type { FocusEvent } from "react";
+
 // s11 (the owner, 2026-12-14): "the left panel can access via keyboard only: use Ctrl + Space to open the popup search
 // tab and search action, then when choose tab then the search popup is closed and the popup to choose item inside tabs
 // is opened to choose which item will comes in, then use Ctrl + Backspace to open the choose item popup again to
@@ -41,9 +43,9 @@ export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) 
 export const pageKey = (e: Key): -1 | 0 | 1 =>
   !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || isTextBox(e.target) ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
 
-// what one screen scrolls: an open popup first, else the body when it scrolls itself (wide screens), else the page
+// what one screen scrolls: an open popup first (the menu scrolls its rows only, P21b), else the body when it scrolls itself (wide screens), else the page
 export function screenBox(doc: Document): HTMLElement {
-  const open = [...doc.querySelectorAll<HTMLElement>(".tab-menu-list.key-pop, aside.items-pop")].find((e) => e.checkVisibility?.());
+  const open = [...doc.querySelectorAll<HTMLElement>(".tab-menu-list.key-pop [role=listbox], aside.items-pop")].find((e) => e.checkVisibility?.());
   if (open) return open;
   const main = doc.querySelector<HTMLElement>("main.main");
   if (main && main.scrollHeight > main.clientHeight + 1 && getComputedStyle(main).overflowY !== "visible") return main;
@@ -57,5 +59,15 @@ export function loneAlt() {
   return {
     down(e: Key) { armed = e.key === "Alt" && !e.ctrlKey && !e.metaKey && !e.shiftKey; },
     up(e: Key): boolean { const hit = armed && e.key === "Alt" && isTextBox(e.target); armed = false; return hit; },
+  };
+}
+
+// the owner, 2026-12-14: "when out of focus of the popup ... correct behavior should be close the popup when out of
+// focus": focus that leaves a popup for another place on the page closes it. A switch to another window keeps it
+// open (the page itself lost focus; the browser puts focus back in the popup on return).
+export function closeOnLeave(close: () => void) {
+  return (e: FocusEvent<HTMLElement>) => {
+    const box = e.currentTarget;
+    setTimeout(() => { if (box.isConnected && document.hasFocus() && !box.contains(document.activeElement)) close(); }, 0);
   };
 }

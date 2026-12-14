@@ -614,6 +614,11 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 .key-pop { position: fixed; top: 8vh; left: 50%; transform: translateX(-50%); width: min(44rem, 92vw); max-height: 80vh; overflow: auto;
   background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); z-index: 50; }
 .tab-menu-list.key-pop { z-index: 60; border-top: 1px solid var(--line); }
+/* the owner, 2026-12-14: "when goes down pass the screen the list not move with the focus": in the popup only the rows
+   scroll, the search box stays drawn, and the marked row is scrolled into view (TabMenu.tsx) */
+.tab-menu-list.key-pop { overflow: hidden; }
+.tab-menu-list.key-pop .tab-menu-find { flex: none; }
+.tab-menu-list.key-pop [role="listbox"] { flex: 1 1 auto; min-height: 0; overflow: auto; }
 aside.side.items-pop { border-right: 1px solid var(--line); }
 .item-find { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 0.5rem 0.75rem 0.25rem; border-bottom: 1px solid var(--line); }
 .item-find-box { width: 100%; min-width: 0; font: inherit; padding: 0.375rem 0.625rem; }
