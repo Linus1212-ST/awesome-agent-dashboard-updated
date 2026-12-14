@@ -258,7 +258,7 @@ thead td { border-bottom: 1px solid var(--line); }
 td + td { padding-left: 0.75rem; }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr !important; grid-template-areas: "top" "side" "main" "usage"; height: auto; }
+  .app { grid-template-columns: minmax(0, 1fr) !important; /* P18 (the owner, 2026-12-14: "Build P18"): the column shrinks to the screen, a wide card never widens the page */ grid-template-areas: "top" "side" "main" "usage"; height: auto; }
   .gutter, .panel-btn { display: none; }
   .side, .usage { border: none; }
   .side { max-height: 50vh; }
