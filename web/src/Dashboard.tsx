@@ -22,7 +22,10 @@ import { UsageCheck } from "./UsageCheck";
 import { summary } from "./bridgeHealth";
 import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
-import { TabMenu } from "./TabMenu";
+import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
+import { ItemFind } from "./ItemFind";
+import { isItemKey } from "./keyNav";
+import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 
 // A tap on a push opens /?item=<inbox id>, /?run=<command id> or /?plan=<plan id> (bridge/agent_bridge/push.py).
@@ -143,6 +146,22 @@ export function Dashboard() {
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; // widths are base px (layout.ts)
   const panes = fit(layout, winW, rootPx);
+  // s11 (the owner, 2026-12-14: "the left panel can access via keyboard only"; "Phone as now"): wider than 900 px the
+  // left panel is never drawn beside the body; its tab's list opens as the item popup (Ctrl + Space, pick a tab; or
+  // Ctrl + Backspace). 900 px and narrower keep the panel as before.
+  const keyNav = winW > STACK_AT;
+  const [itemsOpen, setItemsOpen] = useState(false);
+  const shownPanes = keyNav ? { ...panes, leftHidden: true } : panes;
+  // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
+  const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
+  useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
+  // Ctrl + Backspace outside a text box ("Outside text boxes"): the item popup of the tab shown, again
+  useEffect(() => {
+    if (!keyNav) return;
+    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs") { e.preventDefault(); setItemsOpen(true); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [keyNav, tab]);
   // show or hide a panel; showing one the narrow window folded pins it, and the other one folds instead
   const togglePanel = (side: "left" | "right") => setLayout((l) => {
     const hiddenKey = side === "left" ? "leftHidden" : "rightHidden", pinKey = side === "left" ? "leftPinned" : "rightPinned";
@@ -218,14 +237,35 @@ export function Dashboard() {
     }, {}),
   ).sort((a, b) => b[1].costUsd - a[1].costUsd);
 
+  const menuTabs: TabEntry[] = [
+    { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
+    { id: "plans", label: "Plans" },
+    { id: "sessions", label: "Sessions" },
+    { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
+    { id: "office", label: "Office", title: "The plan's sessions as a pixel art office: who works, who waits for you" },
+    ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+    { id: "settings", label: "Settings", title: "Font, size, theme and layout: this browser only" },
+  ];
+  const menuActions: MenuAction[] = [
+    { id: "start-session", label: "Start a session", run: () => setStarting("session") },
+    { id: "start-plan", label: "Start a plan", run: () => setStarting("plan") },
+  ];
+  const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
+  // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
+  const pickTab = (t: TabId) => { setTab(t); if (t === "runs") closeItems(); else setItemsOpen(true); };
+
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
 
   return (
     <div className={phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app"}
-      style={{ gridTemplateColumns: gridColumns(panes) }}>
-      <header className="top">
-        <button className="chip panel-btn" title={panes.leftHidden ? (panes.folded.includes("left") ? "Show the left panel (the window is narrow: the right one folds)" : "Show the left panel") : "Hide the left panel"}
-          onClick={() => togglePanel("left")}>{panes.leftHidden ? "›" : "‹"}</button>
+      style={{ gridTemplateColumns: gridColumns(shownPanes) }}>
+      <header className={topFolded ? "top folded" : "top"}>
+        <button className="chip fold-top" aria-expanded={!topFolded} title={topFolded ? "Show the top bar" : "Fold the top bar: more room for the body"}
+          onClick={() => setTopFolded((f) => !f)}>{topFolded ? "▾" : "▴"}</button>
+        {!topFolded && <>
+        {!keyNav && <button className="chip panel-btn" title={panes.leftHidden ? (panes.folded.includes("left") ? "Show the left panel (the window is narrow: the right one folds)" : "Show the left panel") : "Hide the left panel"}
+          onClick={() => togglePanel("left")}>{panes.leftHidden ? "›" : "‹"}</button>}
         <strong>Agent dashboard</strong>
         {source.source === "none" && <span className="stat wait-fg" data-boxes="none">no bridge plugged in · no data</span>}
         {source.source === "off" && (
@@ -243,10 +283,12 @@ export function Dashboard() {
             not answering a read: {source.stuck.join(", ")}
           </span>
         )}
+        </>}
         <button className={waiting ? "pill wait" : "pill"} onClick={() => setTab("inbox")}>
           {waiting} waiting for you
         </button>
-        <button className="pill start-btn" title="Start a session or a plan (also Ctrl+K, then type start)" aria-haspopup="dialog"
+        {!topFolded && <>
+        <button className="pill start-btn" title="Start a session or a plan (also Ctrl+Space, then type start)" aria-haspopup="dialog"
           onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
           + Start
         </button>
@@ -275,10 +317,16 @@ export function Dashboard() {
         </button>
         <button className="chip panel-btn" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
+        </>}
       </header>
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
-      <aside className="side" hidden={panes.leftHidden} tabIndex={-1}>
+      {keyNav && <TabMenu popup tab={tab} onPick={pickTab} tabs={menuTabs} actions={menuActions} />}
+      {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
+      <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
+        role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
+        onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
+        onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && !t.closest("button, a, input, select, textarea")) closeItems(); } : undefined}>
         <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
@@ -286,19 +334,8 @@ export function Dashboard() {
             </button>
           ))}
         </div>
-        <TabMenu tab={tab} onPick={setTab} tabs={[
-          { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
-          { id: "plans", label: "Plans" },
-          { id: "sessions", label: "Sessions" },
-          { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
-          { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
-          { id: "office", label: "Office", title: "The plan's sessions as a pixel art office: who works, who waits for you" },
-          ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
-          { id: "settings", label: "Settings", title: "Font, size, theme and layout: this browser only" },
-        ]} actions={[
-          { id: "start-session", label: "Start a session", run: () => setStarting("session") },
-          { id: "start-plan", label: "Start a plan", run: () => setStarting("plan") },
-        ]} />
+        {!keyNav && <TabMenu tab={tab} onPick={setTab} tabs={menuTabs} actions={menuActions} />}
+        {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
         ) : tab === "storage" ? (

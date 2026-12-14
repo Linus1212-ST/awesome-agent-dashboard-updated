@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
+import { isSearchKey } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
@@ -13,7 +14,10 @@ type Row = { id: string; label: string; title?: string; badge?: ReactNode; run?:
 // P15 (the owner, 2026-12-13: "the hamburger button can have keyboard support with search menu"): Ctrl+K (Cmd+K on a
 // Mac) opens the menu from anywhere with a search box; typing filters the tabs, Up and Down move, Enter opens, Escape
 // closes and gives focus back to the button.
-export function TabMenu({ tabs, tab, onPick, actions = [] }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[] }) {
+// s11 (the owner, 2026-12-14: "use Ctrl + Space to open the popup search tab and search action"; "Ctrl + Space only"):
+// the key is Ctrl + Space now, Ctrl + K is gone. popup: the desktop form, no button, the list drawn as a popup in the
+// middle of the screen; the caller opens the tab's item popup after a tab pick.
+export function TabMenu({ tabs, tab, onPick, actions = [], popup = false }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
@@ -29,7 +33,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [] }: { tabs: TabEntry[];
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+      if (isSearchKey(e)) {
         e.preventDefault();
         show(true);
       }
@@ -48,11 +52,12 @@ export function TabMenu({ tabs, tab, onPick, actions = [] }: { tabs: TabEntry[];
     setOpen(false);
     if (row.run) return row.run(); // an action: the popup it opens takes the focus
     onPick(row.id as TabId);
+    if (popup) return; // the item popup takes the focus
     /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3); T1b: on a phone the list shows in the side area, so focus goes to whichever is drawn */
     requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true }));
   }
   function keys(e: React.KeyboardEvent) {
-    if (e.key === "Escape") { e.preventDefault(); setOpen(false); btn.current?.focus(); }
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); (btn.current ?? document.querySelector<HTMLElement>("main.main"))?.focus({ preventScroll: true }); }
     else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
     else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
@@ -61,15 +66,16 @@ export function TabMenu({ tabs, tab, onPick, actions = [] }: { tabs: TabEntry[];
   // a count or a live dot of a tab that is not the open one still shows on the closed button
   const others = tabs.filter((t) => t.id !== tab && t.badge);
   return (
-    <div className="tab-menu" ref={box}>
-      <button ref={btn} className="tab-menu-btn" aria-label="Tabs (Ctrl+K)" title="Tabs (Ctrl+K)" aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
+    <div className={popup ? "tab-menu key-pop-host" : "tab-menu"} ref={box}>
+      {popup && open && <div className="key-pop-back" aria-hidden="true" onMouseDown={() => setOpen(false)} />}
+      {!popup && <button ref={btn} className="tab-menu-btn" aria-label="Tabs (Ctrl+Space)" title="Tabs (Ctrl+Space)" aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
         <span className="tab-menu-icon" aria-hidden="true">☰</span>
         <span className="tab-menu-now">{now?.label ?? tab}{now?.badge}</span>
         {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}
-      </button>
+      </button>}
       {open && (
-        <div className="tab-menu-list" onKeyDown={keys}>
-          <input ref={find} className="tab-menu-find" type="search" placeholder="Search tabs" aria-label="Search tabs"
+        <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}>
+          <input ref={find} className="tab-menu-find" type="search" placeholder="Search tabs and actions" aria-label="Search tabs and actions"
             role="combobox" aria-expanded="true" aria-controls="tab-menu-items" aria-activedescendant={shown[at] ? `tab-menu-${shown[at].id}` : undefined}
             value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
           <div id="tab-menu-items" role="listbox" aria-label="Tabs">
