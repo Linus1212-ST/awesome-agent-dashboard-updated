@@ -33,3 +33,14 @@ describe("s11 keys", () => {
     expect(nextAt(0, 0, 1)).toBe(0);
   });
 });
+
+describe("Ctrl + Up and Down scroll one screen", () => {
+  it("Ctrl + Up is -1, Ctrl + Down is 1, outside text boxes only", async () => {
+    const { pageKey } = await import("../web/src/keyNav");
+    expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("MAIN") }))).toBe(-1);
+    expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("BUTTON") }))).toBe(1);
+    expect(pageKey(k({ key: "ArrowDown", target: el("MAIN") }))).toBe(0);
+    expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("TEXTAREA") }))).toBe(0);
+    expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("INPUT", { type: "search" }) }))).toBe(0);
+  });
+});

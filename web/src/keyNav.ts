@@ -34,3 +34,18 @@ export function matches(text: string, q: string): boolean {
 
 // the next row index after an arrow, around the ends
 export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) % n : 0);
+
+// The owner (2026-12-14): "I want the Ctrl + Up is to scroll up by 1 screen and Ctrl + Down is scroll down by one
+// screen". -1 up, 1 down, 0 not this key. Outside text boxes, as Ctrl + Backspace ("Outside text boxes"): in a text box
+// Ctrl + Up and Down keep moving the cursor by a paragraph.
+export const pageKey = (e: Key): -1 | 0 | 1 =>
+  !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || isTextBox(e.target) ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+
+// what one screen scrolls: an open popup first, else the body when it scrolls itself (wide screens), else the page
+export function screenBox(doc: Document): HTMLElement {
+  const open = [...doc.querySelectorAll<HTMLElement>(".tab-menu-list.key-pop, aside.items-pop")].find((e) => e.checkVisibility?.());
+  if (open) return open;
+  const main = doc.querySelector<HTMLElement>("main.main");
+  if (main && main.scrollHeight > main.clientHeight + 1 && getComputedStyle(main).overflowY !== "visible") return main;
+  return (doc.scrollingElement as HTMLElement) ?? doc.documentElement;
+}

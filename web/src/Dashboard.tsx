@@ -24,7 +24,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { isItemKey } from "./keyNav";
+import { isItemKey, pageKey, screenBox } from "./keyNav";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 
@@ -162,6 +162,19 @@ export function Dashboard() {
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [keyNav, tab]);
+  // the owner (2026-12-14): "Ctrl + Up is to scroll up by 1 screen and Ctrl + Down is scroll down by one screen"; every width
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const by = pageKey(e); if (!by) return;
+      e.preventDefault();
+      const box = screenBox(document);
+      const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const h = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
+      box.scrollBy({ top: by * h, behavior: smooth ? "smooth" : "auto" });
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
   // show or hide a panel; showing one the narrow window folded pins it, and the other one folds instead
   const togglePanel = (side: "left" | "right") => setLayout((l) => {
     const hiddenKey = side === "left" ? "leftHidden" : "rightHidden", pinKey = side === "left" ? "leftPinned" : "rightPinned";
