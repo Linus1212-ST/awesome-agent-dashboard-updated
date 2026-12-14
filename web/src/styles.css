@@ -259,7 +259,7 @@ td + td { padding-left: 0.75rem; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr) !important; /* P18 (the owner, 2026-12-14: "Build P18"): the column shrinks to the screen, a wide card never widens the page */ grid-template-areas: "top" "side" "main" "usage"; height: auto; }
-  .gutter, .panel-btn { display: none; }
+  .gutter, .panel-btn:not(.pr) { display: none; } /* the right toggle stays (the owner, 2026-12-14: "build it and show too, when hidden top I want to see 3 things: reveal top, <n> waiting for me, reveal right") */
   .side, .usage { border: none; }
   .side { max-height: 50vh; }
   .main { padding: 1rem; }
