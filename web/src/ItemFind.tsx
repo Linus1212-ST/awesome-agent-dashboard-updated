@@ -16,10 +16,17 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     const on = shown().findIndex((r) => r.classList.contains("on")); // the item shown now is marked first
     setAt(on >= 0 ? on : 0);
     const list = box.current?.parentElement;
-    return () => list?.querySelectorAll<HTMLElement>(ROW).forEach((r) => { r.hidden = false; r.classList.remove("at"); });
+    return () => {
+      list?.querySelectorAll<HTMLElement>(ROW).forEach((r) => { r.hidden = false; r.classList.remove("at"); });
+      list?.style.removeProperty("scroll-padding-top");
+    };
   }, []);
   // after every draw: hide what does not match, mark the row at the cursor (the list redraws live from the bridge)
   useLayoutEffect(() => {
+    // the owner, 2026-12-14: "check the popup again because the search box covered the item list": the search head
+    // sticks to the top of the list, so the list keeps that height free when it scrolls a marked row into view
+    const list = box.current?.parentElement;
+    if (list && box.current) list.style.scrollPaddingTop = `${box.current.offsetHeight}px`;
     for (const r of rows()) r.hidden = !matches(r.textContent ?? "", q);
     const s = shown();
     s.forEach((r, i) => r.classList.toggle("at", i === at));
