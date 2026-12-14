@@ -1,0 +1,22 @@
+/* s7 Split and Present (Split.tsx; the owner's pick dec:741: "Split 50/50 + Present mode"). The Office pane takes the
+   left column, the body the right; the left panel, the handles and the right panel (bridge health) are not drawn, the
+   item popup (fixed, Ctrl + Backspace) still is. The inline grid columns of layout.ts are overridden here. */
+.app.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "office main"; }
+.app.split > .gutter, .app.split > .usage, .app.split > .side:not(.items-pop), .app.split > .top .panel-btn.pr { display: none; }
+.split-office { grid-area: office; min-width: 0; overflow: auto; padding: 1rem 1.25rem; border-right: 3px solid var(--accent); }
+.app.split > .main { min-width: 0; }
+.split-chip { white-space: nowrap; }
+/* Present: the top is hidden too, Office 60% + work 40%; Escape or the corner button goes back to Split */
+.app.split.present { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) !important; grid-template-rows: minmax(0, 1fr); grid-template-areas: "office main"; }
+.app.split.present > .top { display: none; }
+.split-office { position: relative; }
+.split-leave { position: sticky; top: 0; float: right; z-index: 5; margin: 0 0 0.25rem 0.5rem; }
+/* Phone and narrow windows (900 px and less): one column, Office above the work, the page scrolls as one, no
+   sideways scroll; the list panel keeps its place above the body as on the normal phone page */
+@media (max-width: 900px) {
+  .app.split, .app.split.present { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none; grid-template-areas: "top" "office" "side" "main"; height: auto; }
+  .app.split.present { grid-template-areas: "office" "side" "main"; }
+  .app.split > .side:not(.items-pop) { display: block; }
+  .app.split > .side[hidden] { display: none; }
+  .split-office { overflow: visible; border-right: none; border-bottom: 3px solid var(--accent); padding: 0.75rem; }
+}

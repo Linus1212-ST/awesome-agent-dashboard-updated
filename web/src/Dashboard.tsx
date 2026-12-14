@@ -27,6 +27,7 @@ import { ItemFind } from "./ItemFind";
 import { closeOnLeave, cursorKey, isItemKey, loneAlt, moveCursor, pageKey, screenBox } from "./keyNav";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
+import { SplitChip, SplitOffice, splitClass, togglePresent, toggleSplit, useSplit } from "./Split";
 
 // A tap on a push opens /?item=<inbox id>, /?run=<command id> or /?plan=<plan id> (bridge/agent_bridge/push.py).
 const opened = new URLSearchParams(window.location.search);
@@ -109,7 +110,10 @@ export function Dashboard() {
   const [picked, setPicked] = useState<string | null>(null);
   // the tab this browser opens on and the tabs it shows (Settings tab, this browser only); a link still opens its own tab
   const [settings] = useSettings();
-  const [tab, setTab] = useState<TabId>(opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : settings.startTab);
+  const [openTab, setTab] = useState<TabId>(opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : settings.startTab);
+  // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
+  const split = useSplit(openTab);
+  const tab = split.tab;
   const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
   useEffect(() => { if (!shownTab(tab)) setTab("inbox"); }, [settings.hiddenTabs]);
   // s9 (the owner's pick: "Usage counter + walkthrough"): tab opens and presses counted by name only (uses.ts)
@@ -303,6 +307,8 @@ export function Dashboard() {
   const menuActions: MenuAction[] = [
     { id: "start-session", label: "Start a session", run: () => setStarting("session") },
     { id: "start-plan", label: "Start a plan", run: () => setStarting("plan") },
+    { id: "split", label: "Split: Office + work", run: () => split.setMode(toggleSplit(split.mode)) },
+    { id: "present", label: "Present", run: () => split.setMode(togglePresent(split.mode)) },
   ];
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
@@ -311,7 +317,7 @@ export function Dashboard() {
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
 
   return (
-    <div className={phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app"}
+    <div className={(phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app") + splitClass(split.mode)}
       style={{ gridTemplateColumns: gridColumns(shownPanes) }}>
       <header className={topFolded ? "top folded" : "top"}>
         <button className="chip fold-top" aria-expanded={!topFolded} title={topFolded ? "Show the top bar" : "Fold the top bar: more room for the body"}
@@ -341,6 +347,7 @@ export function Dashboard() {
           {waiting} waiting for you
         </button>
         {!topFolded && <>
+        <SplitChip mode={split.mode} onMode={split.setMode} />
         <button className="pill start-btn" title="Start a session or a plan (also Ctrl+Space, then type start)" aria-haspopup="dialog"
           onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
           + Start
@@ -376,7 +383,7 @@ export function Dashboard() {
       </header>
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
-      {keyNav && <TabMenu popup tab={tab} onPick={pickTab} tabs={menuTabs} actions={menuActions} />}
+      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
@@ -390,7 +397,7 @@ export function Dashboard() {
             </button>
           ))}
         </div>
-        {!keyNav && <TabMenu tab={tab} onPick={setTab} tabs={menuTabs} actions={menuActions} />}
+        {!keyNav && <TabMenu tab={openTab} onPick={setTab} tabs={menuTabs} actions={menuActions} />}
         {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
@@ -444,6 +451,9 @@ export function Dashboard() {
         </>
         )}
       </aside>
+      <SplitOffice mode={split.mode} onMode={split.setMode}>
+        <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onPickPlan={setPickedPlan} bridges={bridges} />
+      </SplitOffice>
       <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
       <main className="main" ref={mainRef} tabIndex={-1}>
