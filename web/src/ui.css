@@ -608,7 +608,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 
 /* s11 (the owner, 2026-12-14: "use Ctrl + Space to open the popup search tab and search action ... the popup to choose
    item inside tabs is opened"): wider than 900 px the tab menu and the tab's list open as popups in the middle */
-.tab-menu.key-pop-host { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; border: none; }
+/* the owner, 2026-12-14 ("Fix wide"): the host gets its own layer, so Runs chips, selects and buttons never draw over the popup */
+.tab-menu.key-pop-host { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; border: none; z-index: 60; }
 .key-pop-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 40; }
 .tab-menu.key-pop-host .key-pop-back { z-index: 55; }
 .key-pop { position: fixed; top: 8vh; left: 50%; transform: translateX(-50%); width: min(44rem, 92vw); max-height: 80vh; overflow: auto;
@@ -620,6 +621,14 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 .tab-menu-list.key-pop .tab-menu-find { flex: none; }
 .tab-menu-list.key-pop [role="listbox"] { flex: 1 1 auto; min-height: 0; overflow: auto; }
 aside.side.items-pop { border-right: 1px solid var(--line); }
+/* the owner, 2026-12-14 ("Popup over the page"): at 900 px and narrower the open tab list floats over the body, 80% of
+   the screen tall; the search box stays drawn and only the rows scroll (as the wide popup) */
+@media (max-width: 900px) {
+  .tab-menu-list { position: fixed; left: 0; right: 0; top: 12vh; max-height: 80vh; overflow: hidden; z-index: 60; background: var(--bg);
+    border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+  .tab-menu-list .tab-menu-find { flex: none; }
+  .tab-menu-list [role="listbox"] { flex: 1 1 auto; min-height: 0; overflow: auto; }
+}
 .item-find { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 0.5rem 0.75rem 0.25rem; border-bottom: 1px solid var(--line); }
 .item-find-box { width: 100%; min-width: 0; font: inherit; padding: 0.375rem 0.625rem; }
 .item-find-keys { margin: 0.25rem 0 0; }
