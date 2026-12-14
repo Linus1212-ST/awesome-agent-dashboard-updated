@@ -66,14 +66,15 @@ export const scoreText = (x: LocalModel) =>
 // the header and from Ctrl+K; the five copies in the left panels are gone.
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
-export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boolean }) {
+// personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
+export function StartForm({ plan = false, personal = false }: { machines?: Machine[]; plan?: boolean; personal?: boolean }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
   const [files, setFiles] = useState<string[]>([]);
   const [folder, setFolder] = useState("");
   const [keep, setKeep] = useState(true);
-  const [prompt, setPrompt] = useKept(plan ? "start.plan" : "start.session");
+  const [prompt, setPrompt] = useKept(plan ? "start.plan" : personal ? "start.personal" : "start.session");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
@@ -85,7 +86,7 @@ export function StartForm({ plan = false }: { machines?: Machine[]; plan?: boole
     setBusy(true);
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort);
-      else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep);
+      else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal);
       setPrompt("");
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));

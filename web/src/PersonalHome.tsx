@@ -1,0 +1,192 @@
+// Personal Home and a task's thread (plan 320158045dcd43998eaf s5). The owner, 2026-12-14 (dec:735): "so how the session
+// control of personal work? and how a person can relate what his/her context link with what session? how to continue
+// the work?"; picks "I like option a" = Home card + thread (dec:737), "one list, needs-you first" (dec:738), "No tiles,
+// task list only" (dec:739). The list and its order live in personal.ts; the bridge marks the work (personal.py).
+//
+// Home: one count line and one list. A task that needs you shows its last reply (the question) with a continue box
+// (Ctrl + Enter sends), Send and Open thread; a running task one line with its live last line; done tasks last.
+// Thread: the context strip (folder, files read and written, the first ask, the session id), the whole talk, a continue
+// box that resumes the SAME session, and Stop, Fork, Done, Move to Agent (clears the personal mark).
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import "./personal.css";
+import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
+import { bridgePostAny } from "./bridge";
+import { LiveText, LIVE_EVERY_MS, pcLive } from "./FileView";
+import { Md } from "./Markdown";
+import { Clamp } from "./Clamp";
+import { useKept } from "./kept";
+import { SEND_KEY_HINT, onSendKey } from "./sendKey";
+import { ago, tm } from "./fmt";
+import { contextStrip, countLine, homeTasks, liveLine, type HomeTask, type Thread } from "./personal";
+
+const STATE_WORDS = { needs: "waiting for you", running: "running", done: "done" } as const;
+const since = (iso: string) => (iso ? ` · ${ago(iso)}` : "");
+
+export function PersonalHome() {
+  const marks = usePersonalMarks();
+  const runs = usePersonalRuns();
+  const sessions = usePersonalSessions();
+  const tasks = useMemo(() => homeTasks(marks ?? [], sessions ?? [], runs ?? []), [marks, sessions, runs]);
+  return <HomeView tasks={tasks} loading={marks === null || runs === null || sessions === null} />;
+}
+
+// The Home list and the thread, from the tasks given (PersonalHome reads them; a fixture page can give its own).
+// threads: given talks by session id, read from the PC when not given.
+export function HomeView({ tasks, loading, threads, opened = null }: { tasks: HomeTask[]; loading: boolean; threads?: Record<string, Thread>; opened?: string | null }) {
+  const [open, setOpen] = useState<string | null>(opened); // the task whose thread is open
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const task = open ? tasks.find((t) => t.key === open) : undefined;
+  if (task) return <ThreadView task={task} given={threads?.[task.sessionId]} onBack={() => setOpen(null)} />;
+  const firstNeeds = tasks.find((t) => t.state === "needs")?.key;
+  const shownOpen = expanded ?? firstNeeds;
+  return (
+    <div className="ph" data-personal-home>
+      <div className="ph-head">
+        <h1 className="ph-title">Home</h1>
+        <span className="muted" data-mark="count">{loading ? "loading" : countLine(tasks)}</span>
+      </div>
+      {!loading && tasks.length === 0 && <p className="muted">No personal tasks yet. Start one with + New task at the top: a task started there is personal.</p>}
+      <ul className="ph-list" data-mark="list">
+        {tasks.map((t) => (
+          <TaskCard key={t.key} t={t} open={t.state === "needs" && shownOpen === t.key} onExpand={() => setExpanded(t.key)} onThread={() => setOpen(t.key)} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TaskCard({ t, open, onExpand, onThread }: { t: HomeTask; open: boolean; onExpand: () => void; onThread: () => void }) {
+  const mark = t.state === "needs" ? <span className="chip ph-needs">needs you</span> : t.state === "running" ? <span className="dot live" aria-label="running" /> : <span aria-label="done">✓</span>;
+  return (
+    <li className={`ph-card ph-${t.state}`} data-state={t.state} data-task={t.key}>
+      <div className="ph-line">
+        {mark}{" "}
+        <button className="ph-name" onClick={t.state === "needs" && !open ? onExpand : onThread} title={t.state === "needs" && !open ? "Show the question and the continue box" : "Open the thread"}>
+          {t.title}
+        </button>
+        <span className="muted"> · {STATE_WORDS[t.state]}{since(t.at)}</span>
+      </div>
+      {t.state === "running" && <RunningLine t={t} />}
+      {t.state === "needs" && t.reply && (open ? <div className="ph-reply"><Clamp lines={6}><Md text={t.reply} cwd={t.cwd} /></Clamp></div>
+        : <p className="muted ph-one">{oneLine(t.reply)}</p>)}
+      {t.state === "needs" && open && <ContinueBox t={t} onThread={onThread} />}
+    </li>
+  );
+}
+
+const oneLine = (s: string) => {
+  const l = s.trim().split("\n").filter((x) => x.trim()).at(-1)?.trim() ?? "";
+  return l.length > 160 ? l.slice(0, 159) + "…" : l;
+};
+
+// The running task's live last line: its headline, else the last line the PC streamed (asked every 2 s, never stored)
+function RunningLine({ t }: { t: HomeTask }) {
+  const [text, setText] = useState("");
+  const r = t.live;
+  useEffect(() => {
+    if (!r || r.status !== "running" || r.headline?.now) return;
+    let on = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => pcLive(r.id).then((x) => on && setText(x.text), () => undefined).finally(() => { if (on) timer = setTimeout(ask, LIVE_EVERY_MS); });
+    ask();
+    return () => { on = false; clearTimeout(timer); };
+  }, [r?.id, r?.status, r?.headline?.now]);
+  return <p className="muted ph-one" data-mark="live">› {oneLine(liveLine(r, text))}</p>;
+}
+
+// Sends to the task's own session (a resume; bridge runs.py _message), marked personal
+function ContinueBox({ t, onThread, children }: { t: HomeTask; onThread?: () => void; children?: (text: string, clear: () => void) => ReactNode }) {
+  const [text, setText] = useKept(`personal.${t.key}`);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const can = !!t.sessionId && !!t.machine;
+  async function send() {
+    if (!can) return setError("This task has no session yet: wait for its first turn to start.");
+    if (!text.trim()) return setError("Write what the task should do next first.");
+    setBusy(true);
+    try {
+      await sendMessage(t.machine, t.sessionId, t.cwd, text.trim(), undefined, { personal: true });
+      setText("");
+    } catch (e) {
+      setError(String((e as { code?: string }).code ?? e));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="ph-continue">
+      <textarea rows={2} value={text} aria-label={`Continue ${t.title}`} placeholder={`Continue this task… (${SEND_KEY_HINT})`}
+        onKeyDown={onSendKey(send, busy)} onChange={(e) => (setText(e.target.value), setError(""))} />
+      {error && <p className="bad small">{error}</p>}
+      <div className="ph-buttons">
+        <button className="primary" disabled={busy} onClick={send}>Send</button>
+        {onThread && <button className="chip" onClick={onThread}>Open thread</button>}
+        {children?.(text, () => setText(""))}
+      </div>
+    </div>
+  );
+}
+
+function useThread(t: HomeTask, given?: Thread): Thread | string | null {
+  const [got, setGot] = useState<Thread | string | null>(null);
+  const shape = `${t.sessionId} ${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`; // read again when the talk moves
+  useEffect(() => {
+    if (given) return setGot(given);
+    if (!t.sessionId) return setGot("This task has no session yet: its first turn is starting.");
+    let on = true;
+    bridgePostAny<Thread>("/text", { thread: t.sessionId }).then((r) => on && setGot(r.answer), (e) => on && setGot(String(e.message ?? e)));
+    return () => { on = false; };
+  }, [shape]);
+  return got;
+}
+
+function ThreadView({ task: t, onBack, given }: { task: HomeTask; onBack: () => void; given?: Thread }) {
+  const thread = useThread(t, given);
+  const [said, setSaid] = useState("");
+  const started = t.runs.at(-1)?.startedAt ?? t.runs.at(-1)?.createdAt ?? t.session?.startedAt ?? "";
+  const strip = typeof thread === "object" && thread ? contextStrip(thread, started ? tm(started) : "") :
+    contextStrip({ cwd: t.cwd, read: [], wrote: [], first: t.session?.firstPrompt ?? "", sessionId: t.sessionId }, started ? tm(started) : "");
+  const act = (what: string, p: Promise<unknown>, after?: () => void) =>
+    p.then(() => (setSaid(what), after?.()), (e) => setSaid(`${what} failed: ${String((e as Error).message ?? e)}`));
+  return (
+    <div className="ph ph-thread" data-personal-thread={t.sessionId}>
+      <nav className="muted ph-crumb">
+        <button className="ph-back" onClick={onBack}>Home</button> › {t.title}
+      </nav>
+      <div className="ph-card ph-strip" data-mark="context">
+        <b>Context</b>
+        {strip.map((x) => (
+          <span key={x.k} className="ph-strip-item" title={x.full?.join("\n")}>
+            <span className="muted">{x.k}</span> {x.k === "session" ? <code>{x.v}</code> : x.v}
+          </span>
+        ))}
+      </div>
+      <div className="ph-card ph-talk" data-mark="talk">
+        {typeof thread === "string" && <p className="muted">{thread}</p>}
+        {thread === null && <p className="muted">asking the PC for the talk</p>}
+        {typeof thread === "object" && thread?.turns.map((x) => (
+          <div key={x.n} className="ph-turn">
+            <div className="ph-you"><span className="chip">You</span> <Clamp lines={6}><Md text={x.prompt} cwd={thread.cwd} /></Clamp></div>
+            {x.text && <div className="ph-claude"><span className="chip second">Claude</span> <Clamp lines={12}><Md text={x.text} cwd={thread.cwd} /></Clamp></div>}
+          </div>
+        ))}
+        {t.live?.status === "running" && <LiveText run={t.live.id} cwd={t.cwd} />}
+        {t.live && t.live.status !== "running" && <p className="muted small">your message is {t.live.status}{t.live.waitReason ? ` (${t.live.waitReason})` : ""}</p>}
+      </div>
+      <div className="ph-card ph-needs-box">
+        <ContinueBox t={t}>{(forkText, clear) => <>
+          <button className="chip second" disabled={!t.live} title={t.live ? "Stop the turn that runs now" : "Nothing runs now"}
+            onClick={() => t.live && act("Stop sent", stopRun(t.live.machine, t.live.id))}>Stop</button>
+          <button className="chip" disabled={!t.sessionId} title="A new session that goes on from a copy of this talk, with the text in the box"
+            onClick={() => forkText.trim() ? act("Fork sent: it shows on Home as its own task", sendMessage(t.machine, t.sessionId, t.cwd, forkText.trim(), undefined, { personal: true, forkSession: true }), clear)
+              : setSaid("Write what the fork should do in the box first.")}>Fork</button>
+          <button className="chip" disabled={!t.sessionId} onClick={() => act(t.state === "done" ? "Opened again" : "Done", setPersonal(t.machine, t.sessionId, { done: t.state !== "done" }))}>
+            {t.state === "done" ? "Open again" : "Done"}
+          </button>
+          <button className="chip" disabled={!t.sessionId} title="Agent work from now on: it leaves Home and its Personal tag goes"
+            onClick={() => act("Moved to Agent governor", setPersonal(t.machine, t.sessionId, { on: false }), onBack)}>Move to Agent</button>
+        </>}</ContinueBox>
+        {said && <p className="small" role="status">{said}</p>}
+      </div>
+    </div>
+  );
+}

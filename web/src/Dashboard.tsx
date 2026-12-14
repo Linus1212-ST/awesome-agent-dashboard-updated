@@ -12,6 +12,7 @@ import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachin
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
 import { StartDialog, type StartKind } from "./StartDialog";
+import { PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
@@ -432,7 +433,7 @@ export function Dashboard() {
         {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
-      <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} personal={personal} />
 
       <TabHold />
       {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} />}
@@ -519,10 +520,7 @@ export function Dashboard() {
         <BackToTop main={mainRef} />
         {tab === "home" ? (
           <section data-home>
-            {/* Home content: s5 (PersonalHome.tsx) takes this place */}
-            <h1>Home</h1>
-            <p>{needsYou} need you · {myRunning} running</p>
-            <p className="muted">Home: personal tasks land here</p>
+            <PersonalHome />
           </section>
         ) : tab === "settings" ? (
           <SettingsView onResetLayout={resetLayout} />

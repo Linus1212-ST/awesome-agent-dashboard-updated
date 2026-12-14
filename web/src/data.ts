@@ -8,6 +8,7 @@ import type { Intent } from "./IntentBox";
 import type { MissedKind } from "./Missed";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { StepCommand } from "./runTree";
+import type { PersonalMark } from "./personal";
 import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, startAfter, updateDoc, where, type QueryConstraint, type QueryDocumentSnapshot, isGone, useUpKey } from "./fs";
 import { db } from "./firebase";
 import { useActive } from "./pageReads";
@@ -288,7 +289,7 @@ export type Run = {
   target?: string;
   cwd?: string;
   status: "new" | "waiting" | "running" | "stopping" | "done" | "stopped" | "failed" | "lost" | "cancelled" | "paused";
-  action: "start" | "stop" | "ask_run" | "coordinator" | "job_clear" | "job_stop" | "message" | "check" | "plan" | "approve_generated" | "continue" | "auto_continue" | "add_root" | "search" | "local" | "phase";
+  action: "start" | "stop" | "ask_run" | "coordinator" | "job_clear" | "job_stop" | "message" | "check" | "plan" | "approve_generated" | "continue" | "auto_continue" | "add_root" | "search" | "local" | "phase" | "personal";
   // plan 1c08f4c2 s3/s4 local run (bridge localrun.py): this machine's Ollama; tokens, never dollars (s5: "$0")
   files?: string[]; promptTokens?: number | null; outputTokens?: number | null; tokensPerSec?: number | null; loadMs?: number | null;
   numCtx?: number | null; stoppedOnRepeat?: boolean; context?: { name: string; chars: number; sent: number; chunks: string | null }[];
@@ -344,6 +345,9 @@ export type Run = {
   rulesAt?: Record<string, number>; rulesChanged?: string[]; // F3: each rule record's version this run ran under
   // "Check now": what the bridge's wait rule saw for the session (bridge runs.py session_status)
   check?: { turn: boolean; lastFrom: string; open: boolean | null; openSince: string | null; openIn: "app" | "terminal" | null };
+  // s5 Personal (plan 320158045dcd43998eaf; bridge personal.py): started or sent from Personal, or a continue of a personal
+  // session; forkSession: the thread's Fork (a new session from a copy of this one), forkOf: the session it came from
+  personal?: boolean; forkSession?: boolean; forkOf?: string;
   createdAt: string;
   sessionId?: string;
   workType?: string;
@@ -660,10 +664,12 @@ const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 
 // Commands the bridge on that machine carries out: start claude in a registered folder, or stop a run it started.
 // keep=false: a one-off job, its session never saved (the owner's words, 2026-11-10: "A "don't keep the session" tick").
-export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true) => {
+// personal: started from Personal (s5, the owner's pick dec:736: work "Started from Personal" is personal)
+export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true, personal = false) => {
   const id = newId();
   return setDoc(doc(db, "commands", id), {
     id, action: "start", machine, folder, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(keep ? {} : { noSession: true }),
+    ...(personal ? { personal: true } : {}),
   });
 };
 // s9 (plan c5cb9485; the owner's words, 2026-11-14: "Search box go to both send box and dashboard and count as a run"):
@@ -701,11 +707,23 @@ export const addRoot = (machine: string, name: string, folder: string, onEnd: (o
   });
 };
 // A message to an existing session: the bridge resumes it with the message once it is closed.
-export const sendMessage = (machine: string, sessionId: string, cwd: string, prompt: string, w?: RunWith) => {
+// mark: s5 Personal's continue box ({personal: true}) and its Fork ({personal: true, forkSession: true}, bridge runs.py
+// _fork_session)
+export const sendMessage = (machine: string, sessionId: string, cwd: string, prompt: string, w?: RunWith,
+  mark?: { personal?: true; forkSession?: true }) => {
   const id = newId();
   return setDoc(doc(db, "commands", id), {
-    id, action: "message", machine, sessionId, cwd, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w),
+    id, action: "message", machine, sessionId, cwd, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(mark ?? {}),
   });
+};
+// s5 Personal: the personal tasks (bridge personal.py), their runs and their sessions; read only while Home is open
+export const usePersonalMarks = () => useCollection<PersonalMark>("personal@on", where("personal", "==", true), limit(100));
+export const usePersonalRuns = () => useCollection<Run>("commands@personal", where("personal", "==", true), orderBy("createdAt", "desc"), limit(200));
+export const usePersonalSessions = () => useCollection<Session>("sessions@personal", where("personal", "==", true), orderBy("lastAt", "desc"), limit(100));
+// The thread's Done (done) and Move to Agent (on: false clears the personal mark on the session, its runs and its plans)
+export const setPersonal = (machine: string, sessionId: string, change: { on?: boolean; done?: boolean }) => {
+  const id = newId();
+  return setDoc(doc(db, "commands", id), { id, action: "personal", machine, sessionId, ...change, status: "new", createdAt: new Date().toISOString() });
 };
 // A message or an answer that waits on a session last used in the app or a terminal: cancel it, or send it anyway
 // (the bridge resumes the session in a second process; the conversation splits). A running turn always waits.

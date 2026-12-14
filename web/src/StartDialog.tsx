@@ -6,7 +6,8 @@ import { StartForm } from "./Runs";
 // sat in the left panels of Inbox, Office, Runs, Sessions and Plans (s8 duplicates D1 and D2).
 export type StartKind = "session" | "plan";
 
-export function StartDialog({ kind, onKind, onClose }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void }) {
+// personal: opened from Personal (s5): the start is marked personal (the owner's pick: work "Started from Personal" is personal)
+export function StartDialog({ kind, onKind, onClose, personal = false }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void; personal?: boolean }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current;
@@ -32,7 +33,7 @@ export function StartDialog({ kind, onKind, onClose }: { kind: StartKind | null;
             </div>
             <button className="start-dialog-close" onClick={onClose}>Close</button>
           </div>
-          <StartForm key={kind} plan={kind === "plan"} />
+          <StartForm key={kind} plan={kind === "plan"} personal={personal} />
         </div>
       )}
     </dialog>
