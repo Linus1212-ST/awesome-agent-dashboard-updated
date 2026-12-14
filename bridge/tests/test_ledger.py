@@ -266,6 +266,14 @@ def test_the_build_move_is_refused_with_an_open_slot(kb):
     assert build(ib, pid) == 2 and store.get(f"plans/{pid}")["phase"] == "build"
 
 
+def test_a_spec_line_keeps_its_line_breaks():
+    # the owner, 2026-12-14: "a full block of text without separate line is a pain in the eyes"
+    store, _, pid = start()
+    ledger.spec_set(store, pid, "Late list", "> the owner's  words\r\n\n\n\n- lists late invoices\n  - newest   first\n\n", PARTS)
+    line = store.get(f"planLedgers/{pid}")["spec"]["late list"]["line"]
+    assert line == "> the owner's words\n\n- lists late invoices\n  - newest first"
+
+
 def test_the_build_move_is_refused_with_a_spec_line_not_approved():
     store, ib, pid = start()
     close_all(store, pid)

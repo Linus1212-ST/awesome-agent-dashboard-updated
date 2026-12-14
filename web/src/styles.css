@@ -333,10 +333,18 @@ td + td { padding-left: 0.75rem; }
 .ledger-lock.locked { border-color: var(--wait-fg); color: var(--wait-fg); }
 .ledger-lock ul { margin: 0.25rem 0 0; padding-left: 1.125rem; overflow-wrap: break-word; }
 .ledger-rows, .ledger-rounds { list-style: none; padding-left: 0; margin: 0; }
-.ledger-rows li { border: 1px solid var(--line, #3a3a3a); border-left: 3px solid var(--wait-fg); border-radius: 8px; padding: 0.375rem 0.625rem; margin: 0.375rem 0; overflow-wrap: break-word; }
-.ledger-rows li.done { border-left-color: var(--live); }
+.ledger-rows > li { border: 1px solid var(--line, #3a3a3a); border-left: 3px solid var(--wait-fg); border-radius: 8px; padding: 0.375rem 0.625rem; margin: 0.375rem 0; overflow-wrap: break-word; }
+.ledger-rows > li.done { border-left-color: var(--live); }
 .ledger-rounds li { margin: 0.25rem 0; overflow-wrap: break-word; }
 .ledger-words { margin: 0.25rem 0; }
+/* a spec line is markdown on separate lines (the owner, 2026-12-14: "a full block of text without separate line is a pain in the eyes") */
+.ledger-spec > :first-child { margin-top: 0; }
+.ledger-spec > :last-child { margin-bottom: 0; }
+.ledger-spec ul { margin: 0.25rem 0; padding-left: 1.25rem; list-style: disc; }
+.ledger-spec ul ul { list-style: circle; }
+.ledger-spec li { margin: 0.125rem 0; }
+.ledger-spec p { margin: 0.375rem 0; }
+.ledger-spec blockquote { margin: 0.25rem 0; padding-left: 0.75rem; border-left: 3px solid var(--line); }
 .ledger .pill.wait { border-color: var(--wait-fg); color: var(--wait-fg); }
 .ledger .chips { margin-top: 0.25rem; align-items: center; }
 .ledger-tick input[type="checkbox"] { width: 1.1em; height: 1.1em; vertical-align: middle; }

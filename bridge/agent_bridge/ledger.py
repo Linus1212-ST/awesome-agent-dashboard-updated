@@ -22,6 +22,7 @@ A plan with no ledger (opened before this step) is never locked.
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime, timezone
 
 LEDGER_ON = True  # a new plan gets its ledger at plan_start
@@ -235,6 +236,17 @@ def features_of(parts: dict | None) -> list[str]:
             and str(f.get("feature") or "").strip()]
 
 
+def spec_text(line: str) -> str:
+    """A spec line keeps its line breaks, so its markdown (bullets, a quote of the owner's words) reads on the page:
+    spaces inside each line are tidied (a line's indent stays, so a sub-bullet stays one), runs of blank lines become
+    one, and blank ends go."""
+    rows = []
+    for raw in str(line or "").replace("\r\n", "\n").split("\n"):
+        body = " ".join(raw.split())
+        rows.append(raw[: len(raw) - len(raw.lstrip())].replace("\t", "  ") + body if body else "")
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(rows)).strip()
+
+
 def spec_set(store, pid: str, feature: str, line: str, parts: dict | None) -> dict:
     """A session writes a feature's spec line (what it must do). A changed line loses its approval."""
     led = get(store, pid)
@@ -242,7 +254,7 @@ def spec_set(store, pid: str, feature: str, line: str, parts: dict | None) -> di
         raise ValueError(f"plan {pid} has no ledger")
     names = features_of(parts)
     name = next((n for n in names if _key(n) == _key(feature)), "")
-    line = " ".join(str(line or "").split())
+    line = spec_text(line)
     if not name:
         raise ValueError(f"The plan's board has no feature {feature!r}; its features are {', '.join(names) or 'none'}.")
     if not line:

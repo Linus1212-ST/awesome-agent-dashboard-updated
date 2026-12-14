@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { sendLedger, sendPlanMessage, useCommand, useLedger, type Plan, type PlanVersion } from "./data";
 import { dt as when } from "./fmt";
 import { buildLocked, closed, counts, featureRows, ledgerExtra, OP_NAME, resumeLedger, roundLine, slotOps, slotRow, type Ledger, type LedgerOp } from "./ledger";
+import { Md } from "./Markdown";
 import { Section } from "./Section";
 
 // The Ledger section of a plan (ledger.ts; plan 744e27b6 s7). The step: "A folded Ledger section on the plan: one row
@@ -112,7 +113,7 @@ export function LedgerBody({ led, features, press, sent, error, resume, resumed 
               </span>
               {f.approved && f.at && <span className="small muted"> {when(f.at)}</span>}
             </div>
-            {f.line ? <div className="ledger-words">{f.line}</div> : <div className="small muted">The session writes what this feature must do; then you approve it here.</div>}
+            {f.line ? <Md text={f.line} className="ledger-words ledger-spec" /> : <div className="small muted">The session writes what this feature must do; then you approve it here.</div>}
             {f.line && !f.approved && (
               <div className="chips">
                 <button className="chip" disabled={busy} data-press={`approve_spec:${f.feature}`} onClick={() => press?.({ op: "approve_spec", feature: f.feature })}>Approve</button>

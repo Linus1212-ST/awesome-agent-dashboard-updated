@@ -2630,7 +2630,9 @@ def server(slog=None):
         walls), each open, answered (the owner's words), assumed or waived; the rounds asked; each feature's spec
         line; what still locks the Build move. op: get (read it); assume (fill the open slot with your own assumption
         in text: it waits for the owner's tick and does not close the slot); spec (write feature's spec line in text:
-        what the feature must do; the owner approves it on the page; a changed line loses its approval). Only the
+        what the feature must do; the owner approves it on the page; a changed line loses its approval; write it as
+        short markdown on separate lines: the owner's words as a > quote, one - bullet per thing it does, then
+        "Seen working:" with one - bullet per check, never one long paragraph). Only the
         owner waives a slot, ticks an assumption or approves a spec line. plan_id: this session's plan when empty."""
         def work() -> dict:
             pid = plan_id or (inbox.open_plan() or {}).get("id", "")

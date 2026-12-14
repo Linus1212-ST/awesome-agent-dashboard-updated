@@ -53,6 +53,14 @@ describe("the Ledger section", () => {
     expect([...html.matchAll(/data-press="approve_spec:([^"]+)"/g)].map((m) => m[1])).toEqual(["Export  CSV"]);
     expect(row(draw("one spec line written"), 'data-feature="Export  CSV"')).toContain("no spec line yet");
   });
+  it("draws a spec line as markdown on separate lines, not one block of text", () => {
+    const s = at("one spec line written");
+    const f = s.features[0];
+    const ledger = { ...s.ledger, spec: { [f.trim().split(/\s+/).join(" ").toLowerCase()]: { feature: f, line: "> the owner's words\n\n- does one thing\n- does another\n\nSeen working:\n\n- a picture", approved: null, at: "" } } } as unknown as Ledger;
+    const html = row(renderToStaticMarkup(createElement(LedgerBody, { led: ledger, features: s.features, press: () => undefined })), `data-feature="${f}"`);
+    expect(html).toContain("<blockquote>");
+    expect(html.match(/<li>/g)?.length).toBe(3);
+  });
   it("shows what still locks Build, in the bridge's lines, and says so when nothing does", () => {
     const s = at("out_of_scope waived"), html = draw("out_of_scope waived");
     expect(s.buildLocked.length).toBe(3);
