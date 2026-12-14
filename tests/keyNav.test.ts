@@ -35,13 +35,15 @@ describe("s11 keys", () => {
 });
 
 describe("Ctrl + Up and Down scroll one screen", () => {
-  it("Ctrl + Up is -1, Ctrl + Down is 1, outside text boxes only", async () => {
+  it("Ctrl + Up is -1, Ctrl + Down is 1; one-line boxes scroll, text areas keep the cursor move (\"One-line boxes scroll\")", async () => {
     const { pageKey } = await import("../web/src/keyNav");
     expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("MAIN") }))).toBe(-1);
     expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("BUTTON") }))).toBe(1);
     expect(pageKey(k({ key: "ArrowDown", target: el("MAIN") }))).toBe(0);
     expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("TEXTAREA") }))).toBe(0);
-    expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("INPUT", { type: "search" }) }))).toBe(0);
+    expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("INPUT", { type: "search" }) }))).toBe(-1);
+    expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("INPUT", { type: "text" }) }))).toBe(1);
+    expect(pageKey(k({ key: "ArrowDown", ctrlKey: true, target: el("DIV", { isContentEditable: true }) }))).toBe(0);
   });
 });
 

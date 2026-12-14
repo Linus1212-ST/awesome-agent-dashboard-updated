@@ -119,6 +119,13 @@ export function Dashboard() {
   // box takes the quote, if it is not on screen (the owner's words, 2026-11-10: "when in sessions and run then the cite
   // will direct to the message box")
   const mainRef = useRef<HTMLElement>(null);
+  // the owner (2026-12-14), pick "Each tab starts at top": a tab change puts the body (wide) and the page (narrow) at 0
+  const firstTab = useRef(true);
+  useEffect(() => {
+    if (firstTab.current) { firstTab.current = false; return; }
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, [tab]);
   const known = useRef<Session[]>([]);
   known.current = sessions ?? [];
   useEffect(() => {

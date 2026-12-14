@@ -38,10 +38,11 @@ export function matches(text: string, q: string): boolean {
 export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) % n : 0);
 
 // The owner (2026-12-14): "I want the Ctrl + Up is to scroll up by 1 screen and Ctrl + Down is scroll down by one
-// screen". -1 up, 1 down, 0 not this key. Outside text boxes, as Ctrl + Backspace ("Outside text boxes"): in a text box
-// Ctrl + Up and Down keep moving the cursor by a paragraph.
+// screen". -1 up, 1 down, 0 not this key. Pick "One-line boxes scroll" (2026-12-14): a one-line box (the popup search
+// box too) scrolls; a text area or editable text keeps Ctrl + Up and Down for moving the cursor by a paragraph.
+export const multiLine = (t: EventTarget | null | undefined) => isTextBox(t) && (t as HTMLElement).tagName !== "INPUT";
 export const pageKey = (e: Key): -1 | 0 | 1 =>
-  !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || isTextBox(e.target) ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+  !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || multiLine(e.target) ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
 
 // what one screen scrolls: an open popup first (the menu scrolls its rows only, P21b), else the body when it scrolls itself (wide screens), else the page
 export function screenBox(doc: Document): HTMLElement {
