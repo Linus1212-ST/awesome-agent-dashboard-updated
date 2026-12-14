@@ -24,7 +24,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { isItemKey, pageKey, screenBox } from "./keyNav";
+import { isItemKey, loneAlt, pageKey, screenBox } from "./keyNav";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 
@@ -174,6 +174,24 @@ export function Dashboard() {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
+  }, []);
+  // the owner (2026-12-14): "Alt when inside a text box means out focus of the textbox": a lone Alt leaves the box; the
+  // focus goes to the popup or panel around it, else the body, so Escape, Ctrl + Up and Down keep working
+  useEffect(() => {
+    const alt = loneAlt();
+    const down = (e: KeyboardEvent) => alt.down(e);
+    const up = (e: KeyboardEvent) => {
+      if (!alt.up(e)) return;
+      e.preventDefault();
+      const box = e.target as HTMLElement;
+      const home = box.closest<HTMLElement>("[role=dialog], aside.side, main.main") ?? document.querySelector<HTMLElement>("main.main");
+      box.blur();
+      if (home && home.tabIndex < 0 && !home.hasAttribute("tabindex")) home.setAttribute("tabindex", "-1");
+      home?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", down, true);
+    document.addEventListener("keyup", up, true);
+    return () => { document.removeEventListener("keydown", down, true); document.removeEventListener("keyup", up, true); };
   }, []);
   // show or hide a panel; showing one the narrow window folded pins it, and the other one folds instead
   const togglePanel = (side: "left" | "right") => setLayout((l) => {

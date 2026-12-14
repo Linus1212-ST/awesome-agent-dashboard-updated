@@ -49,3 +49,13 @@ export function screenBox(doc: Document): HTMLElement {
   if (main && main.scrollHeight > main.clientHeight + 1 && getComputedStyle(main).overflowY !== "visible") return main;
   return (doc.scrollingElement as HTMLElement) ?? doc.documentElement;
 }
+
+// The owner (2026-12-14): "I want Alt when inside a text box means out focus of the textbox". A lone Alt: pressed and let
+// go with no other key between (Alt + a key stays that key's shortcut; AltGr is Ctrl + Alt and never counts).
+export function loneAlt() {
+  let armed = false;
+  return {
+    down(e: Key) { armed = e.key === "Alt" && !e.ctrlKey && !e.metaKey && !e.shiftKey; },
+    up(e: Key): boolean { const hit = armed && e.key === "Alt" && isTextBox(e.target); armed = false; return hit; },
+  };
+}

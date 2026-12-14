@@ -44,3 +44,14 @@ describe("Ctrl + Up and Down scroll one screen", () => {
     expect(pageKey(k({ key: "ArrowUp", ctrlKey: true, target: el("INPUT", { type: "search" }) }))).toBe(0);
   });
 });
+
+describe("a lone Alt leaves a text box", () => {
+  it("Alt down and up in a text box: out; Alt + a key, or outside a box, or AltGr: no", async () => {
+    const { loneAlt } = await import("../web/src/keyNav");
+    const box = el("TEXTAREA"), main = el("MAIN");
+    let a = loneAlt(); a.down(k({ key: "Alt", altKey: true, target: box })); expect(a.up(k({ key: "Alt", target: box }))).toBe(true);
+    a = loneAlt(); a.down(k({ key: "Alt", altKey: true, target: box })); a.down(k({ key: "d", altKey: true, target: box })); expect(a.up(k({ key: "Alt", target: box }))).toBe(false);
+    a = loneAlt(); a.down(k({ key: "Alt", altKey: true, target: main })); expect(a.up(k({ key: "Alt", target: main }))).toBe(false);
+    a = loneAlt(); a.down(k({ key: "Alt", altKey: true, ctrlKey: true, target: box })); expect(a.up(k({ key: "Alt", target: box }))).toBe(false);
+  });
+});
