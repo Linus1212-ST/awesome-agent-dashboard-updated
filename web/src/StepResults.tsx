@@ -18,39 +18,6 @@ export const nextSteps = (steps: { id: string }[], needs: Record<string, string[
   steps.map((s) => s.id).filter((s) => startsFrom(steps, needs, s).includes(id));
 export const fileKey = (f: { real: string; rel: string }) => `${f.real}|${f.rel}`;
 
-type Props = { plan: Plan; stepId: string; steps: { id: string; title: string }[]; needs: Record<string, string[] | null>; sv?: PlanStep;
-  results: PlanResult[]; copies: PlanCopy[]; moves: PlanMove[] };
-
-export function StepResults({ plan, stepId, steps, needs, sv, results, copies, moves }: Props) {
-  const mine = results.filter((r) => r.stepId === stepId);
-  const puts = usePlanPuts(mine.length ? plan.id : undefined);
-  if (!mine.length) return null;
-  const back = moves.filter((m) => m.stepId === stepId);
-  return (
-    <Section id={`plan.results.${plan.id}.${stepId}`} title="Runs of this step" extra={`${mine.length} ${mine.length === 1 ? "run" : "runs"}`}>
-      <div className="run-cards">
-        {mine.map((r) => (
-          <RunCard key={r.id} plan={plan} r={r} shown={sv?.resultId === r.id} byOwner={sv?.chosenBy === "owner"} next={nextSteps(steps, needs, stepId)}
-            all={results} copy={copies.find((c) => c.id === r.id)} puts={puts} />
-        ))}
-      </div>
-      {back.length > 0 && (
-        <Section id={`plan.moves.${plan.id}.${stepId}`} title="Your moves on this step" extra={back.length} open={false}>
-          <ul className="small">
-            {back.map((m) => (
-              <li key={m.id} data-move={m.kind}>
-                {dt(m.at)} · {m.kind === "back" ? "went back to" : m.kind === "again" ? "ran again from the start of" : "continued from"} run {m.run}
-                {m.kind === "continue" && m.next ? `, to ${m.next}` : ""}
-                {m.cleared.length ? ` · waiting for a run from here: ${m.cleared.join(", ")}; their runs are kept` : ""}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-    </Section>
-  );
-}
-
 export function RunCard({ plan, r, shown, byOwner, next, all, copy, puts }: {
   plan: Plan; r: PlanResult; shown: boolean; byOwner: boolean; next: string[]; all: PlanResult[]; copy?: PlanCopy; puts: PlanPut[];
 }) {

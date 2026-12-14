@@ -1,6 +1,8 @@
 import { useSource } from "./fs";
 import { PlanReading } from "./PlanReading";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isTextBox } from "./keyNav";
+import { planLink } from "./planName";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
 import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
@@ -241,6 +243,26 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
   );
 }
 
+// The plan's phase as one chip in the header; it opens the Status and Phase bar (StatusBar) as a popup, every button as
+// before. Escape or a press outside closes it.
+function PhaseChip({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions: PlanVersion[] | null }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const out = (e: MouseEvent) => !(e.target as Element | null)?.closest?.("[data-phase-chip]") && setOpen(false);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("mousedown", out);
+    return () => (window.removeEventListener("keydown", esc), window.removeEventListener("mousedown", out));
+  }, [open]);
+  return (
+    <span className="phase-chip" data-phase-chip>
+      <button className="chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{phaseName(phaseOf(plan))} ▾</button>
+      {open && <div className="phase-pop" role="dialog" aria-label="Status and phase"><StatusBar plan={plan} runs={runs} versions={versions} /></div>}
+    </span>
+  );
+}
+
 // The questions the owner put on hold (Inbox.tsx HoldBox), by the phase they wait for: they come back to the inbox
 // when the plan moves to that phase (bridge inbox.py release_held).
 function HeldSection({ items }: { items: InboxItem[] }) {
@@ -305,7 +327,8 @@ export function PlanBoard({ plans, items, picked, onPick }: { plans: Plan[]; ite
   const fail = (e: unknown) => setError(String((e as { code?: string })?.code ?? e));
   const open = plans.filter((p) => !isClosed(p)).length;
   return (
-    <Section id="plans.board" title={`Board: ${plans.length} plans, ${open} open, ${plans.length - open} closed`}>
+    // folded on every load above a picked plan (the owner's pick, 2026-12-14: "Folded, above (Recommended)")
+    <Section id="plans.board" shut={!!picked} title={`Board: ${plans.length} plans, ${open} open, ${plans.length - open} closed`}>
       <div className="board">
         {PHASES.map((ph) => {
           const col = plans.filter((p) => phaseOf(p) === ph.id);
@@ -350,6 +373,50 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
   const view = noGraph && picked === "graph" ? (plan.kind === "parts" ? "parts" : "list") : picked;
   const asked = items.filter((i) => i.planId === plan.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const rounds = Array.from({ length: plan.current + 1 }, (_, n) => n);
+  const [tab, setTab] = useState<"work" | "details">("work");
+  // the owner's pick, 2026-12-14: "Alt + 1 / Alt + 2": Work and Details, outside text boxes (in a box Alt + a key is the box's)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTextBox(e.target)) return;
+      const k = e.code === "Digit1" || e.key === "1" ? "work" : e.code === "Digit2" || e.key === "2" ? "details" : null;
+      if (k) (e.preventDefault(), setTab(k));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  if (plan.kind === "parts") return (
+    <article data-plan-page="c">
+      <div className="plan-head">
+        <h1 className="plan-name">{plan.title}</h1>
+        <PhaseChip plan={plan} runs={runs} versions={versions} />
+        <span className={isClosed(plan) ? "pill closed" : "pill open"}>{isClosed(plan) ? "Closed" : "Open"}</span>
+        <span className="small muted">v{plan.current} · updated {when(plan.updatedAt)}</span>
+        <MoreMenu path={`plans/${plan.id}`} items={[
+          { label: "Rename", onClick: () => setRenaming(true) },
+          { label: "Copy link", onClick: () => void navigator.clipboard?.writeText(window.location.origin + planLink(plan.id)).catch(() => undefined) },
+          { label: isClosed(plan) ? "Reopen the plan" : "Close the plan", onClick: () => void setPlanStatus(plan.id, isClosed(plan) ? "open" : "closed").catch(() => undefined) },
+        ]} />
+      </div>
+      {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}
+      <p className="meta small">
+        {plan.workType} · from session: {session?.title ?? plan.sessionId}
+        {isClosed(plan) && plan.closeNote && <><br />closed: {plan.closeNote}</>}
+        {plan.upgradedTo && <><br /><a href={`/?plan=${plan.upgradedTo}`}>Open the plan in the latest format</a></>}
+      </p>
+      <div className="plan-tabs" role="tablist" aria-label="Plan views">
+        {(["work", "details"] as const).map((t, i) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} data-plan-tab-btn={t} onClick={() => setTab(t)}>
+            {t === "work" ? "Work" : "Details"}<kbd>Alt+{i + 1}</kbd>
+          </button>
+        ))}
+      </div>
+      {versions === null && <p className="muted" aria-busy="true">Loading the plan</p>}
+      {versions === null && <PlanReading what={["versions"]} stuck={source.stuck} />}
+      {versions && <PartsView plan={plan} versions={versions} items={items} runs={runs} runsRead={runsRead} itemsRead={itemsRead} onOpenItem={onOpenItem}
+        tab={tab} generate={<GenerateBox plan={plan} items={items} runs={runs} versions={versions} />} held={<HeldSection items={asked} />}
+        graph={noGraph ? null : <Section id="plan.graph" title="Graph view" extra="versions and choices" open={false}><PlanGraphs key={plan.id} plan={plan} versions={versions} items={items} /></Section>} />}
+    </article>
+  );
   return (
     <article>
       <h1 className="plan-name">

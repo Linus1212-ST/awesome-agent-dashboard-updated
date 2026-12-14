@@ -127,7 +127,8 @@ export function LedgerBody({ led, features, press, sent, error, resume, resumed 
   );
 }
 
-export function LedgerSection({ plan, v }: { plan: Plan; v?: PlanVersion }) {
+// main: open on every load (plan page C, the plan's Work tab in Explore)
+export function LedgerSection({ plan, v, main }: { plan: Plan; v?: PlanVersion; main?: boolean }) {
   const led = useLedger(plan.id);
   const [sent, setSent] = useState<{ id: string; key: string; at: string } | null>(null);
   const [error, setError] = useState("");
@@ -159,7 +160,7 @@ export function LedgerSection({ plan, v }: { plan: Plan; v?: PlanVersion }) {
     );
   };
   return (
-    <Section id="plan.ledger" title="Ledger" open={false}
+    <Section id="plan.ledger" title="Ledger" open={false} main={main}
       extra={led === undefined ? "reading" : led === null ? "none: this plan is not locked by it" : ledgerExtra(led, features)}>
       {led === null && <p className="muted small">This plan was opened before the idea ledger: it has no slots, and nothing of the ledger locks Build.</p>}
       {led && <LedgerBody led={led} features={features} press={press} sent={sent?.key} error={error}

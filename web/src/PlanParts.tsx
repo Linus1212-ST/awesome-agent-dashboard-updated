@@ -25,7 +25,7 @@ import { phaseName, phaseOf, phaseStarts } from "./phases";
 import { PlanFoldersSection } from "./PlanFolders";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { RestateBox } from "./Restate";
-import { StepResults } from "./StepResults";
+import { StepChain } from "./StepChain";
 import { ForkSection } from "./Forks";
 import { usePlanCopies, usePlanMoves, usePlanResults, type PlanCopy, type PlanResult } from "./data";
 import { HarnessSection } from "./HarnessView";
@@ -152,6 +152,27 @@ function PlanMessage({ plan }: { plan: Plan }) {
 }
 
 // Ask (Q&A), Change (a step message) or Quote on one step: the step goes quoted into the message box (quote.ts).
+// Run on the step's own row (plan page C preview, approved 2026-12-14): the same run as Run step in the step bar, with
+// the step's own picks; off in Explore, as the bar.
+function RowRun({ plan, st, sv, runs, harness, w, needs }: {
+  plan: Plan; st: StepRow; sv?: PlanStep; runs: Run[]; harness: string; w: ReturnType<typeof pickOf>; needs?: string[] | null;
+}) {
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const going = runs.some((r) => r.planId === plan.id && r.stepId === st.id && (r.status === "new" || r.status === "running"));
+  useEffect(() => { if (going) setStarting(false); }, [going]);
+  useEffect(() => { if (!starting) return; const t = setTimeout(() => setStarting(false), 15000); return () => clearTimeout(t); }, [starting]);
+  return (
+    <>
+      <button className="chip primary" data-row-run={st.id} disabled={going || starting} aria-busy={starting}
+        onClick={() => { setStarting(true); setError(""); runStep(plan, st, harness, w, needs).then(() => announce(`Step ${st.id} started`), (e) => { setStarting(false); setError(String(e?.code ?? e)); }); }}>
+        {going ? "Running" : starting ? "Starting" : sv?.state === "done" ? "Run again" : "Run"}
+      </button>{" "}
+      {error && <span className="bad small">{error} </span>}
+    </>
+  );
+}
+
 function StepActions({ step }: { step: Parts["steps"][number] }) {
   const q = quoteStep(step);
   return (
@@ -206,12 +227,6 @@ function OnMessages({ runs, plan, where }: { runs: Run[]; plan: Plan; where: On 
   );
 }
 
-// Run reports (the owner's pick, 2026-11-15: "A + exact report fields"; the owner's words: "I don't see the report
-// result after run and the shortlist of the result, kind of report about the execution plan, what has been built, the
-// benchmarked numbers and the test methods"; "I want better report but not losing data"). A board with one row per step,
-// then one card per step: its report fields (exact when the session gave them, else every reply line placed in one
-// field, "read from the reply"), its pictures, the full reply, older step versions and every run's reply.
-const stepOf = (r: Run) => (r.stepId && !r.kind ? r.stepId : r.answerStep) ?? "";
 const lastOf = (sv?: PlanStep) => sv?.versions[sv.versions.length - 1];
 const md = (t: string, plan: Plan) => <Md text={linkEntries(t, plan)} cwd={plan.cwd} />;
 
@@ -276,8 +291,13 @@ function UpdateBoardBar({ plan, gaps }: { plan: Plan; gaps: string[] }) {
   );
 }
 
-export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, runs = [], onOpenItem, stale }: {
+// Plan page C (the owner, 2026-12-14: Work and Details tabs; "Approve all" on the 36 verdicts via the preview, "look
+// good now"): only="now" draws At a glance + Needs you (+ the progress bar in Verify and Done) as the Work tab's Now;
+// only="materials" draws the Materials list for the Files section; only="details" draws the rest for the Details tab.
+// The step cards move into each step row (StepCardBox), the latest result into the step's Replies (StepChain).
+export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, runs = [], onOpenItem, stale, only, bar }: {
   plan: Plan; v: PlanVersion; steps: PlanStep[]; evidence: StepEvidence[]; asked: InboxItem[]; results: PlanResult[]; copies: PlanCopy[]; runs?: Run[]; onOpenItem: (id: string) => void; stale?: string;
+  only: "now" | "materials" | "details"; bar?: boolean;
 }) {
   const b = v.parts?.board;
   const rows = onceEach(v.parts?.steps ?? []); // each step once (cardLive.ts)
@@ -385,11 +405,9 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
   const igOk = !!b && ig.length > 0 && ig.reduce((n, g) => n + g.count, 0) === b.idea.length;
   let at = 0;
   const ideaGroups = igOk ? ig.map((g) => { const from = at; at += g.count; return { head: g.head, idx: b!.idea.map((_, i) => i).slice(from, at) }; }) : [];
-  return (
-    <Section id="plan.board" main stale={stale} title="Report board"
-      extra={b ? `${count("built") + count("open")} of ${feats.length} features built${noSrc ? ` · ${noSrc} lines without source` : ""}${v.boardCheck?.fail ? ` · rules: ${v.boardCheck.fail} fail` : ""}${nChanged ? ` · ${nChanged} changed since your last look` : ""}` : "no board yet"}>
+  if (only === "now") return (
+    <Section id="plan.now" main stale={stale} title="Now" extra={b ? `${count("built") + count("open")} of ${feats.length} features built${noSrc ? ` · ${noSrc} lines without source` : ""}${v.boardCheck?.fail ? ` · rules: ${v.boardCheck.fail} fail` : ""}${nChanged ? ` · ${nChanged} changed since your last look` : ""}` : "no board yet"}>
       {!b && <p className="small muted">This plan has no board yet: its session adds What for, Idea and the product list with the next plan version.</p>}
-      {v.n === plan.current && <UpdateBoardBar plan={plan} gaps={boardGaps(v.parts)} />}
       {b && (
         <>
           <div className="board-box glance-strip" data-strip>
@@ -397,10 +415,16 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
             <SrcLine ids={b.src?.whatFor ?? null} ctx={ctx} changed={changed(keys.what)}>
               <p data-strip-line="for"><b><Term parts={v.parts} name="For">For</Term></b> {b.whatFor}</p>
             </SrcLine>
+            {/* plan page C (the approved preview: "Done 31 of 32 steps (s101 to s131)"): one line, the list folded under it */}
             <div data-strip-line="done">
               {doneLines.length
-                ? <Chunks head="Done" state="done" items={doneLines.map((d) => (
-                    <SrcLine key={d.id} ids={[d.id]} ctx={ctx} className="src-bullet"><span><b>{d.id}</b> {d.text}</span></SrcLine>))} />
+                ? <>
+                    <p><b data-state="done">Done</b> {doneLines.length} of {rows.length} steps ({doneLines[0].id}{doneLines.length > 1 ? ` to ${doneLines[doneLines.length - 1].id}` : ""})</p>
+                    <Section id={`plan.now.done.${plan.id}`} title="Done steps" extra={doneLines.length} open={false}>
+                      <Chunks head="Done" state="done" items={doneLines.map((d) => (
+                        <SrcLine key={d.id} ids={[d.id]} ctx={ctx} className="src-bullet"><span><b>{d.id}</b> {d.text}</span></SrcLine>))} />
+                    </Section>
+                  </>
                 : <p><b data-state="done">Done</b> nothing yet</p>}
             </div>
             <SrcLine ids={nextRows.length ? nextRows.map((st) => st.id) : ["steps"]} ctx={ctx}>
@@ -422,37 +446,58 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
                 : <p><b data-state="done">Waits for you</b> nothing</p>}</div>
             </SrcLine>
           </div>
-          <div className="board-box" data-step-cards>
-            <p className="board-lab"><Term parts={v.parts} name="Step card">Steps · For / Action / How / Done / Missed</Term></p>
-            {CARD_GROUPS.map(([state, head]) => (
-              <Chunks key={state} head={head} state={state} wrap="step-cards" items={cards.filter((x) => x.state === state).map((x) => (
-                <div key={x.st.id} className="step-card" data-state={state} data-step-card={x.st.id}>
-                  <SrcLine ids={[x.st.id, ...(x.c?.src ?? [])]} ctx={ctx} changed={changed(cardKey(x))}>
-                    <p className="step-card-head"><b data-state={state}>{x.st.id}</b> {x.st.title}</p>
-                    <p data-card-line="for"><b><Term parts={v.parts} name="For">For</Term></b> {x.c?.for || <span className="muted">not written yet</span>}</p>
-                    {/* the owner, 2026-11-26: "add action which show what step does"; pick "A: one short line, written per step" */}
-                    <p data-card-line="action"><b><Term parts={v.parts} name="Action">Action</Term></b> {x.c?.action || <span className="muted">not written yet</span>}</p>
-                    <p data-card-line="how"><b><Term parts={v.parts} name="How">How</Term></b> {x.c?.how || <span className="muted">not written yet</span>}</p>
-                    <p data-card-line="result" data-from={x.result.from}><b><Term parts={v.parts} name="Done (list)">Done</Term></b> {x.result.done}</p>
-                    <p data-card-line="missed"><b><Term parts={v.parts} name="Missed">Missed</Term></b> <span data-state={x.result.missed === "nothing" ? undefined : "need"}>{x.result.missed}</span></p>
-                  </SrcLine>
-                </div>
-              ))} />
-            ))}
-          </div>
-          {latest && (
-            <div className="board-box" data-latest>
-              <p className="board-lab"><Term parts={v.parts} name="Latest result">Latest result</Term> · {latest.sv.stepId} {title(latest.sv.stepId)}</p>
-              <SrcLine ids={[latest.sv.stepId]} ctx={ctx} changed={changed(keys.latest)}>
-                <p className="small"><span className={"status " + latest.sv.state} data-state={latest.sv.state === "done" ? "done" : latest.sv.state === "failed" ? "failed" : "doing"}>{latest.sv.state}</span> <span className="muted">· {when(latest.last.at)}</span></p>
-              </SrcLine>
-              {latestNums.length > 0
-                ? <table className="latest-nums small"><tbody>{latestNums.map((n, i) => (
-                    <tr key={i}><td>{n.metric}</td><td className="num">{n.before || "·"}</td><td>→</td><td className="num"><b>{n.after}</b></td></tr>))}</tbody></table>
-                : <p className="small">{keyNumber(latest.last.reply, latestReport) || "no numbers in the report"}</p>}
-              {latestPic ? <LocalImg src={latestPic} alt={latestPic.split(/[\/]/).pop()} cwd={plan.cwd} /> : <p className="small muted">no picture</p>}
+          {bar && <>
+          <div className="board-box" data-now-bar>
+            <div className="board-bar" role="img" aria-label={order.map((s) => `${FEATURE[s]} ${count(s)}`).join(", ")}>
+              {order.map((s) => count(s) > 0 && <i key={s} className={"f-" + s} data-state={STATE_OF[s]} style={{ width: `${pct(count(s))}%` }} title={`${FEATURE[s]}: ${count(s)} of ${feats.length}`} />)}
             </div>
-          )}
+            <p className="board-legend small">
+              {order.filter((s) => count(s)).map((s) => <span key={s}><i className={"sw f-" + s} data-state={STATE_OF[s]} />{FEATURE[s]}: {count(s)} of {feats.length} ({pct(count(s))}%)</span>)}
+            </p>
+          </div>
+          </>}
+        </>
+      )}
+      <div className="board-row">
+        <div className="board-box">
+          <p className="board-lab">Needs you ({failed.length + waiting.length + (openTotal ? 1 : 0)})</p>
+          {failed.length + waiting.length + openTotal === 0 && <p className="small muted">Nothing waits for you.</p>}
+          <div className="board-need">
+            <Chunks head="Steps failed" state="need" items={failed.map((st) => (
+              <SrcLine key={st.id} ids={[st.id]} ctx={ctx} changed={changed(`failed|${st.id}`)}><span className="need" data-state="need">✖ {st.id} {st.title} failed</span></SrcLine>))} />
+            <Chunks head="Questions waiting" state="need" items={waiting.map((q) => (
+              <SrcLine key={q.id} ids={q.stepId ? [q.stepId] : null} ctx={ctx} own={{ label: "inbox", open: () => onOpenItem(q.id) }} changed={changed(`wait|${q.id}`)}>
+                <span className="need" data-state="need">? <button className="link need" onClick={() => onOpenItem(q.id)}>{q.title}</button></span>
+              </SrcLine>
+            ))} />
+            <Chunks head="Open items" state="need" items={openTotal > 0 ? [
+              <SrcLine key="o" ids={["leftover"]} ctx={ctx} changed={changed(keys.open)}><span className="need" data-state="need">○ {openTotal} open items</span></SrcLine>] : []} />
+          </div>
+        </div>
+      </div>
+    </Section>
+  );
+  if (only === "materials") return b && lists.some((l) => l.mats.length > 0) ? (
+    <>
+            <div className="board-box">
+              {/* folds like Coverage (the owner, 2026-11-20: "material section got the same problem") */}
+              <Section id="plan.board.materials" title={`Materials · latest version of each${lists.length > 1 ? " on the chosen branch" : ""} (${mats.length})`}
+                extra={perKind(mats)}>
+              <div data-branch="chosen">{matGroups(mats)}</div>
+              {lists.slice(1).map((l) => (
+                <Section key={l.id} id={`plan.board.materials.${l.id}`} title={`Branch ${l.name} (${l.mats.length})`} extra={perKind(l.mats)} open={false}>
+                  <div data-branch={l.id}>{l.mats.length ? matGroups(l.mats) : <p className="small muted">No files on this branch.</p>}</div>
+                </Section>
+              ))}
+              </Section>
+            </div>
+    </>
+  ) : null;
+  if (only === "details") return (
+    <Section id="plan.board" stale={stale} title="Board details" extra="update, coverage, idea, progress, rules, glossary">
+      {v.n === plan.current && <UpdateBoardBar plan={plan} gaps={boardGaps(v.parts)} />}
+      {b && (
+        <>
           <CoverageBar planId={plan.id} ctx={ctx} base={{ boardIds, goal: v.parts?.goal ?? "", rules: v.parts ? partLines(v.parts, "rules") : [],
             lessons: v.parts ? partLines(v.parts, "lessons") : [], leftover: v.parts?.leftover ?? [], reports }} />
           {b.idea.length > 0 && (
@@ -485,39 +530,8 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
               ))} />
             ))}
           </div>
-          {lists.some((l) => l.mats.length > 0) && (
-            <div className="board-box">
-              {/* folds like Coverage (the owner, 2026-11-20: "material section got the same problem") */}
-              <Section id="plan.board.materials" title={`Materials · latest version of each${lists.length > 1 ? " on the chosen branch" : ""} (${mats.length})`}
-                extra={perKind(mats)}>
-              <div data-branch="chosen">{matGroups(mats)}</div>
-              {lists.slice(1).map((l) => (
-                <Section key={l.id} id={`plan.board.materials.${l.id}`} title={`Branch ${l.name} (${l.mats.length})`} extra={perKind(l.mats)} open={false}>
-                  <div data-branch={l.id}>{l.mats.length ? matGroups(l.mats) : <p className="small muted">No files on this branch.</p>}</div>
-                </Section>
-              ))}
-              </Section>
-            </div>
-          )}
         </>
       )}
-      <div className="board-row">
-        <div className="board-box">
-          <p className="board-lab">Needs you ({failed.length + waiting.length + (openTotal ? 1 : 0)})</p>
-          {failed.length + waiting.length + openTotal === 0 && <p className="small muted">Nothing waits for you.</p>}
-          <div className="board-need">
-            <Chunks head="Steps failed" state="need" items={failed.map((st) => (
-              <SrcLine key={st.id} ids={[st.id]} ctx={ctx} changed={changed(`failed|${st.id}`)}><span className="need" data-state="need">✖ {st.id} {st.title} failed</span></SrcLine>))} />
-            <Chunks head="Questions waiting" state="need" items={waiting.map((q) => (
-              <SrcLine key={q.id} ids={q.stepId ? [q.stepId] : null} ctx={ctx} own={{ label: "inbox", open: () => onOpenItem(q.id) }} changed={changed(`wait|${q.id}`)}>
-                <span className="need" data-state="need">? <button className="link need" onClick={() => onOpenItem(q.id)}>{q.title}</button></span>
-              </SrcLine>
-            ))} />
-            <Chunks head="Open items" state="need" items={openTotal > 0 ? [
-              <SrcLine key="o" ids={["leftover"]} ctx={ctx} changed={changed(keys.open)}><span className="need" data-state="need">○ {openTotal} open items</span></SrcLine>] : []} />
-          </div>
-        </div>
-      </div>
       {b && (  // s5: after the board's content, so What for stays near the top (rule B1)
         <div className="board-box"><p className="board-lab"><Term parts={v.parts} name="Rules and glance">Rules and glance</Term></p>
           <RulesBox check={v.boardCheck} ctx={ctx} />
@@ -541,6 +555,25 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
         </div>
       )}
     </Section>
+  );
+  return null;
+}
+
+// The board's step card inside its step row (plan page C: "Step cards on the board ... join into each step row"):
+// For, Action, How from the board, Done and Missed from the step's newest report (cardLive.ts), as on the board.
+export function StepCardBox({ v, stepId, sv }: { v: PlanVersion; stepId: string; sv?: PlanStep }) {
+  const c = v.parts?.board?.stepCards?.find((x) => x.step === stepId);
+  const r = liveResult(c, sv);
+  const line = (name: string, text: ReactNode, k: string) => (
+    <p data-card-line={k}><b><Term parts={v.parts} name={name}>{name === "Done (list)" ? "Done" : name}</Term></b> {text}</p>);
+  return (
+    <div className="step-card in-row" data-step-card={stepId} data-from={r.from}>
+      {line("For", c?.for || <span className="muted">not written yet</span>, "for")}
+      {line("Action", c?.action || <span className="muted">not written yet</span>, "action")}
+      {line("How", c?.how || <span className="muted">not written yet</span>, "how")}
+      {line("Done (list)", r.done, "result")}
+      {line("Missed", <span data-state={r.missed === "nothing" ? undefined : "need"}>{r.missed}</span>, "missed")}
+    </div>
   );
 }
 
@@ -584,99 +617,15 @@ export function ExactFields({ r, plan }: { r: StepReport; plan: Plan }) {
   );
 }
 
-function SortedFields({ reply, plan }: { reply: string; plan: Plan }) {
-  const { fields } = sortReply(reply);
-  const ck = sortCheck(reply);
-  return (
-    <>
-      <p className="small muted">
-        Read from the reply (made before the report fields): {ck.placed} of {ck.lines} lines placed · {ck.numbers} numbers,{" "}
-        {ck.missing.length ? <span className="bad">missing: {ck.missing.join(", ")}</span> : "none missing"} · a line may sit
-        in a near field; the full reply is below
-      </p>
-      {SORTED_NAMES.filter(([k]) => fields[k].length).map(([k, name]) => (
-        <Section key={k} id={`step.report.sorted.${k}`} title={name} extra={fields[k].length}><ItemList items={fields[k]} plan={plan} /></Section>
-      ))}
-    </>
-  );
-}
-
-function RunReports({ plan, v, runs, steps, evidence, generated, stale }: {
-  plan: Plan; v: PlanVersion; runs: Run[]; steps: PlanStep[]; evidence: StepEvidence[]; generated: PlanGenerated | null; stale?: string;
-}) {
-  const rows = (v.parts?.steps ?? []).filter((st) => steps.some((x) => x.stepId === st.id && x.versions.length));
-  const stepRuns = runs.filter((r) => r.planId === plan.id && stepOf(r) && r.action === "message")
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return (
-    <Section id="plan.part.reports" title="Run reports" extra={rows.length ? `${rows.length} steps reported` : "none yet"} stale={stale}>
-      {rows.length === 0 && <p className="muted small">No step has reported yet. Run step on a step in Build, and its report lands here.</p>}
-      {rows.map((st) => {
-        const sv = steps.find((x) => x.stepId === st.id)!;
-        const last = lastOf(sv)!;
-        const mine = stepRuns.filter((r) => stepOf(r) === st.id);
-        const files = generated?.versions?.[`v${last.planVersion}`] ?? [];
-        return (
-          <Section key={st.id} id={`plan.report.${plan.id}.${st.id}`}
-            title={<span className="result-head">
-              <span className={"status " + sv.state}>{sv.state}</span>
-              <b>{st.id} · {st.title}</b>
-              <span className="small muted">step version {last.n} · {when(last.at)} · {last.report ? "report fields" : "read from the reply"}</span>
-            </span>}>
-            <p className="small muted">check: {st.check}</p>
-            {last.report ? <ExactFields r={last.report} plan={plan} /> : <SortedFields reply={last.reply} plan={plan} />}
-            <StepEvidenceCard plan={plan} id={st.id} title={`Pictures · ${st.title}`} done={sv.state === "done"} e={evidence.find((e) => e.stepId === st.id)} />
-            <Section id={`plan.report.reply.${plan.id}.${st.id}`} title="Full reply, as written" extra={`${last.reply.length.toLocaleString()} chars`}>
-              {md(last.reply, plan)}
-            </Section>
-            {sv.versions.length > 1 && (
-              <Section id={`plan.report.older.${plan.id}.${st.id}`} title="Older rounds" extra={sv.versions.length - 1}>
-                {sv.versions.slice(0, -1).reverse().map((x) => (
-                  <div key={x.n}>
-                    <p className="small muted">round {x.n} · {x.state} · {when(x.at)} · on step v{x.stepV ?? 1} · plan v{x.planVersion}</p>
-                    {x.report ? <ExactFields r={x.report} plan={plan} /> : null}
-                    {md(x.reply, plan)}
-                  </div>
-                ))}
-              </Section>
-            )}
-            {mine.length > 0 && (
-              <Section id={`plan.report.runs.${plan.id}.${st.id}`} title="Run replies" extra={`${mine.length} runs`}>
-                {mine.map((r) => (
-                  <Section key={r.id} id={`plan.result.${r.id}`}
-                    title={<span className="result-head">
-                      <span className={"status " + r.status}>{r.status}</span>
-                      {r.answerStep && <span className="tag" title="The run that took your answer to a question on this step">your answer</span>}
-                      <span className="small muted">ran {when(r.startedAt ?? r.createdAt)}{r.endedAt ? ` → ${when(r.endedAt)}` : ""}</span>
-                    </span>}>
-                    {(r.status === "done" || r.status === "lost") && <PcText run={r.id} cwd={plan.cwd} />}
-                    {r.status !== "done" && r.status !== "lost" && r.error && <p className="bad small">{r.error}</p>}
-                  </Section>
-                ))}
-              </Section>
-            )}
-            <p className="small muted">
-              files approved for v{last.planVersion}:{" "}
-              {files.length
-                ? files.map((f) => <code key={f.file} className="file-link" role="button" onClick={() => openFile(f.file, plan.cwd)}>{f.file.split(/[\\/]/).pop()}</code>)
-                    .reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])
-                : "none"}
-            </p>
-          </Section>
-        );
-      })}
-    </Section>
-  );
-}
-
 // Leftover, open items: every report's "Not done" lines (they cannot go stale), then the plan text's own Leftover.
-function LeftoverSection({ plan, v, steps }: { plan: Plan; v: PlanVersion; steps: PlanStep[] }) {
+function LeftoverSection({ plan, v, steps, main }: { plan: Plan; v: PlanVersion; steps: PlanStep[]; main?: boolean }) {
   const fromReports = (v.parts?.steps ?? []).flatMap((st) => {
     const last = lastOf(steps.find((x) => x.stepId === st.id));
     return last ? openItems(last.reply, last.report).map((t) => ({ step: st.id, t })) : [];
   });
   const written = v.parts?.leftover ?? [];
   return (
-    <Section id="plan.part.open" title="Leftover · open items" extra={`${fromReports.length} from the reports · ${written.length} in the plan text`}>
+    <Section id="plan.part.open" main={main} title="Leftover · open items" extra={`${fromReports.length} from the reports · ${written.length} in the plan text`}>
       {fromReports.length === 0 && written.length === 0 && <p className="muted small">Nothing open.</p>}
       {md([...fromReports.map((x) => `- **${x.step}:** ${x.t}`), ...written.map((t) => `- **plan text:** ${t}`)].join("\n"), plan)}
     </Section>
@@ -687,8 +636,8 @@ function LeftoverSection({ plan, v, steps }: { plan: Plan; v: PlanVersion; steps
 // found them so make approved section so something similar so I can see what decisions have been made"): every answered
 // question of the plan by round, the option picked with its drawing, image or draft, the owner's note, the version it
 // made, and the other options folded.
-function DecisionsSection({ plan, versions, asked, onOpenItem }: {
-  plan: Plan; versions: PlanVersion[]; asked: InboxItem[]; onOpenItem: (id: string) => void;
+function DecisionsSection({ plan, versions, asked, onOpenItem, main }: {
+  plan: Plan; versions: PlanVersion[]; asked: InboxItem[]; onOpenItem: (id: string) => void; main?: boolean;
 }) {
   const qs = asked.filter((q) => q.kind === "question" || q.kind === "suggestion" || q.kind === "result")
     .sort((a, b) => (a.round ?? 0) - (b.round ?? 0) || a.createdAt.localeCompare(b.createdAt));
@@ -696,7 +645,7 @@ function DecisionsSection({ plan, versions, asked, onOpenItem }: {
   const rounds = [...new Set(qs.map((q) => q.round ?? 0))];
   const madeIn = (q: InboxItem) => versions.find((v) => v.madeBy?.some((d) => d.id === q.id || (d.title === q.title && d.choice === q.answer?.choice)))?.n;
   return (
-    <Section id="plan.part.decisions" title="9. Decisions" extra={`${answered.length} decided · ${qs.length - answered.length} waiting`}>
+    <Section id="plan.part.decisions" main={main} title="9. Decisions" extra={`${answered.length} decided · ${qs.length - answered.length} waiting`}>
       {qs.length === 0 && <p className="muted small">No question asked on this plan yet.</p>}
       {rounds.map((r) => (
         <Section key={r} id={`plan.decisions.round.${r}`} title={r ? `Round on v${r}` : "Before v1"} extra={qs.filter((q) => (q.round ?? 0) === r).length}>
@@ -1080,8 +1029,12 @@ function RoundBudget({ plan }: { plan: Plan }) {
   );
 }
 
-export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, onOpenItem }: {
+// Plan page C (the owner, 2026-12-14): "I like the option C" (Work and Details tabs); keys "Alt + 1 / Alt + 2"; Work
+// "By phase (Recommended)"; the 36 verdicts approved on the preview ("look good now"). Work shows what the phase needs;
+// Details holds every other section, folded. Nothing is removed: each section sits on Work or on Details.
+export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, onOpenItem, tab = "work", generate, held, graph }: {
   plan: Plan; versions: PlanVersion[]; items: InboxItem[]; runs: Run[]; runsRead: boolean; itemsRead: boolean; onOpenItem: (id: string) => void;
+  tab?: "work" | "details"; generate?: ReactNode; held?: ReactNode; graph?: ReactNode;
 }) {
   const source = useSource();
   const root = useRef<HTMLDivElement>(null);
@@ -1098,6 +1051,7 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   const runResults = usePlanResults(plan.id);
   const copies = usePlanCopies(plan.id);
   const moves = usePlanMoves(plan.id);
+  const prefs = useRunPrefs(); // the step rows' Run (RowRun)
   const harnessNote = buildNote(versions.find((x) => x.n === plan.current)?.harness, ticks);
   const withParts = versions.filter((v) => v.parts).sort((a, b) => a.n - b.n);
   const [picked, setPicked] = useState<number | null>(null);
@@ -1113,9 +1067,110 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   const msgs = runs.filter((r) => r.planId === plan.id || (r.action === "plan" && r.id === plan.source?.commandId));
   const stale = staleness(plan, versions, ticks, generated, steps, runs);
   const behind = stale.filter((r) => !r.ok).length;
+  const phase = phaseOf(plan);
+  const needs = needsOf(v.parts.steps, picks?.steps);
+  const runsOn = phase === "build" || phase === "verify" || phase === "optimize";
+  // what the Work tab shows in each phase (the owner's pick 2026-12-14, "By phase"); those sections open on every load
+  // there, as the Now block (the owner's pick 2026-11-16 "Board open, rest folded" kept for every other section)
+  const PHASE_WORK: Record<string, string[]> = { explore: ["harness", "ledger"], build: ["steps"], verify: ["steps", "leftover"], remove: ["leftover", "files"], optimize: ["steps"], done: ["decisions", "files"] };
+  const workIds = PHASE_WORK[phase] ?? PHASE_WORK.build;
+  const on = Object.fromEntries(["steps", "files", "harness", "ledger", "leftover", "decisions"].map((k) => [k, tab === "work" && workIds.includes(k)])) as Record<string, boolean>;
+  const board = (only: "now" | "materials" | "details") => (
+    <ReportBoard plan={plan} v={v} steps={steps} evidence={evidence} asked={asked} results={runResults} copies={copies} runs={msgs} onOpenItem={onOpenItem}
+      stale={v.n === plan.current ? staleMark(stale, "board") : undefined} only={only} bar={phase === "verify" || phase === "done"} />
+  );
+  const stepsSec = (
+      <Section key="steps" id="plan.part.steps" main={on.steps} title="Steps" extra={`${v.parts.steps.length} steps · ${steps.filter((x) => x.state === "done").length} done · ${revises.length} revises`} stale={staleMark(stale, "results")}>
+        {before && <DiffBlock a={partLines(before, "steps")} b={partLines(v.parts, "steps")} />}
+        {!before && v.n === plan.current && (
+          <>
+            <StepBar plan={plan} rows={v.parts.steps} runs={runs} harness={harnessNote} picks={picks}
+              steps={steps.filter((x) => v.parts!.steps.some((st) => st.id === x.stepId))} />
+            {phase !== "explore" && <PicksTable plan={plan} rows={v.parts.steps} picks={picks} />}
+            <RevisesSection plan={plan} revises={revises} due={Object.keys(plan.reviseDue ?? {})} />
+          </>
+        )}
+        {v.parts.steps.map((st) => {
+          const sv = steps.find((x) => x.stepId === st.id);
+          const qs = asked.filter((i) => i.stepId === st.id);
+          return (
+            // the owner's pick, 2026-11-12, "All folded": every step starts folded to its header line
+            <Section key={st.id} id={`plan.step.${plan.id}.${st.id}`} open={false}
+              title={<span data-step={st.id}>
+                <span className={"step-state " + (sv?.state ?? "next")}>{sv?.state ?? "next"}</span>
+                <b>{st.id} · {st.title}</b>{st.new && <span className="tag" title="Work the session's record does not hold">new</span>}
+                {" "}<span className="tag" data-step-v={st.v ?? 1} title={`The step's own version: its text (title, does, check) changed ${(st.v ?? 1) - 1} times${st.vSince ? `; this text since plan v${st.vSince}` : ""}`}>v{st.v ?? 1}</span>
+                {" "}{phase !== "explore" && v.n === plan.current && <OptionalTick step={st} rows={picks?.steps}
+                  set={(on) => setStepPick(plan.id, st.id, { ...(picks?.steps?.[st.id] ?? {}), optional: on }).catch(() => undefined)} />}
+                {" "}<ReceiptChip sv={sv} c={checks.find((x) => x.stepId === st.id)} />
+                {claims.filter((x) => x.kind === "step" && x.stepId === st.id).map((x) => <span key={x.key}>{" "}<ClaimChip c={x} /></span>)}
+              </span>}
+              tools={sv ? <MoreMenu path={`planSteps/${plan.id}_${st.id}`} /> : undefined}>
+              <div className="step-row" data-step={st.id}>
+              <StepCardBox v={v} stepId={st.id} sv={sv} />
+              <p className="step-tools">
+                {runsOn && v.n === plan.current && <RowRun plan={plan} st={st} sv={sv} runs={runs} harness={harnessNote} w={pickOf(picks, st.id, prefs, plan.machine)} needs={needs[st.id]} />}
+                <StepActions step={st} />
+              </p>
+              {claims.filter((x) => x.kind === "step" && x.stepId === st.id).map((x) => <ClaimLine key={x.key} c={x} />)}
+              <StepChain plan={plan} stepId={st.id} steps={v.parts!.steps} needs={needsOf(v.parts!.steps, picks?.steps)} sv={sv}
+                results={runResults} copies={copies} moves={moves} runs={runs} />
+              <StepEvidenceCard plan={plan} id={st.id} title={`Pictures · ${st.title}`} done={sv?.state === "done"} e={evidence.find((e) => e.stepId === st.id)} />
+              <StepRevises id={st.id} revises={revises} />
+              <ReceiptBox sv={sv} c={checks.find((x) => x.stepId === st.id)} />
+              <OwnerReceipt plan={plan} sv={sv} />
+              <StepCheckBox plan={plan} stepId={st.id} c={checks.find((x) => x.stepId === st.id)} done={sv?.state === "done" || sv?.state === "failed" || sv?.state === "checking"} />
+              {qs.map((q) => (
+                <p key={q.id} className="small">
+                  <button className="link" onClick={() => onOpenItem(q.id)}>{q.title}</button>{" "}
+                  <span className={isWaiting(q) ? "wait-fg" : "muted"}>{isWaiting(q) ? "waiting for you" : q.answer?.choice ?? q.status}</span>
+                </p>
+              ))}
+              <Section id={`plan.steptext.${plan.id}.${st.id}`} title="Step text and check" extra="as the session reads it" open={false}>
+                <Md text={linkEntries(`${st.does}\n\n**Check:** ${st.check}`, plan)} cwd={plan.cwd} />
+              </Section>
+              </div>
+            </Section>
+          );
+        })}
+      </Section>
+  );
+  // messages on the plan, not on a step: a message on a step shows in that step's Replies (StepChain)
+  const planMsgs = msgs.filter((r) => !r.stepId && !r.answerStep);
+  const messageSec = (
+    <div key="message">
+      <PlanMessage plan={plan} />
+      {planMsgs.length > 0 && <RunList runs={planMsgs} title="Messages on this plan" paged />}
+    </div>
+  );
+  const harnessSec = <HarnessSection key="harness" plan={plan} v={v} parent={parent} stale={staleMark(stale, "harness")} main={on.harness} />;
+  const ledgerSec = <LedgerSection key="ledger" plan={plan} v={v} main={on.ledger} />;
+  const leftoverSec = <LeftoverSection key="leftover" plan={plan} v={v} steps={steps} main={on.leftover} />;
+  const decisionsSec = <DecisionsSection key="decisions" plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} main={on.decisions} />;
+  // Files (the owner's pick: "join into Files"): Generate and check, the approved Generated files and the board's Materials
+  const filesSec = (
+    <Section key="files" id="plan.files" main={on.files} title="Files" extra="generate, generated, materials" stale={staleMark(stale, "generated")}>
+      {generate}
+      <GeneratedSection plan={plan} v={v} stale={staleMark(stale, "generated")} />
+      {board("materials")}
+    </Section>
+  );
+  const SEC: Record<string, ReactNode> = { steps: stepsSec, files: filesSec, harness: harnessSec, ledger: ledgerSec, leftover: leftoverSec, decisions: decisionsSec };
+  const work = workIds.map((k) => SEC[k]);
+  const onWork = (x: ReactNode) => work.includes(x);
   return (
     <FoldAll.Provider value={true}>
-    <div ref={root} data-quote-plan={plan.id}>
+    <div ref={root} data-quote-plan={plan.id} data-plan-tab={tab}>
+      {tab === "work" ? (
+        <>
+          {board("now")}
+          {held}
+          {work}
+          {messageSec}
+        </>
+      ) : (
+        <>
+          <Section id="plan.versions" title="Versions" extra={`v${v.n}${v.n === plan.current ? " · current" : ""} of v${plan.current}${behind ? ` · ${behind} behind` : ""}`}>
       <div className="chips">
         {withParts.map((x) => {
           const starts = phaseStarts(withParts).get(x.n);
@@ -1151,79 +1206,13 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
         v{v.n} · {when(v.createdAt)} · {v.change ? <b>{CHANGE_NAME[v.change.kind]}</b> : null}
         {v.change ? `: ${v.change.message}` : v.note} <MoreMenu path={`planVersions/${plan.id}_v${v.n}`} />
       </p>
-
-      <ReportBoard plan={plan} v={v} steps={steps} evidence={evidence} asked={asked} results={runResults} copies={copies} runs={msgs} onOpenItem={onOpenItem} stale={v.n === plan.current ? staleMark(stale, "board") : undefined} />
-
-      <RoundBudget plan={plan} />
-
-      <RunReports plan={plan} v={v} runs={runs} steps={steps} evidence={evidence} generated={generated} stale={staleMark(stale, "results")} />
-
-      <Section id="plan.part.steps" title="6. Steps" extra={`${v.parts.steps.length} steps · ${revises.length} revises`} stale={staleMark(stale, "results")}>
-        {before && <DiffBlock a={partLines(before, "steps")} b={partLines(v.parts, "steps")} />}
-        {!before && v.n === plan.current && (
-          <>
-            <StepBar plan={plan} rows={v.parts.steps} runs={runs} harness={harnessNote} picks={picks}
-              steps={steps.filter((x) => v.parts!.steps.some((st) => st.id === x.stepId))} />
-            {phaseOf(plan) !== "explore" && <PicksTable plan={plan} rows={v.parts.steps} picks={picks} />}
-            <RevisesSection plan={plan} revises={revises} due={Object.keys(plan.reviseDue ?? {})} />
-          </>
-        )}
-        {v.parts.steps.map((st) => {
-          const sv = steps.find((x) => x.stepId === st.id);
-          const qs = asked.filter((i) => i.stepId === st.id);
-          return (
-            // the owner's pick, 2026-11-12, "All folded": every step starts folded to its header line
-            <Section key={st.id} id={`plan.step.${plan.id}.${st.id}`} open={false}
-              title={<span data-step={st.id}>
-                <span className={"step-state " + (sv?.state ?? "next")}>{sv?.state ?? "next"}</span>
-                <b>{st.id} · {st.title}</b>{st.new && <span className="tag" title="Work the session's record does not hold">new</span>}
-                {" "}<span className="tag" data-step-v={st.v ?? 1} title={`The step's own version: its text (title, does, check) changed ${(st.v ?? 1) - 1} times${st.vSince ? `; this text since plan v${st.vSince}` : ""}`}>v{st.v ?? 1}</span>
-                {" "}{phaseOf(plan) !== "explore" && v.n === plan.current && <OptionalTick step={st} rows={picks?.steps}
-                  set={(on) => setStepPick(plan.id, st.id, { ...(picks?.steps?.[st.id] ?? {}), optional: on }).catch(() => undefined)} />}
-                {" "}<ReceiptChip sv={sv} c={checks.find((x) => x.stepId === st.id)} />
-                {claims.filter((x) => x.kind === "step" && x.stepId === st.id).map((x) => <span key={x.key}>{" "}<ClaimChip c={x} /></span>)}
-              </span>}
-              tools={sv ? <MoreMenu path={`planSteps/${plan.id}_${st.id}`} /> : undefined}>
-              <div className="step-row" data-step={st.id}>
-              <p className="step-tools"><StepActions step={st} /></p>
-              {claims.filter((x) => x.kind === "step" && x.stepId === st.id).map((x) => <ClaimLine key={x.key} c={x} />)}
-              <Md text={linkEntries(`${st.does}\n\n**Check:** ${st.check}`, plan)} cwd={plan.cwd} />
-              <StepRevises id={st.id} revises={revises} />
-              <StepResults plan={plan} stepId={st.id} steps={v.parts!.steps} needs={needsOf(v.parts!.steps, picks?.steps)} sv={sv}
-                results={runResults} copies={copies} moves={moves} />
-              <ReceiptBox sv={sv} c={checks.find((x) => x.stepId === st.id)} />
-              <OwnerReceipt plan={plan} sv={sv} />
-              <StepCheckBox plan={plan} stepId={st.id} c={checks.find((x) => x.stepId === st.id)} done={sv?.state === "done" || sv?.state === "failed" || sv?.state === "checking"} />
-              <OnMessages runs={runs} plan={plan} where={{ stepId: st.id }} />
-              {qs.map((q) => (
-                <p key={q.id} className="small">
-                  <button className="link" onClick={() => onOpenItem(q.id)}>{q.title}</button>{" "}
-                  <span className={isWaiting(q) ? "wait-fg" : "muted"}>{isWaiting(q) ? "waiting for you" : q.answer?.choice ?? q.status}</span>
-                </p>
-              ))}
-              </div>
-            </Section>
-          );
-        })}
-      </Section>
-
-      <ForkSection plan={plan} />
-
-      <PlanFoldersSection plan={plan} />
-
-      <LeftoverSection plan={plan} v={v} steps={steps} />
-
-      <DecisionsSection plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} />
-
-      <LedgerSection plan={plan} v={v} />
-
-      <HarnessSection plan={plan} v={v} parent={parent} stale={staleMark(stale, "harness")} />
-
-      <GeneratedSection plan={plan} v={v} stale={staleMark(stale, "generated")} />
-
-      <PlanMessage plan={plan} />
-      {msgs.length > 0 && <RunList runs={msgs} title="Messages on this plan" paged />}
-
+          </Section>
+          {[stepsSec, decisionsSec, filesSec, leftoverSec, harnessSec, ledgerSec].filter((x) => !onWork(x))}
+          {board("details")}
+          <RoundBudget plan={plan} />
+          <ForkSection plan={plan} />
+          <PlanFoldersSection plan={plan} />
+          {graph}
       {plan.source && (
         <Section id="plan.source" title="Read from" extra={`session ${plan.source.sessionId.slice(0, 8)} · ${plan.source.pages.length} pages`} open={false}>
           <ul>
@@ -1263,6 +1252,8 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
       )}
 
       </Section>
+        </>
+      )}
     </div>
     </FoldAll.Provider>
   );
