@@ -1,0 +1,74 @@
+// s8 (the owner, 2026-12-14): "when hold tab I want all section folded, then with this the normal tab will move inside
+// the section" (dec:741); picks (dec:742) "Stay folded" and "Back to its first control".
+import { describe, expect, it } from "vitest";
+import { badges, isPlainTab, loopAt, numberKey, tabHolder } from "../web/src/keyNav";
+
+const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }>) =>
+  ({ key: "Tab", code: "Tab", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...o });
+
+describe("hold Tab", () => {
+  it("a quick tap is a plain Tab", () => {
+    const h = tabHolder(300);
+    expect(h.down(k({}), 0)).toBe("tap");
+    expect(h.tick(120)).toBe(false);
+    expect(h.up(k({}))).toBe("tap");
+  });
+  it("past 300 ms it is a hold, by the timer or by a key repeat", () => {
+    const t = tabHolder(300);
+    expect(t.down(k({}), 0)).toBe("tap");
+    expect(t.tick(300)).toBe(true);
+    expect(t.down(k({ repeat: true }), 330)).toBe("held");
+    expect(t.up(k({}))).toBe("hold");
+    const r = tabHolder(300);
+    r.down(k({}), 0);
+    expect(r.down(k({ repeat: true }), 250)).toBe("wait"); // an early repeat never moves the focus
+    expect(r.down(k({ repeat: true }), 310)).toBe("hold");
+    expect(r.tick(320)).toBe(false); // the hold starts once
+  });
+  it("Shift + Tab counts; Ctrl, Alt or Cmd + Tab and other keys do not", () => {
+    expect(isPlainTab(k({ shiftKey: true }))).toBe(true);
+    for (const m of ["ctrlKey", "altKey", "metaKey"]) expect(isPlainTab(k({ [m]: true }))).toBe(false);
+    expect(tabHolder().down(k({ key: "a", code: "KeyA" }), 0)).toBe(null);
+  });
+  it("a new press after the key went up starts again", () => {
+    const h = tabHolder(300);
+    h.down(k({}), 0); h.tick(300); h.up(k({}));
+    expect(h.down(k({}), 1000)).toBe("tap");
+    expect(h.tick(1100)).toBe(false);
+  });
+});
+
+describe("number badges", () => {
+  it("page order gets 1 to 9; a tenth section gets none", () => {
+    const secs = Array.from({ length: 11 }, (_, i) => `s${i}`);
+    const b = badges(secs);
+    expect(b.length).toBe(9);
+    expect(b[0]).toEqual(["s0", 1]);
+    expect(b[8]).toEqual(["s8", 9]);
+    expect(badges(["top", "a"])).toEqual([["top", 1], ["a", 2]]);
+  });
+  it("1 to 9 on the top row and the number pad; 0, letters and Alt + number are not picks", () => {
+    expect(numberKey(k({ key: "3", code: "Digit3" }))).toBe(3);
+    expect(numberKey(k({ key: "9", code: "Numpad9" }))).toBe(9);
+    expect(numberKey(k({ key: "0", code: "Digit0" }))).toBe(0);
+    expect(numberKey(k({ key: "a", code: "KeyA" }))).toBe(0);
+    expect(numberKey(k({ key: "1", code: "Digit1", altKey: true }))).toBe(0); // Alt + 1 / 2 stay the plan page tabs
+  });
+});
+
+describe("plain Tab inside the open section", () => {
+  it("Tab on the last control goes back to the first (Back to its first control)", () => {
+    expect(loopAt(0, 3, false)).toBe(1);
+    expect(loopAt(2, 3, false)).toBe(0);
+  });
+  it("Shift + Tab on the first goes to the last", () => {
+    expect(loopAt(0, 3, true)).toBe(2);
+    expect(loopAt(2, 3, true)).toBe(1);
+  });
+  it("from outside the list Tab goes to the first, Shift + Tab to the last; no control gives -1", () => {
+    expect(loopAt(-1, 4, false)).toBe(0);
+    expect(loopAt(-1, 4, true)).toBe(3);
+    expect(loopAt(0, 1, false)).toBe(0);
+    expect(loopAt(-1, 0, false)).toBe(-1);
+  });
+});

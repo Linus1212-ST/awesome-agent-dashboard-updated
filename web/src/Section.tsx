@@ -1,4 +1,6 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { FOLD_EVENT, OPEN_EVENT } from "./keyNav";
 import { getSettings } from "./prefs";
 
 const KEY = "aad.sections";
@@ -68,6 +70,19 @@ export function Section({
     requestAnimationFrame(() => { fix(); requestAnimationFrame(fix); }); // the anchoring step runs with the next frames
   }, [isOpen]);
 
+  // s8 (the owner, 2026-12-14: "when hold tab I want all section folded"): a held Tab folds this section and a number
+  // opens it again (TabHold.tsx). Neither is remembered: a reload opens the page the way the clicks left it.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fold = () => setOpen(false);
+    const open = () => flushSync(() => setOpen(true)); // the opened body is in the page before the focus moves into it
+    el.addEventListener(FOLD_EVENT, fold);
+    el.addEventListener(OPEN_EVENT, open);
+    return () => { el.removeEventListener(FOLD_EVENT, fold); el.removeEventListener(OPEN_EVENT, open); };
+  }, []);
+
   function toggle() {
     keep.current = head.current?.getBoundingClientRect().top ?? null;
     const next = !isOpen;
@@ -80,7 +95,7 @@ export function Section({
   }
 
   return (
-    <section className={(isOpen ? "sec open" : "sec") + (stale ? " stale" : "")} title={stale} data-sec={id}>
+    <section ref={box} className={(isOpen ? "sec open" : "sec") + (stale ? " stale" : "")} title={stale} data-sec={id}>
       <div className="sec-wrap">
         <button ref={head} className="sec-head" onClick={toggle} aria-expanded={isOpen}>
           <span className="chev" aria-hidden="true">

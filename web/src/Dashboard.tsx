@@ -28,6 +28,7 @@ import { closeOnLeave, cursorKey, isItemKey, isViewKey, loneAlt, moveCursor, pag
 import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
 import { PersonalTag, ViewSwitch } from "./ViewSwitch";
 import type { Row as MenuRow } from "./TabMenu";
+import { TabHold } from "./TabHold";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 import { SplitChip, SplitOffice, splitClass, togglePresent, toggleSplit, useSplit } from "./Split";
@@ -433,6 +434,7 @@ export function Dashboard() {
       </header>
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} />
 
+      <TabHold />
       {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
