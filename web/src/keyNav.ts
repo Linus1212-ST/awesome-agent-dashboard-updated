@@ -71,3 +71,37 @@ export function closeOnLeave(close: () => void) {
     setTimeout(() => { if (box.isConnected && document.hasFocus() && !box.contains(document.activeElement)) close(); }, 0);
   };
 }
+
+// The owner (2026-12-14): "I also want to have the hotkey for Home and End to move the text cursor as some keyboard don't
+// have it, maybe can take from vim to push the hotkey to its limit"; pick "Vim symbols with Alt": Alt + 6 (^) line start,
+// Alt + 4 ($) line end, Alt + G (gg) top of the box, Alt + Shift + G (G) end of the box. Shift with 6 or 4 selects while
+// moving, as Shift + Home and Shift + End. Inside a text box only; the digit is read from its key place (code), so
+// Shift + 6 (^) and Shift + 4 ($) count on any layout. AltGr (Ctrl + Alt) never counts.
+export type CursorTo = "lineStart" | "lineEnd" | "boxStart" | "boxEnd";
+export function cursorKey(e: Key): { to: CursorTo; select: boolean } | null {
+  if (!e.altKey || e.ctrlKey || e.metaKey || !isTextBox(e.target) || (e.target as HTMLElement).tagName === "SELECT") return null;
+  const shift = !!e.shiftKey;
+  if (e.code === "Digit6") return { to: "lineStart", select: shift };
+  if (e.code === "Digit4") return { to: "lineEnd", select: shift };
+  if (e.code === "KeyG") return { to: shift ? "boxEnd" : "boxStart", select: false };
+  return null;
+}
+
+// where the cursor lands in a text: lines are split by line breaks (a long line wrapped on screen is one line)
+export function cursorAt(text: string, at: number, to: CursorTo): number {
+  if (to === "boxStart") return 0;
+  if (to === "boxEnd") return text.length;
+  if (to === "lineStart") return text.lastIndexOf("\n", at - 1) + 1;
+  const end = text.indexOf("\n", at);
+  return end < 0 ? text.length : end;
+}
+
+// moves the cursor in a text box or text area (select: the far end of the selection moves, the near end stays)
+export function moveCursor(box: HTMLInputElement | HTMLTextAreaElement, to: CursorTo, select: boolean) {
+  const back = box.selectionDirection === "backward";
+  const from = select ? (back ? box.selectionEnd : box.selectionStart) ?? 0 : 0;
+  const moving = (back ? box.selectionStart : box.selectionEnd) ?? 0;
+  const at = cursorAt(box.value, moving, to);
+  if (!select) box.setSelectionRange(at, at);
+  else box.setSelectionRange(Math.min(from, at), Math.max(from, at), at < from ? "backward" : "forward");
+}

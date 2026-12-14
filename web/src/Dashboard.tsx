@@ -24,7 +24,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { closeOnLeave, isItemKey, loneAlt, pageKey, screenBox } from "./keyNav";
+import { closeOnLeave, cursorKey, isItemKey, loneAlt, moveCursor, pageKey, screenBox } from "./keyNav";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
 
@@ -171,6 +171,21 @@ export function Dashboard() {
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       const h = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
       box.scrollBy({ top: by * h, behavior: smooth ? "smooth" : "auto" });
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  // the owner (2026-12-14), pick "Vim symbols with Alt": Alt + 6 / Alt + 4 line start / end, Alt + G / Alt + Shift + G box
+  // top / end, in a text box; Shift with 6 or 4 selects. Editable text (not a text box) uses the browser's own line moves
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const hit = cursorKey(e); if (!hit) return;
+      e.preventDefault();
+      const box = e.target as HTMLElement;
+      if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) { moveCursor(box, hit.to, hit.select); return; }
+      const sel = window.getSelection() as (Selection & { modify?: (a: string, d: string, g: string) => void }) | null;
+      const back = hit.to === "lineStart" || hit.to === "boxStart";
+      sel?.modify?.(hit.select ? "extend" : "move", back ? "backward" : "forward", hit.to.startsWith("line") ? "lineboundary" : "documentboundary");
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
