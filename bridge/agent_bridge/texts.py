@@ -13,6 +13,7 @@ page asks every 2 s while the run is running; no Firestore write.
 
 The page asks POST /text on the file viewer (files.py) with {"session": id, "turn": n} (no turn: the last one),
 {"run": id}, or {"pictures": run id, "since": the run's start} for the pictures the run made (pictures_of), or
+{"thread": id} for a Personal task's whole talk and its files (s5), or
 {"reply": {"session": id, "item": inbox item id, "k": n}} for the n-th (from 0) inbox_reply the session
 made on that item, read from its inbox_reply tool call in the log (the owner's choice, 2026-11-08: "From the PC too").
 Secrets are replaced as everywhere else (redact), with no length cap.
@@ -214,6 +215,33 @@ def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
     return out
 
 
+READ_TOOLS = ("Read",)
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def files_of(path: Path) -> dict[str, list[str]]:
+    """The files a session read and wrote, in first-use order, from its file tool calls (s5 thread's context strip)."""
+    read: list[str] = []
+    wrote: list[str] = []
+    with open(path, "rb") as f:
+        for raw in f:
+            try:
+                d = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if not isinstance(d, dict) or d.get("type") != "assistant":
+                continue
+            for b in (d.get("message") or {}).get("content") or []:
+                if not isinstance(b, dict) or b.get("type") != "tool_use":
+                    continue
+                name, inp = b.get("name"), b.get("input") or {}
+                fp = str(inp.get("file_path") or inp.get("notebook_path") or "") if isinstance(inp, dict) else ""
+                to = read if name in READ_TOOLS else wrote if name in WRITE_TOOLS else None
+                if fp and to is not None and fp not in to:
+                    to.append(fp)
+    return {"read": read, "wrote": wrote}
+
+
 def replies_of(path: Path, item_id: str) -> list[str]:
     """The texts of the session's inbox_reply calls on one inbox item, in order, from its log."""
     out = []
@@ -313,6 +341,19 @@ class Texts:
         return {"n": n, "at": t["at"], "prompt": t["prompt"], "text": t["text"], "chars": len(t["text"]),
                 "turns": [{"n": x["n"], "at": x["at"], "prompt": x["prompt"], "chars": len(x["text"])} for x in turns]}
 
+    def thread(self, session_id: str) -> dict:
+        """s5 (plan 320158045dcd43998eaf): a Personal task's thread: the whole talk (each turn's ask and reply, whole), the
+        folder, the files read and written, and the first ask. Read from the log on each ask, never stored."""
+        path = self.log_of(session_id)
+        if path is None:
+            raise ValueError("no log for this session on this PC")
+        turns = turns_of(path, NO_CAP)
+        cwd = _log_cwd(path)
+        for t in turns:
+            self._name(t["text"], cwd)
+        return {"sessionId": session_id, "cwd": cwd, "first": turns[0]["prompt"] if turns else "", "turns": turns,
+                **files_of(path)}
+
     def run(self, run_id: str) -> dict:
         if not self.out_dir or not run_id or not run_id.isalnum():
             raise ValueError("no record of this run on this PC")
@@ -371,6 +412,8 @@ class Texts:
             r = body["reply"]
             k = r.get("k", 0)
             return self.reply(str(r.get("session", "")), str(r.get("item", "")), int(k) if isinstance(k, (int, float)) else 0)
+        if body.get("thread"):
+            return self.thread(str(body["thread"]))
         if body.get("session"):
             turn = body.get("turn")
             return self.session(str(body["session"]), int(turn) if isinstance(turn, (int, float)) else None)

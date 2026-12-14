@@ -87,6 +87,7 @@ from .rounds import Rounds
 from .stuck import Watchdog
 from .askrun import Asks
 from . import orders
+from . import personal
 from .evidence import Evidence
 from .glance import Glance
 from .boardformat import board_gaps, update_block
@@ -806,6 +807,7 @@ class Runs:
                     else self._search(c) if action == "search"
                     else self._local(c) if action == "local"
                     else self._continue(c) if action == "continue" else self._auto_continue(c) if action == "auto_continue"
+                    else self._personal(c) if action == "personal"
                     else self._unknown(c))
 
     def _after_commands(self, log: list[str]) -> list[str]:
@@ -1442,6 +1444,8 @@ class Runs:
         p = self._spawn_for(c["id"], cmd, c["folder"], sid, (model, effort, mode, "", ""))
         self.store.update(path, {"status": "running", "sessionId": sid, "workType": wt, "pid": p.pid,
                                  "startedAt": now_iso(), "permissionMode": mode, "model": model, "effort": effort, **kb})
+        if c.get("personal") is True:  # s5: started from Personal, so its run, session and plans are personal
+            personal.mark(self.store, c, sid)
         return f"{c['id']}: started {'one-off (not kept) ' if not keep else ''}session {sid} in {c['folder']}"
 
     def wait_reason(self, session_id: str, force: bool = False) -> str | None:
@@ -1525,6 +1529,10 @@ class Runs:
         if to != sid:  # o8 route (the owner, 2026-12-03: "Route to the new session"): no second handoff of one session
             self.store.update(path, {"sessionId": to, "routedFrom": sid})
             c, sid = {**c, "sessionId": to, "routedFrom": sid}, to
+        if c.get("status") == "new" and personal.wants(self.store, {**c, "sessionId": sid}):
+            # s5: sent from Personal, or a continue of a personal session: it stays personal (marked once, when new)
+            personal.mark(self.store, c, sid)
+            c = {**c, "personal": True}
         cwd = self.copies.standing(cwd)  # a copy that is gone: its plan's folder
         wt = work_type_of(cwd, self.roots)
         if wt == "other" or not os.path.isdir(cwd):
@@ -1576,6 +1584,8 @@ class Runs:
             side = self._beside(c, sid, cwd, text, wt)
             if side is not False:
                 return side
+        if c.get("forkSession"):  # s5 thread's Fork: a new session that goes on from a copy of this one
+            return self._fork_session(c, sid, cwd, text, wt)
         fresh, context = self._fresh_choice(c, sid)
         if fresh:
             return self._fresh_message(c, sid, cwd, text, wt, context)
@@ -1630,6 +1640,34 @@ class Runs:
             self.archiver.ask_unarchive(c["id"])
             self.store.update(path, {"archive": "unarchiving"})
         return f"{c['id']}: sent to session {sid}"
+
+    def _fork_session(self, c: dict, sid: str, cwd: str, text: str, wt: str) -> str:
+        """s5: the Personal thread's Fork. The message runs in a new session that starts from a copy of this one's talk
+        (--resume <sid> --fork-session --session-id <new>), the same flags as B's warm fork (_fork_turn); the session it
+        came from is left as it was, so it never waits for that session's turn. A personal session's fork is personal."""
+        new_sid = str(uuid.uuid4())
+        mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
+        model, effort = self.run_with(c)
+        cmd = message_command(self.claude, text, sid, mode, kind, "", model, effort) + ["--fork-session", "--session-id", new_sid]
+        p = self._spawn_for(c["id"], cmd, cwd, new_sid, (model, effort, mode, kind, ""))
+        self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
+                                                  "permissionMode": mode, "model": model, "effort": effort,
+                                                  "sessionId": new_sid, "forkOf": sid, "waitReason": None})
+        if c.get("personal") is True:
+            personal.mark(self.store, c, new_sid)
+        return f"{c['id']}: forked session {sid} to {new_sid}"
+
+    def _personal(self, c: dict) -> str:
+        """s5: the thread's Move to Agent (on: false clears the personal mark) and Done (done: true or false)."""
+        sid = str(c.get("sessionId") or "")
+        on = c.get("on") if isinstance(c.get("on"), bool) else None
+        done = c.get("done") if isinstance(c.get("done"), bool) else None
+        if not sid or (on is None and done is None):
+            self.store.update(f"commands/{c['id']}", {"status": "failed", "error": "A personal change needs a session and on or done."})
+            return f"{c['id']}: refused, empty personal change"
+        personal.set_state(self.store, sid, on, done)
+        self.store.update(f"commands/{c['id']}", {"status": "done", "endedAt": now_iso()})
+        return f"{c['id']}: session {sid} " + ("moved to Agent" if on is False else "personal" if on else "") +             (" done" if done else " open again" if done is False else "")
 
     def _beside(self, c: dict, sid: str, cwd: str, text: str, wt: str):
         """beside.py: an Action or Q&A with its tick on. Held while the step runs it waited for go (waitReason "steps");
@@ -2392,6 +2430,11 @@ class Runs:
         self.procs.pop(cid, None)
         self.sid_of.pop(cid, None)
         c = self.store.get(f"commands/{cid}") or {}
+        if c.get("personal") is True and c.get("sessionId"):
+            try:  # s5: the session it ended in (a fork or a fresh handoff has its own) and the plans it opened
+                personal.mark(self.store, c, c["sessionId"])
+            except Exception as e:  # noqa: BLE001: the mark never stops a run's end from being written
+                print(f"personal mark not saved for run {cid}: {redact(str(e), 200)}", flush=True)
         if fields["status"] == "done" and c.get("action") == "plan" and self.budget is not None:
             self.budget.wrote(fields.get("costUsd"))  # step i5: the plan write's measured cost for the next guard
         orphans = None
