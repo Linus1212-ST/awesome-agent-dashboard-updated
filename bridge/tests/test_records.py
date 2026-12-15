@@ -202,3 +202,39 @@ def test_kb_hook_adds_matching_records_and_skips_a_dashboard_prompt(rec, monkeyp
     out = io.BytesIO()
     recmod.kb_hook(io.BytesIO(js.dumps({"prompt": "bridge restarts"}).encode()), out)
     assert out.getvalue() == b""  # never stops a prompt
+
+
+def test_kb_stop_sends_back_once_a_reply_that_misses_an_id(rec, monkeypatch, tmp_path):
+    """The Stop hook (the owner, 2026-12-15, review 003d1f20: "add the stop hook")."""
+    import io
+    import json as js
+
+    import agent_bridge.config as cfgmod
+    import agent_bridge.records as recmod
+    import agent_bridge.store as storemod
+
+    rec.add("dec", "bridge restarts only on the owner word", area="dashboard")
+    monkeypatch.setattr(cfgmod, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(cfgmod.Config, "load", classmethod(lambda cls: None))
+    monkeypatch.setattr(storemod, "open_store", lambda cfg: rec.store)
+    monkeypatch.setattr(recmod, "ollama_embed", lambda t, k="document", timeout=0: fake_embed(t, k))
+
+    def ask(prompt):
+        recmod.kb_hook(io.BytesIO(js.dumps({"prompt": prompt, "session_id": "s-1"}).encode()), io.BytesIO())
+
+    def stop(reply, active=False):
+        out = io.BytesIO()
+        recmod.kb_stop(io.BytesIO(js.dumps({"session_id": "s-1", "last_assistant_message": reply, "stop_hook_active": active}).encode()), out)
+        return js.loads(out.getvalue()) if out.getvalue() else None
+
+    ask("bridge restarts only on the owner word")
+    got = stop("done")
+    assert got["decision"] == "block" and "dec:1" in got["reason"]
+    assert stop("done") is None  # asked once per prompt
+    ask("bridge restarts only on the owner word")
+    assert stop("- dec:1 applied: no restart") is None
+    ask("bridge restarts only on the owner word")
+    assert stop("done", active=True) is None  # the second stop always goes
+    ask("bridge restarts only on the owner word")
+    ask("zzz qqq")  # a new prompt with no match clears the old ids
+    assert stop("done") is None

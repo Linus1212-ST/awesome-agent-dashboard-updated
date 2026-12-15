@@ -456,18 +456,79 @@ def kb_hook(stdin=None, stdout=None, embed_timeout: float = 8) -> None:
 
     stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
     try:
-        prompt = str(json.loads(stdin.read().decode("utf-8") or "{}").get("prompt") or "")
+        d = json.loads(stdin.read().decode("utf-8") or "{}")
+        prompt, sid = str(d.get("prompt") or ""), str(d.get("session_id") or "")
+        _given_write(sid, [])  # a new prompt: the last prompt's ids are no longer asked for
         if not prompt.strip() or "<kb-records>" in prompt:
             return
         from .config import Config
         from .store import open_store
 
         rec = Records(open_store(Config.load()), lambda t, k="document": ollama_embed(t, k, timeout=embed_timeout), by="kb-hook")
-        block = rec.gate_for_run(prompt, cite=KB_HOOK_CITE)["block"]
+        got = rec.gate_for_run(prompt, cite=KB_HOOK_CITE)
+        block = got["block"]
+        _given_write(sid, got["ids"])  # the Stop hook checks the reply cites them (kb_stop)
     except (Exception, SystemExit):  # noqa: BLE001: the prompt always goes on
         return
     if block:
         stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": block}}).encode("utf-8"))
+        stdout.flush()
+
+
+def _given_file(sid: str) -> Path | None:
+    import re as _re
+
+    if not sid or not _re.fullmatch(r"[\w-]{1,80}", sid):
+        return None
+    from .config import data_dir
+
+    return data_dir() / "kb-hook" / f"{sid}.json"
+
+
+def _given_write(sid: str, ids: list[str]) -> None:
+    import json
+
+    f = _given_file(sid)
+    if f is None:
+        return
+    if not ids:
+        f.unlink(missing_ok=True)
+        return
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"ids": ids, "at": now_iso()}), encoding="utf-8")
+
+
+def kb_stop(stdin=None, stdout=None) -> None:
+    """The Stop hook for terminal sessions (the owner, 2026-12-15, review 003d1f20: "add the stop hook"): the reply to a
+    prompt that got KB records must cite each id, as check_cites does for a dashboard step_update. A reply that misses
+    some is sent back once with the missing ids; the second stop (stop_hook_active) always goes, so it never loops.
+    Any failure lets the stop go."""
+    import json
+    import sys
+
+    stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
+    try:
+        d = json.loads(stdin.read().decode("utf-8") or "{}")
+        f = _given_file(str(d.get("session_id") or ""))
+        if f is None or not f.is_file():
+            return
+        given = json.loads(f.read_text(encoding="utf-8")).get("ids") or []
+        f.unlink(missing_ok=True)  # asked once per prompt
+        if d.get("stop_hook_active") or not given:
+            return
+        reply = str(d.get("last_assistant_message") or "")
+        if not reply and d.get("transcript_path"):
+            from .texts import NO_CAP, turns_of
+
+            turns = turns_of(Path(d["transcript_path"]), NO_CAP)
+            reply = turns[-1]["text"] if turns else ""
+        missing = [g for g in given if g not in set(cited_ids(reply))]
+    except Exception:  # noqa: BLE001: the stop always goes on a failure
+        return
+    if missing:
+        stdout.write(json.dumps({"decision": "block", "reason": (
+            f"KB check: your reply does not cite {', '.join(missing)} (the records this prompt got). Add one short line per "
+            "id: how you used it, or why it does not apply. Change nothing else.")}).encode("utf-8"))
         stdout.flush()
 
 
