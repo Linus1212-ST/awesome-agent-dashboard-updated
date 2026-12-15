@@ -375,6 +375,7 @@ export function Dashboard() {
     { id: "start-plan", label: "Start a plan", run: () => setStarting("plan") },
     { id: "split", label: "Split: Office + work", run: () => split.setMode(toggleSplit(split.mode)) },
     { id: "present", label: "Present", run: () => split.setMode(togglePresent(split.mode)) },
+    { id: "fullscreen", label: "Office fullscreen", run: () => split.toggleFull() },
   ];
   // the popup rows of this view (views.ts rowsFor): the switch row on top, the other view's tabs only when typed, marked
   // Q4 (the owner, 2026-12-15, on "Typing 'plan' no longer finds a start action": "bring back two rows"): Agent governor's
@@ -438,7 +439,7 @@ export function Dashboard() {
         <button className="pill start-btn" title={`Start a personal task (also ${keyName("search")}, then type new)`} aria-haspopup="dialog" onClick={() => setStarting("session")}>
           + New task
         </button>
-        <SplitChip mode={split.mode} onMode={split.setMode} />
+        <SplitChip mode={split.mode} onMode={split.setMode} onFull={split.toggleFull} />
         <span className="stat">{myRunning} running</span>
         <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>
         <button className="right" onClick={() => signOut(auth)}>
@@ -446,7 +447,7 @@ export function Dashboard() {
         </button>
         </>}
         {!topFolded && !personal && <>
-        <SplitChip mode={split.mode} onMode={split.setMode} />
+        <SplitChip mode={split.mode} onMode={split.setMode} onFull={split.toggleFull} />
         <button className="pill start-btn" title={`Start a session or a plan (also ${keyName("search")}, then type start)`} aria-haspopup="dialog"
           onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
           + Start
@@ -556,7 +557,7 @@ export function Dashboard() {
         </>
         )}
       </aside>
-      <SplitOffice mode={split.mode} onMode={split.setMode}>
+      <SplitOffice mode={split.mode} onMode={split.setMode} onFull={split.toggleFull}>
         <OfficeTab plans={plans ?? []} onOpenItem={openItem} bridges={bridges} nowOnly />
       </SplitOffice>
       <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />

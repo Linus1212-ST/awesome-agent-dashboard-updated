@@ -2,7 +2,7 @@
 // one is the office view, one is the working view to do demo and presentation first"; pick dec:741: "Split 50/50 +
 // Present mode"): the mode steps and the tab the work pane shows.
 import { describe, expect, it } from "vitest";
-import { escapeMode, readMode, splitClass, togglePresent, toggleSplit, workTab } from "../web/src/Split";
+import { escapeMode, keptMode, readMode, splitClass, togglePresent, toggleSplit, workTab } from "../web/src/Split";
 
 describe("split mode", () => {
   it("a saved value reads back; anything else is off", () => {
@@ -26,10 +26,30 @@ describe("split mode", () => {
     expect(escapeMode("split")).toBe("split");
     expect(escapeMode("off")).toBe("off");
   });
-  it("the app class: none, split, or split and present", () => {
+  it("the app class: none, split, split and present, or split and full", () => {
     expect(splitClass("off")).toBe("");
     expect(splitClass("split")).toBe(" split");
     expect(splitClass("present")).toBe(" split present");
+    expect(splitClass("full")).toBe(" split full");
+  });
+});
+
+// Office fullscreen (the owner, 2026-12-15: "add the office fullscreen commit and push it")
+describe("office fullscreen", () => {
+  it("Escape leaves Full for the mode it came from", () => {
+    expect(escapeMode("full", "off")).toBe("off");
+    expect(escapeMode("full", "split")).toBe("split");
+    expect(escapeMode("full", "present")).toBe("present");
+    expect(escapeMode("full", "full")).toBe("off");
+  });
+  it("Full is never kept in the browser: a reload opens the mode it came from", () => {
+    expect(readMode("full")).toBe("off");
+    expect(keptMode("full", "split")).toBe("split");
+    expect(keptMode("full", "off")).toBe("off");
+    expect(keptMode("present", "off")).toBe("present");
+  });
+  it("the Split chip turns Full off too", () => {
+    expect(toggleSplit("full")).toBe("off");
   });
 });
 
