@@ -426,11 +426,11 @@ export function ModeSwitch() {
       </select>
       <span className="label">Each bridge</span>
       <BridgeSettings />
-      <span className="muted small">Each bridge's provider, model and effort for every run there from here on, unless a message picks its own; the lists are what each bridge says it has. Over the size, a message starts a fresh session with a handoff (the last turns and the plan) instead of resuming the whole conversation.</span>
+      <span className="muted small">Each bridge's picks apply to its runs unless a message picks its own. Over the size, a message starts fresh with a handoff.</span>
       <span className="muted small">
         {mode === "auto"
-          ? "Claude Code's safety check approves most steps; the inbox gets the rest. For every run from here on."
-          : "Every approval comes to the inbox. For every run from here on."}
+          ? "Auto: Claude Code approves most steps, the inbox gets the rest."
+          : "Manual: every approval comes to the inbox."}
       </span>
     </div>
   );

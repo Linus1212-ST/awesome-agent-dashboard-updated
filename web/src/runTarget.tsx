@@ -39,7 +39,7 @@ export function useBridges(): Bridge[] {
   });
 }
 
-const OLD = "this bridge runs older code with no model list: press Update on it under Bridge health";
+const OLD = "old bridge code, press Update under Bridge health";
 // a provider with no models list comes from a bridge on older code (before c0ca370): it says on, but lists nothing to pick
 export const provOf = (b: Bridge | undefined, p: ProviderName) => {
   const x = b?.providers?.[p];
@@ -92,6 +92,13 @@ export function useRunTarget(fixedBox = "", claudeOnly = false) {
 export const shortModel = (n: string) => { const m = n.match(/^claude-([a-z]+)-(\d+)-(\d+)$/); return m ? `${m[1]} ${m[2]}.${m[3]}` : n; };
 export const folderShort = (f: { workType?: string; path: string }) => f.workType || f.path.split(/[\/]/).filter(Boolean).pop() || f.path;
 
+// Off providers with the same reason share one line (the owner, 2026-12-15: "this note is too long, need to simplicity it").
+const whyGroups = (b: Bridge | undefined, off: typeof PROVIDERS) => {
+  const g = new Map<string, string[]>();
+  for (const [p, l] of off) { const w = provOf(b, p).why; g.set(w, [...(g.get(w) ?? []), l]); }
+  return [...g].map(([w, ls]) => `${ls.join(", ")} off: ${w}`).join(" · ");
+};
+
 // The four picks in the owner's order. Off providers stay visible, greyed, with why.
 export function RunTargetPicker({ t, bridges, set, fixedBox = false, claudeOnly = "", compact = false }: {
   t: Target; bridges: Bridge[]; set: (r: Raw) => void; fixedBox?: boolean; claudeOnly?: string; compact?: boolean;
@@ -135,7 +142,7 @@ export function RunTargetPicker({ t, bridges, set, fixedBox = false, claudeOnly 
       </select>
       {full && <span className="muted small pick-full" data-mark="pick-full">{full}</span>}
       {!compact && !claudeOnly && off.length > 0 && (
-        <span className="muted small prov-why">{off.map(([p, l]) => `${l} off: ${provOf(t.bridge, p).why}`).join(" · ")}</span>
+        <span className="muted small prov-why">{whyGroups(t.bridge, off)}</span>
       )}
       {claudeOnly && !compact && <span className="muted small"> {claudeOnly}</span>}
     </div>
