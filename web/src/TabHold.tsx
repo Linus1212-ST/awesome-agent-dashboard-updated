@@ -34,20 +34,61 @@ function places(): HTMLElement[] {
 // where a badge is drawn: a section's head, or the top bar itself
 const badgeOn = (p: HTMLElement) => (p.matches("section.sec") ? p.querySelector<HTMLElement>(":scope > .sec-wrap > .sec-head") : p);
 
+// the sections right inside a place (in no section between), in page order
+const kids = (p: HTMLElement) => [...p.querySelectorAll<HTMLElement>("section.sec")].filter((s) => s.parentElement?.closest("section.sec") === p);
+
+// Q8 follow-up (the owner, 2026-12-15: "list open sub-sections indented under their section"): an entry is a body
+// section or, under it, a sub-section that was on screen (its sections open) when Tab was held. The hold folds the
+// body, so a sub-section is kept as its way down: the place, then at each level its index among the sections right
+// inside the one above.
+type Entry = { place: HTMLElement; path: number[]; title: string };
+function entries(list: HTMLElement[]): Entry[] {
+  const out: Entry[] = [];
+  const walk = (place: HTMLElement, at: HTMLElement, path: number[]) =>
+    kids(at).forEach((k, i) => {
+      if (!(k.checkVisibility?.() ?? true)) return;
+      out.push({ place, path: [...path, i], title: titleOf(k) });
+      walk(place, k, [...path, i]);
+    });
+  for (const p of list) {
+    out.push({ place: p, path: [], title: titleOf(p) });
+    if (p.matches("section.sec")) walk(p, p, []);
+  }
+  return out;
+}
+// opens the entry's sections from the place down; the last one opened is the section a plain Tab goes around in
+function openTo(e: Entry): HTMLElement {
+  let at = e.place;
+  if (at.matches("section.sec")) at.dispatchEvent(new Event(OPEN_EVENT));
+  for (const i of e.path) {
+    const k = kids(at)[i];
+    if (!k) break;
+    k.dispatchEvent(new Event(OPEN_EVENT));
+    at = k;
+  }
+  return at;
+}
+
 // a popup (the search, the item list, a dialog) keeps Tab for itself
 const inPopup = (el: Element | null) => !!el?.closest?.("[role=dialog], .key-pop");
 
-type Row = { n: number; title: string };
+type Row = { n: number; title: string; depth: number };
 type Mode = { kind: "off" } | { kind: "badges"; count: number; page: number; rows: Row[] } | { kind: "inside"; n: number };
 
 // the name a place shows in the popup: a section's head text, or "Top bar"
-const titleOf = (p: HTMLElement) =>
-  p.matches("section.sec") ? (p.querySelector(":scope > .sec-wrap > .sec-head .sec-title")?.textContent ?? "").trim() || "Section" : "Top bar";
+// (its text pieces joined by spaces: a step head's chips ran into its name, "Tab splitnew v4")
+function titleOf(p: HTMLElement): string {
+  if (!p.matches("section.sec")) return "Top bar";
+  const head = p.querySelector(":scope > .sec-wrap > .sec-head .sec-title");
+  const parts: string[] = [];
+  if (head) for (const w = document.createTreeWalker(head, NodeFilter.SHOW_TEXT); w.nextNode(); ) parts.push(w.currentNode.textContent ?? "");
+  return parts.join(" ").replace(/\s+/g, " ").trim() || "Section";
+}
 
 export function TabHold() {
   const [mode, setMode] = useState<Mode>({ kind: "off" });
-  const shown = useRef<HTMLElement[]>([]); // the places of the page shown, in badge order, while the badges show
-  const all = useRef<HTMLElement[]>([]); // every numbered place, while the popup shows
+  const shown = useRef<Entry[]>([]); // the entries of the page shown, in key order, while the badges show
+  const all = useRef<Entry[]>([]); // every numbered entry, while the popup shows
   const page = useRef(0);
   const pickRef = useRef<(n: number) => void>(() => {});
   const leaveRef = useRef<() => void>(() => {});
@@ -59,7 +100,7 @@ export function TabHold() {
     const hold = tabHolder(HOLD_MS);
     let timer = 0;
     const clearBadges = () => {
-      for (const p of shown.current) badgeOn(p)?.removeAttribute("data-key");
+      for (const e of shown.current) if (!e.path.length) badgeOn(e.place)?.removeAttribute("data-key");
       shown.current = [];
     };
     const leave = () => { clearBadges(); scope.current = null; set({ kind: "off" }); };
@@ -70,17 +111,18 @@ export function TabHold() {
       clearBadges();
       page.current = at;
       const numbered = badges(all.current, at);
-      for (const [p, n] of numbered) badgeOn(p)?.setAttribute("data-key", String(n));
-      shown.current = numbered.map(([p]) => p);
-      set({ kind: "badges", count: all.current.length, page: at, rows: numbered.map(([p, n]) => ({ n, title: titleOf(p) })) });
+      // a badge goes on a body section's head; a sub-section is folded away, so its key is in the popup only
+      for (const [e, n] of numbered) if (!e.path.length) badgeOn(e.place)?.setAttribute("data-key", String(n));
+      shown.current = numbered.map(([e]) => e);
+      set({ kind: "badges", count: all.current.length, page: at, rows: numbered.map(([e, n]) => ({ n, title: e.title, depth: e.path.length })) });
     };
 
     const foldAll = () => {
       clearBadges();
       scope.current = null;
       const list = places();
+      all.current = entries(list); // read before the fold: the open sub-sections are still on the page
       for (const p of list) if (p.matches("section.sec")) p.dispatchEvent(new Event(FOLD_EVENT));
-      all.current = list;
       // the focus leaves what folded away and waits on the body; the body goes back to its top, where the numbers are
       const main = document.querySelector<HTMLElement>("main.main");
       main?.focus({ preventScroll: true });
@@ -90,11 +132,11 @@ export function TabHold() {
     };
 
     const pick = (n: number) => {
-      const p = shown.current[n - 1];
-      if (!p?.isConnected) return;
+      const e = shown.current[n - 1];
+      if (!e?.place.isConnected) return;
       clearBadges();
       all.current = [];
-      if (p.matches("section.sec")) p.dispatchEvent(new Event(OPEN_EVENT)); // the others stay folded ("Stay folded")
+      const p = openTo(e); // the others stay folded ("Stay folded")
       scope.current = p;
       const first = controls(p)[0] ?? badgeOn(p);
       first?.focus();
@@ -177,7 +219,7 @@ export function TabHold() {
             </div>
             <ol className="tab-hold-list">
               {mode.rows.map((r) => (
-                <li key={r.n}>
+                <li key={r.n} className={r.depth ? "tab-hold-sub" : undefined} style={r.depth ? { paddingLeft: `${r.depth * 2}rem` } : undefined}>
                   <button type="button" tabIndex={-1} className="tab-hold-row" onMouseDown={(e) => e.preventDefault()} onClick={() => pickRef.current(r.n)}>
                     <span className="tab-hold-key">{r.n}</span>
                     <span className="tab-hold-name">{r.title}</span>
