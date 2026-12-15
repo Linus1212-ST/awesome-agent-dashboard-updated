@@ -8,8 +8,9 @@ import { UxCheck } from "./UxCheck";
 import { dt, nf } from "./fmt";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
 
-export const TAB_NAME: Record<Exclude<TabId, "home">, string> = { // Home is Personal only (views.ts): not a start tab
-  inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
+// Q12 (the owner, 2026-12-15, "Let Settings make Home the start tab?": "yes"): Home is a start tab; it opens Personal
+export const TAB_NAME: Record<TabId, string> = {
+  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
 };
 const GROUPS = [
   ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-time", "Time and numbers"],
@@ -145,7 +146,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         </Row>
         <Row what="Start tab" why="The tab this browser opens on; a link to a plan, run or item still opens that">
           <select value={s.startTab} onChange={(e) => set({ startTab: e.target.value as TabId })}>
-            {(Object.keys(TAB_NAME) as Exclude<TabId, "home">[]).filter((t) => !s.hiddenTabs.includes(t)).map((t) => <option key={t} value={t}>{TAB_NAME[t]}</option>)}
+            {(Object.keys(TAB_NAME) as TabId[]).filter((t) => !s.hiddenTabs.includes(t)).map((t) => <option key={t} value={t}>{TAB_NAME[t]}</option>)}
           </select>
         </Row>
         <Row what="Tabs shown" why="A hidden tab is not drawn and loads nothing">

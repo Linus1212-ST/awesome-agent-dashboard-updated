@@ -85,7 +85,7 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
     if (!local && !path) return setError(`No work folder on ${t.box}. Add one below, or set WORK_ROOTS in its bridge's .env.`);
     setBusy(true);
     try {
-      if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort);
+      if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal);
       setPrompt("");
     } catch (e) {

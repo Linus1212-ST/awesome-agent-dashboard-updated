@@ -7,11 +7,11 @@
 // (Ctrl + Enter sends), Send and Open thread; a running task one line with its live last line; done tasks last.
 // Thread: the context strip (folder, files read and written, the first ask, the session id), the whole talk, a continue
 // box that resumes the SAME session, and Stop, Fork, Done, Move to Agent (clears the personal mark).
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./personal.css";
 import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
 import { bridgePostAny } from "./bridge";
-import { LiveText, LIVE_EVERY_MS, pcLive } from "./FileView";
+import { LiveText, LIVE_EVERY_MS, pcLive, pcText } from "./FileView";
 import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
 import { useKept } from "./kept";
@@ -22,12 +22,41 @@ import { contextStrip, countLine, homeTasks, liveLine, type HomeTask, type Threa
 const STATE_WORDS = { needs: "waiting for you", running: "running", done: "done" } as const;
 const since = (iso: string) => (iso ? ` · ${ago(iso)}` : "");
 
-export function PersonalHome() {
+function useHomeTasks() {
   const marks = usePersonalMarks();
   const runs = usePersonalRuns();
   const sessions = usePersonalSessions();
   const tasks = useMemo(() => homeTasks(marks ?? [], sessions ?? [], runs ?? []), [marks, sessions, runs]);
-  return <HomeView tasks={tasks} loading={marks === null || runs === null || sessions === null} />;
+  return { tasks, loading: marks === null || runs === null || sessions === null };
+}
+
+export function PersonalHome() {
+  const { tasks, loading } = useHomeTasks();
+  return <HomeView tasks={tasks} loading={loading} />;
+}
+
+// Q10 (the owner, 2026-12-15, on "Ctrl + Backspace on Home: list the tasks, Enter opens the thread": "build it"): the item
+// popup of Home lists the tasks in the Home order (needs you first); a row opens that task's thread with the cursor in its
+// continue box. The popup and Home talk through one window event, so Home keeps its own open thread.
+export const OPEN_TASK = "aad.home.open";
+export const openTask = (key: string) => window.dispatchEvent(new CustomEvent<string>(OPEN_TASK, { detail: key }));
+
+export function HomeSide() {
+  const { tasks, loading } = useHomeTasks();
+  return (
+    <ul className="list" data-home-side>
+      {tasks.map((t) => (
+        <li key={t.key} className="row" data-task={t.key} onClick={() => openTask(t.key)}>
+          <div className="grow">
+            <div className="title">{t.title}</div>
+            <div className="muted small">{STATE_WORDS[t.state]}{since(t.at)}</div>
+          </div>
+        </li>
+      ))}
+      {!loading && tasks.length === 0 && <li className="row muted">No personal tasks yet.</li>}
+      {loading && <li className="row muted">loading</li>}
+    </ul>
+  );
 }
 
 // The Home list and the thread, from the tasks given (PersonalHome reads them; a fixture page can give its own).
@@ -35,8 +64,14 @@ export function PersonalHome() {
 export function HomeView({ tasks, loading, threads, opened = null }: { tasks: HomeTask[]; loading: boolean; threads?: Record<string, Thread>; opened?: string | null }) {
   const [open, setOpen] = useState<string | null>(opened); // the task whose thread is open
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [focusBox, setFocusBox] = useState(0); // bumped by the Ctrl + Backspace popup: the cursor goes into the continue box
+  useEffect(() => {
+    const on = (e: Event) => { setOpen((e as CustomEvent<string>).detail); setFocusBox((n) => n + 1); };
+    window.addEventListener(OPEN_TASK, on);
+    return () => window.removeEventListener(OPEN_TASK, on);
+  }, []);
   const task = open ? tasks.find((t) => t.key === open) : undefined;
-  if (task) return <ThreadView task={task} given={threads?.[task.sessionId]} onBack={() => setOpen(null)} />;
+  if (task) return <ThreadView task={task} given={threads?.[task.sessionId]} onBack={() => setOpen(null)} focusBox={focusBox} />;
   const firstNeeds = tasks.find((t) => t.state === "needs")?.key;
   const shownOpen = expanded ?? firstNeeds;
   return (
@@ -55,7 +90,25 @@ export function HomeView({ tasks, loading, threads, opened = null }: { tasks: Ho
   );
 }
 
-function TaskCard({ t, open, onExpand, onThread }: { t: HomeTask; open: boolean; onExpand: () => void; onThread: () => void }) {
+// Q13 (the owner, 2026-12-15: "the task in Home page hasn't shown the result which need to add it"): the session record
+// holds no reply text (the sync writes counts and prompts only), so the card asks the PC for the session's last reply, as
+// Sessions > Last reply does (texts.py, never stored); read again when the task's newest run moves
+function useLastReply(t: HomeTask): string {
+  const [got, setGot] = useState("");
+  const when = `${t.sessionId} ${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`;
+  useEffect(() => {
+    if (t.reply || t.state === "running" || (!t.sessionId && t.last?.action !== "local")) return;
+    let on = true;
+    // a session's last reply; a local-model run (Q11) has no session, its answer is the run's own text
+    pcText(t.sessionId ? { session: t.sessionId } : { run: t.last!.id }).then((r) => on && setGot(r.text ?? ""), () => undefined);
+    return () => { on = false; };
+  }, [when, t.reply, t.state]);
+  return t.reply || got;
+}
+
+function TaskCard({ t: given, open, onExpand, onThread }: { t: HomeTask; open: boolean; onExpand: () => void; onThread: () => void }) {
+  const reply = useLastReply(given);
+  const t = { ...given, reply };
   const mark = t.state === "needs" ? <span className="chip ph-needs">needs you</span> : t.state === "running" ? <span className="dot live" aria-label="running" /> : <span aria-label="done">✓</span>;
   return (
     <li className={`ph-card ph-${t.state}`} data-state={t.state} data-task={t.key}>
@@ -69,6 +122,7 @@ function TaskCard({ t, open, onExpand, onThread }: { t: HomeTask; open: boolean;
       {t.state === "running" && <RunningLine t={t} />}
       {t.state === "needs" && t.reply && (open ? <div className="ph-reply"><Clamp lines={6}><Md text={t.reply} cwd={t.cwd} /></Clamp></div>
         : <p className="muted ph-one">{oneLine(t.reply)}</p>)}
+      {t.state === "done" && t.reply && <p className="muted ph-one" data-mark="result">{oneLine(t.reply)}</p>}
       {t.state === "needs" && open && <ContinueBox t={t} onThread={onThread} />}
     </li>
   );
@@ -139,8 +193,15 @@ function useThread(t: HomeTask, given?: Thread): Thread | string | null {
   return got;
 }
 
-function ThreadView({ task: t, onBack, given }: { task: HomeTask; onBack: () => void; given?: Thread }) {
+function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; onBack: () => void; given?: Thread; focusBox?: number }) {
   const thread = useThread(t, given);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusBox) return;
+    // after the popup closes (it gives the focus back to the body first)
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => boxRef.current?.querySelector("textarea")?.focus()));
+    return () => cancelAnimationFrame(id);
+  }, [focusBox, t.key]);
   const [said, setSaid] = useState("");
   const started = t.runs.at(-1)?.startedAt ?? t.runs.at(-1)?.createdAt ?? t.session?.startedAt ?? "";
   const strip = typeof thread === "object" && thread ? contextStrip(thread, started ? tm(started) : "") :
@@ -172,7 +233,7 @@ function ThreadView({ task: t, onBack, given }: { task: HomeTask; onBack: () => 
         {t.live?.status === "running" && <LiveText run={t.live.id} cwd={t.cwd} />}
         {t.live && t.live.status !== "running" && <p className="muted small">your message is {t.live.status}{t.live.waitReason ? ` (${t.live.waitReason})` : ""}</p>}
       </div>
-      <div className="ph-card ph-needs-box">
+      <div className="ph-card ph-needs-box" ref={boxRef}>
         <ContinueBox t={t}>{(forkText, clear) => <>
           <button className="chip second" disabled={!t.live} title={t.live ? "Stop the turn that runs now" : "Nothing runs now"}
             onClick={() => t.live && act("Stop sent", stopRun(t.live.machine, t.live.id))}>Stop</button>

@@ -12,7 +12,7 @@ import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachin
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
 import { StartDialog, type StartKind } from "./StartDialog";
-import { PersonalHome } from "./PersonalHome";
+import { HomeSide, PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
@@ -117,7 +117,8 @@ export function Dashboard() {
   const [settings] = useSettings();
   // two views (dec:732, dec:740): the last view of this browser; a link opens its own tab, in the view that lists it
   const linkTab: TabId | null = opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : null;
-  const [view, setView] = useState<View>(() => (linkTab ? viewOf(linkTab, loadView()) : loadView()));
+  // Q12 (the owner, 2026-12-15: "yes"): with Home as this browser's start tab the page opens on Personal Home
+  const [view, setView] = useState<View>(() => (linkTab ? viewOf(linkTab, loadView()) : settings.startTab === "home" ? "personal" : loadView()));
   const personal = view === "personal";
   const [openTab, setTab] = useState<TabId>(linkTab ?? viewFirstTab(view, settings.startTab));
   const switchView = (v: View, to?: TabId) => { setView(v); saveView(v); setTab((t) => to ?? (viewOf(t, v) === v ? t : viewFirstTab(v, settings.startTab))); };
@@ -186,7 +187,7 @@ export function Dashboard() {
   // Ctrl + Backspace outside a text box ("Outside text boxes"): the item popup of the tab shown, again
   useEffect(() => {
     if (!keyNav) return;
-    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs" && tab !== "home") { e.preventDefault(); setItemsOpen(true); } };
+    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs") { e.preventDefault(); setItemsOpen(true); } };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [keyNav, tab]);
@@ -333,13 +334,16 @@ export function Dashboard() {
     { id: "present", label: "Present", run: () => split.setMode(togglePresent(split.mode)) },
   ];
   // the popup rows of this view (views.ts rowsFor): the switch row on top, the other view's tabs only when typed, marked
-  const menuList = (q: string): MenuRow[] => rowsFor(view, q, settings.hiddenTabs).map((r): MenuRow => {
+  // Q4 (the owner, 2026-12-15, on "Typing 'plan' no longer finds a start action": "bring back two rows"): Agent governor's
+  // + Start row is the two rows Start a session and Start a plan again, so "plan" finds Start a plan and "start" finds both
+  const startRows = (q: string): MenuRow[] => menuActions.filter((a) => a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()));
+  const menuList = (q: string): MenuRow[] => rowsFor(view, q, settings.hiddenTabs).filter((r) => r.id !== "start").map((r): MenuRow => {
     if (r.id === "switch") return { ...r, run: () => switchView(otherView(view)) };
     if (r.id === "new-task") return { ...r, run: () => setStarting("session") }; // the bridge marks it personal (s5)
-    if (r.id === "start") return { ...r, title: "Start a session or a plan", run: () => setStarting(tab === "plans" ? "plan" : "session") };
     const t = menuTabs.find((x) => x.id === r.id);
     return { ...r, title: r.mark ? `Enter switches to ${r.mark} and opens ${r.label}` : t?.title, badge: t?.badge };
-  }).concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present, both views
+  }).concat(personal ? [] : startRows(q))
+    .concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present, both views
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
   // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
@@ -443,7 +447,7 @@ export function Dashboard() {
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && !t.closest("button, a, input, select, textarea")) closeItems(); } : undefined}>
-        <div className="chips">
+        <div className="chips" hidden={tab === "home"}>
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
               {w.id} <span className="muted">{w.sessions}</span>
@@ -462,7 +466,9 @@ export function Dashboard() {
           <EntryForm fx={fx} gold={gold} />
         ) : tab === "rates" ? (
           <RatesSide fx={fx} gold={gold} />
-        ) : tab === "runs" || tab === "home" ? (
+        ) : tab === "home" ? (
+          keyNav ? <HomeSide /> : null /* Q10: the Ctrl + Backspace popup lists the tasks; a phone has them on Home itself */
+        ) : tab === "runs" ? (
           null /* D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
@@ -505,7 +511,7 @@ export function Dashboard() {
         )}
       </aside>
       <SplitOffice mode={split.mode} onMode={split.setMode}>
-        <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onPickPlan={setPickedPlan} bridges={bridges} />
+        <OfficeTab plans={plans ?? []} onOpenItem={openItem} bridges={bridges} nowOnly />
       </SplitOffice>
       <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 

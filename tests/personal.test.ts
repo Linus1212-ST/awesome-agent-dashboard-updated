@@ -40,6 +40,13 @@ describe("Home list", () => {
     const f = homeTasks([mark("y")], [ses("y")], [run("m", { sessionId: "y", status: "failed", error: "boom" })]);
     expect([f[0].state, f[0].reply]).toEqual(["needs", "Failed: boom"]);
   });
+  it("Q11: a local-model run from Personal is a task, running while it runs and done after (no session to continue)", () => {
+    const going = homeTasks([], [], [run("L", { action: "local", status: "running", prompt: "Sum the bills", startedAt: "2026-12-14T11:00:00Z" })]);
+    expect([going[0].key, going[0].state, going[0].title]).toEqual(["L", "running", "Sum the bills"]);
+    const ended = homeTasks([], [], [run("L", { action: "local", status: "done", prompt: "Sum the bills", endedAt: "2026-12-14T11:05:00Z" })]);
+    expect([ended[0].state, ended[0].at]).toEqual(["done", "2026-12-14T11:05:00Z"]);
+    expect(homeTasks([], [], [run("L", { action: "local", personal: false })])).toEqual([]);
+  });
   it("keeps the order whatever order it is given", () => {
     const shuffled = [...tasks].reverse() as HomeTask[];
     expect(homeOrder(shuffled).map((t) => t.key)).toEqual(tasks.map((t) => t.key));

@@ -684,10 +684,12 @@ export const searchRun = async (machine: string, prompt: string) => {
 // a local model on that machine's Ollama, with the picked files as context (bridge localrun.py; files only from its
 // WORK_ROOTS). Not Claude Code. Returns the run's id.
 // server: "vllm" for a model the bridge lists from its vLLM (the owner, 2026-12-09, "vLLM in the list": "A: list it")
-export const localRun = async (machine: string, model: string, prompt: string, files: string[], server = "ollama", effort = "") => {
+// personal: Q11 (the owner, 2026-12-15, "Mark local-model runs started from Personal as personal too?": "yes"): the run
+// doc carries personal: true from the start; the bridge only merges its fields in, so the mark stays
+export const localRun = async (machine: string, model: string, prompt: string, files: string[], server = "ollama", effort = "", personal = false) => {
   const id = newId();
   await setDoc(doc(db, "commands", id), { id, action: "local", machine, model, prompt, files, ...(server === "vllm" ? { server } : {}),
-    ...(effort ? { effort } : {}), status: "new", createdAt: new Date().toISOString() });
+    ...(effort ? { effort } : {}), ...(personal ? { personal: true } : {}), status: "new", createdAt: new Date().toISOString() });
   return id;
 };
 // A work folder added on the page (step i4, the owner's choice, 2026-11-12: "Bridge checks"): the bridge on that

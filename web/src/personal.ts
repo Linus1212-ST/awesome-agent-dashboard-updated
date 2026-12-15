@@ -40,7 +40,7 @@ export function homeTasks(marks: PersonalMark[], sessions: Session[], runs: Run[
   for (const r of runs) {
     if (r.personal !== true) continue;
     if (r.sessionId) bySid.set(r.sessionId, [...(bySid.get(r.sessionId) ?? []), r]);
-    else if (r.action === "start") loose.push(r);
+    else if (r.action === "start" || r.action === "local") loose.push(r); // Q11: a local-model run from Personal is a task too
   }
   const shown = new Map(marks.filter((m) => m.personal).map((m) => [m.sessionId || m.id, m]));
   // a personal run whose session has no record yet (the bridge writes it as the run starts) is still a task
@@ -62,7 +62,9 @@ export function homeTasks(marks: PersonalMark[], sessions: Session[], runs: Run[
     };
   });
   for (const r of loose) {
-    tasks.push({ key: r.id, sessionId: "", state: RUN_GOING.has(r.status) ? "running" : "needs", at: r.startedAt ?? r.createdAt,
+    // a local-model run has no session to continue: once it ends it is done, its answer is the result
+    const ended: TaskState = r.action === "local" ? "done" : "needs";
+    tasks.push({ key: r.id, sessionId: "", state: RUN_GOING.has(r.status) ? "running" : ended, at: (RUN_GOING.has(r.status) ? null : r.endedAt) ?? r.startedAt ?? r.createdAt,
       reply: r.status === "failed" ? `Failed: ${r.error ?? "no reason given"}` : "", title: firstLine(r.prompt) || "New task",
       machine: r.machine, cwd: r.folder ?? "", live: RUN_GOING.has(r.status) ? r : undefined, last: r, runs: [r] });
   }
