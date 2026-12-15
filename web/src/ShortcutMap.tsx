@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import {
   FIXED, KEYS, KEYS_EVENT, changed, changedCount, chordOf, def, hit, keyName, parse, resetAll, show, resetKey, setKey, whereName, type KeyId,
 } from "./keyMap";
+import { otherPopupOpen } from "./keyNav";
 
 export const SHORTCUT_COUNT = KEYS.length + FIXED.length;
 
@@ -90,7 +91,8 @@ export function ShortcutPopup() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (!open && hit(e, "keys")) { e.preventDefault(); setOpen(true); } };
+    // one popup at a time (the owner, 2026-12-15: "no Menu popup show up" over another popup): not over Start or any other
+    const key = (e: KeyboardEvent) => { if (!open && hit(e, "keys")) { e.preventDefault(); if (!otherPopupOpen(document)) setOpen(true); } };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [open]);
