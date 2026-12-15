@@ -1,7 +1,7 @@
 // s11 (the owner, 2026-12-14): Ctrl + Space opens the search popup; Ctrl + Backspace opens the item popup again,
 // "Outside text boxes"; "Ctrl + Space only".
 import { describe, expect, it } from "vitest";
-import { isItemKey, isSearchKey, isTextBox, matches, nextAt } from "../web/src/keyNav";
+import { isItemKey, isSearchKey, isTextBox, markJump, matches, nextAt, rank, ranked } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: unknown }>) =>
   ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, target: null, ...o }) as Parameters<typeof isItemKey>[0];
@@ -101,5 +101,33 @@ describe("two views: the switch key and each view's rows", () => {
     expect(firstTab("personal", "money")).toBe("money");
     expect(firstTab("agent", "money")).toBe("inbox");
     expect(firstTab("agent", "plans")).toBe("plans");
+  });
+});
+
+// the owner, 2026-12-15: "search will only search and sort the list, I can move like old time" (pick "Rank + keep all")
+// and "I'll need the way to faster transverse in search box" (picks Ctrl + Up / Down one screen, Ctrl + Home / End)
+describe("popup search ranks and keeps every row; the mark moves a screen at a time", () => {
+  it("a start match beats a word start, which beats a match inside; no match is -1", () => {
+    expect(rank("Plans", "pla")).toBe(0);
+    expect(rank("Start plan", "pla")).toBe(1);
+    expect(rank("Explain", "pla")).toBe(2);
+    expect(rank("Inbox", "pla")).toBe(-1);
+    expect(rank("Inbox", "  ")).toBe(0);
+  });
+  it("matches come first, best first, ties keep their place; the rest follow in their own order", () => {
+    const rows = ["Inbox", "Explain", "Start plan", "Office", "Plans", "Plan parts"];
+    const out = ranked(rows, "pla", (r) => r);
+    expect(out.map((x) => x.row)).toEqual(["Plans", "Plan parts", "Start plan", "Explain", "Inbox", "Office"]);
+    expect(out.map((x) => x.hit)).toEqual([true, true, true, true, false, false]);
+  });
+  it("Ctrl + Down / Up move one screen and stop at the ends; Ctrl + Home / End go to the first / last row", () => {
+    const c = (key: string, code = key) => k({ key, code, ctrlKey: true });
+    expect(markJump(c("ArrowDown"), 0, 40, 12)).toBe(12);
+    expect(markJump(c("ArrowDown"), 35, 40, 12)).toBe(39);
+    expect(markJump(c("ArrowUp"), 5, 40, 12)).toBe(0);
+    expect(markJump(c("End"), 3, 40, 12)).toBe(39);
+    expect(markJump(c("Home"), 30, 40, 12)).toBe(0);
+    expect(markJump(k({ key: "ArrowDown", code: "ArrowDown" }), 0, 40, 12)).toBe(null);
+    expect(markJump(c("ArrowDown"), 0, 0, 12)).toBe(null);
   });
 });

@@ -22,8 +22,8 @@ export const KEYS: KeyDef[] = [
   { id: "search", does: "Search tabs and actions (popup)", where: "anywhere", chord: "Ctrl+Space" },
   { id: "view", does: "Switch Personal and Agent governor", where: "anywhere", chord: "Ctrl+Shift+Space" },
   { id: "items", does: "Pick an item of the tab shown (popup)", where: "outside", chord: "Ctrl+Backspace" },
-  { id: "pageUp", does: "Scroll up one screen", where: "anywhere", chord: "Ctrl+ArrowUp" },
-  { id: "pageDown", does: "Scroll down one screen", where: "anywhere", chord: "Ctrl+ArrowDown" },
+  { id: "pageUp", does: "Scroll up one screen (a popup list: mark up one screen)", where: "anywhere", chord: "Ctrl+ArrowUp" },
+  { id: "pageDown", does: "Scroll down one screen (a popup list: mark down one screen)", where: "anywhere", chord: "Ctrl+ArrowDown" },
   { id: "work", does: "Plan page: Work tab", where: "outside", chord: "Alt+Digit1" },
   { id: "details", does: "Plan page: Details tab", where: "outside", chord: "Alt+Digit2" },
   { id: "keys", does: "This shortcut map (popup)", where: "outside", chord: "Shift+Slash" },
@@ -42,6 +42,7 @@ export const FIXED: { keys: string; does: string }[] = [
   { keys: "Alt (alone)", does: "Leave the text box" },
   { keys: "Up / Down / Enter", does: "Move and pick in a popup list" },
   { keys: "Tab / Shift + Tab", does: "Next / back row in the menu popup" },
+  { keys: "Ctrl + Home / End", does: "First / last row in a popup list" },
   { keys: "Esc", does: "Close a popup, leave Present" },
 ];
 

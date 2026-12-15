@@ -1,7 +1,7 @@
 import { keyName } from "./keyMap";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
-import { closeOnLeave, isPlainTab, isSearchKey, otherPopupOpen } from "./keyNav";
+import { closeOnLeave, isPlainTab, isSearchKey, markJump, otherPopupOpen, ranked } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
@@ -28,7 +28,11 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   const btn = useRef<HTMLButtonElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const rows: Row[] = [...tabs, ...actions];
-  const shown = list ? list(q) : rows.filter((t) => t.label.toLowerCase().includes(q.trim().toLowerCase()));
+  // the owner, 2026-12-15: "search will only search and sort the list, I can move like old time" (pick "Rank + keep
+  // all"): the rows that hold what is typed come first, best first; every other row stays under them, dimmed
+  const hits = ranked(list ? list(q) : rows, q, (t) => t.label).filter((x) => x.hit).map((x) => x.row);
+  const rest = q.trim() ? (list ? list("") : rows).filter((t) => !hits.some((h) => h.id === t.id)) : [];
+  const shown: (Row & { dim?: boolean })[] = [...hits, ...rest.map((t) => ({ ...t, dim: true }))];
   function show(v: boolean) {
     setOpen(v);
     setQ("");
@@ -66,11 +70,19 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   }
   function keys(e: React.KeyboardEvent) {
     if (e.key === "Escape") { e.preventDefault(); setOpen(false); (btn.current ?? document.querySelector<HTMLElement>("main.main"))?.focus({ preventScroll: true }); }
+    else if (markJump(e.nativeEvent, at, shown.length, perScreen()) !== null) { e.preventDefault(); e.stopPropagation(); setAt(markJump(e.nativeEvent, at, shown.length, perScreen())!); }
     // the owner, 2026-12-15: "tab key still not select in menu popup, I need that tab to select the next target item":
     // Tab marks the next row as Down does, Shift + Tab the row before as Up does; the focus stays in the search box
     else if (e.key === "ArrowDown" || (isPlainTab(e) && !e.shiftKey)) { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
     else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
     else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
+  }
+  // rows that fit in one screen of the list: Ctrl + Up / Down moves the mark by this many (the owner, 2026-12-15:
+  // "I'll need the way to faster transverse in search box")
+  function perScreen() {
+    const lb = box.current?.querySelector<HTMLElement>("[role=listbox]");
+    const r = lb?.querySelector<HTMLElement>(".tab-menu-item");
+    return lb && r && r.offsetHeight ? Math.floor(lb.clientHeight / r.offsetHeight) : 1;
   }
   const now = tabs.find((t) => t.id === tab);
   // a count or a live dot of a tab that is not the open one still shows on the closed button
@@ -93,7 +105,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
                 data-action={t.run ? t.id : undefined}
-                className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "")}
+                className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "") + (t.dim ? " dim" : "")}
                 onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
                 {t.chord && <span className="tab-menu-chord"> · {t.chord}</span>}
@@ -101,7 +113,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
               </button>
             ))}
             {shown[at]?.mark && <p className="muted small tab-menu-none" data-view-hint>Enter switches to {shown[at].mark} and opens {shown[at].label}</p>}
-            {!shown.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
+            {q.trim() && !hits.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
           </div>
         </div>
       )}
