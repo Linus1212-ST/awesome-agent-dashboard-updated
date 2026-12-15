@@ -506,7 +506,11 @@ textarea, input, select { max-width: 100%; }
 /* P15: the search box and the keyboard pick of the tab menu (Ctrl+K) */
 .tab-menu-find { margin: 0.375rem 0.75rem; width: calc(100% - 1.5rem); min-width: 0; font: inherit; padding: 0.375rem 0.625rem; }
 .tab-menu-list [role="listbox"] { display: flex; flex-direction: column; }
-.tab-menu-item.at { background: var(--card); outline: 2px solid var(--accent); outline-offset: -2px; }
+/* the mark (the row Enter picks) is an amber fill, never the accent of the open tab's bar (the owner, 2026-12-15: "the
+   cursor in search I'll need a different color when highlight"; pick "Filled amber row") */
+.tab-menu-item.at, .tab-menu-item.at:hover:not(:disabled) { background: var(--wait-fg); color: var(--bg); outline: none; }
+.tab-menu-item.at .muted, .tab-menu-item.at .tab-menu-chord, .tab-menu-item.at .view-mark { color: inherit; }
+.tab-menu-item.dim:not(.at), .items-pop .row.dim:not(.at) { opacity: 0.5; }
 .tab-menu-none { padding: 0.5rem 0.75rem 0.5rem 2.25rem; margin: 0; }
 
 /* The pictures a run made, on its run item (FileView.tsx RunPictures): a grid of small pictures, a press opens one. */
@@ -632,7 +636,13 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .item-find { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 0.5rem 0.75rem 0.25rem; border-bottom: 1px solid var(--line); }
 .item-find-box { width: 100%; min-width: 0; font: inherit; padding: 0.375rem 0.625rem; }
 .item-find-keys { margin: 0.25rem 0 0; }
-.items-pop .row.at { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--card); }
+.items-pop .row.at { background: var(--wait-fg); color: var(--bg); outline: none; }
+.items-pop .row.at .muted, .items-pop .row.at .more-btn { color: inherit; }
+/* a pill, tag or topic chip on the amber mark keeps its own colours on the page colour (Verify pill 1.35:1, tags 1.3:1,
+   topic chips 1.81:1 on amber before) */
+.items-pop .row.at .pill:not(.open):not(.bad), .tab-menu-item.at .pill:not(.open):not(.bad), .items-pop .row.at .tag { background: var(--bg); }
+.items-pop .row.at .topic-chip { color: var(--fg); background: var(--bg); }
+.items-pop .find-sort { display: flex; flex-direction: column; }
 /* Load 10 more at the end of a list (the owner, 2026-12-15): a real button, reachable by Tab, loads by itself on screen in the popup */
 .more-row { list-style: none; padding: 0.5rem 0.75rem; }
 .load-more-btn { width: 100%; }

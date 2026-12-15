@@ -32,6 +32,36 @@ export function matches(text: string, q: string): boolean {
   return words.every((w) => t.includes(w));
 }
 
+// The owner (2026-12-15): "search will only search and sort the list, I can move like old time"; pick "Rank + keep
+// all": what is typed ranks the rows, nothing is hidden. score: 0 the text starts with what is typed, 1 a word starts
+// with it, 2 the words are inside, -1 no match (drawn dimmed under the matches).
+export function rank(text: string, q: string): number {
+  const t = text.trim().toLowerCase().replace(/\s+/g, " ");
+  const w = q.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!w) return 0;
+  if (!matches(t, w)) return -1;
+  if (t.startsWith(w)) return 0;
+  return (" " + t).includes(" " + w) ? 1 : 2;
+}
+
+// rows in ranked order: matches best first (ties keep their place), then the rest; hit tells which matched
+export function ranked<T>(rows: T[], q: string, text: (r: T) => string): { row: T; hit: boolean }[] {
+  const s = rows.map((row, i) => ({ row, i, r: rank(text(row), q) }));
+  const key = (x: { i: number; r: number }) => (x.r < 0 ? 3 : x.r) * 1e6 + x.i;
+  return s.sort((a, b) => key(a) - key(b)).map((x) => ({ row: x.row, hit: x.r >= 0 }));
+}
+
+// The owner (2026-12-15): "I'll need the way to faster transverse in search box"; picks Ctrl + Up / Down (the page
+// keys of the shortcut map) move the mark one screen of rows, Ctrl + Home / End to the first and last row. Returns the
+// new mark, or null when the key is not one of these. per: rows that fit in one screen of the list (at least 1).
+export function markJump(e: Key, at: number, n: number, per: number): number | null {
+  if (!n) return null;
+  if (e.ctrlKey && !e.altKey && e.key === "Home") return 0;
+  if (e.ctrlKey && !e.altKey && e.key === "End") return n - 1;
+  const by = pageKey(e);
+  return by ? Math.max(0, Math.min(n - 1, at + by * Math.max(1, per))) : null;
+}
+
 // the next row index after an arrow, around the ends
 export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) % n : 0);
 
