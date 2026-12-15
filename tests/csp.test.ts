@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const headers = read("web/public/_headers");
-const csp = headers.match(/Content-Security-Policy: (.*)/)?.[1] ?? "";
+const csp = headers.match(/Content-Security-Policy(?:-Report-Only)?: (.*)/)?.[1] ?? "";
 const part = (name: string) => csp.split(";").map((s) => s.trim()).find((s) => s.startsWith(name + " ")) ?? "";
 
 describe("CSP", () => {
