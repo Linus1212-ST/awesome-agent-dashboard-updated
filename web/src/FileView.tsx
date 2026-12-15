@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { closeOnLeave, focusInto } from "./keyNav";
 import { bridgePostAny } from "./bridge";
 export { bridgePostEach, filesUrl } from "./bridge";
 import { Section } from "./Section";
@@ -201,6 +202,7 @@ function Body({ t }: { t: Ticket }) {
 export function FileViewer() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [t, setT] = useState<Ticket | string | null>(null);
+  const view = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const on = (e: Event) => setAsk((e as CustomEvent<Ask>).detail);
     window.addEventListener(EVENT, on);
@@ -210,13 +212,17 @@ export function FileViewer() {
     if (!ask) return;
     setT(null);
     ticket(ask.path, ask.cwd).then(setT, (e) => setT(String(e.message ?? e)));
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAsk(null);
+    // keyboard only (the owner, 2026-12-15): the viewer takes the focus when it opens; Escape or focus that leaves it
+    // closes it and the focus goes back to where it was
+    const from = document.activeElement as HTMLElement | null;
+    requestAnimationFrame(() => focusInto(view.current));
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), setAsk(null));
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    return () => { window.removeEventListener("keydown", esc); if (from?.isConnected) from.focus({ preventScroll: true }); };
   }, [ask]);
   if (!ask) return null;
   return (
-    <div className="viewer" role="dialog" aria-label="File">
+    <div ref={view} className="viewer" role="dialog" aria-label="File" tabIndex={-1} onBlur={closeOnLeave(() => setAsk(null))}>
       <div className="viewer-head">
         <span className="viewer-name">
           <b>{typeof t === "object" && t ? t.name : ask.path}</b>

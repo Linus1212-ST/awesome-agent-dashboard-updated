@@ -1,7 +1,7 @@
 import { keyName } from "./keyMap";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
-import { closeOnLeave, isSearchKey } from "./keyNav";
+import { closeOnLeave, isSearchKey, otherPopupOpen } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
@@ -38,6 +38,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
     const key = (e: KeyboardEvent) => {
       if (isSearchKey(e)) {
         e.preventDefault();
+        if (otherPopupOpen(document, box.current, "aside.items-pop")) return; // the owner, 2026-12-15: "no Menu popup show up" over another popup; "allow 1 jump" from the item popup
         show(true);
       }
     };

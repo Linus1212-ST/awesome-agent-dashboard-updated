@@ -71,6 +71,56 @@ export function closeOnLeave(close: () => void) {
   };
 }
 
+// The owner (2026-12-15): "when I open another popup example like this I'm typing (Start a session) and I open Ctrl +
+// Space (Menu popup) then Menu popup is behind, which correct behavior is no Menu popup show up. So make sure that I can
+// work with keyboard only (no point and click) but still can open or close any popup on the screen". One popup at a
+// time: a key that opens a popup (Ctrl + Space, Ctrl + Backspace) does nothing while another popup is on screen.
+// own: the popup of the key itself (its key on its own open popup is not "another"). jumps: popups the key may leave
+// for its own (the owner, 2026-12-15: "allow 1 jump": Ctrl + Space from the item popup opens the menu; the item popup
+// closes when the focus leaves it).
+export const POPUP = "dialog[open], [role=dialog], [role=menu], .key-pop, .of-pop";
+export function otherPopupOpen(doc: Document, own?: Element | null, jumps = ""): boolean {
+  return [...doc.querySelectorAll<HTMLElement>(POPUP)].some((e) =>
+    !(own && (own === e || own.contains(e))) && !(jumps && e.matches(jumps)) && (e.tagName === "DIALOG" || (e.checkVisibility?.() ?? e.offsetParent !== null)));
+}
+
+// a popup that opens takes the focus: its first control (or the popup itself), so Escape, Tab and closeOnLeave work
+// from the keyboard without a press inside it first
+export function focusInto(box: HTMLElement | null) {
+  if (!box || box.contains(document.activeElement)) return;
+  const first = box.querySelector<HTMLElement>("[autofocus], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])");
+  (first ?? box).focus({ preventScroll: true });
+}
+
+// The owner (2026-12-15): "do a focus shift when close the popup if multiple layers then focus on the next/behind popup
+// not the body or unknowing focus section". topPopup: the popup on top now (a modal dialog first, it sits in the top
+// layer; else the last open one in page order); a popup that holds another open popup is not the top.
+const isOpen = (e: HTMLElement) => e.tagName === "DIALOG" ? (e as HTMLDialogElement).open : (e.checkVisibility?.() ?? e.offsetParent !== null);
+export function topPopup(doc: Document): HTMLElement | null {
+  const open = [...doc.querySelectorAll<HTMLElement>(POPUP)].filter(isOpen);
+  const leaves = open.filter((e) => !open.some((o) => o !== e && e.contains(o)));
+  const modal = leaves.filter((e) => e.tagName === "DIALOG" && e.matches(":modal"));
+  return modal.at(-1) ?? leaves.at(-1) ?? null;
+}
+
+// watches the page: when the top popup closes (or leaves the page) and another popup is still open, the focus goes into
+// the one behind, after the closing popup's own focus return (a native dialog gives focus back to its opener first).
+// Returns the stop function.
+export function focusBehind(doc: Document = document): () => void {
+  let top = topPopup(doc);
+  let frame = 0;
+  const check = () => {
+    frame = 0;
+    const was = top;
+    top = topPopup(doc);
+    if (!was || was === top || (was.isConnected && isOpen(was))) return; // no popup closed
+    if (top && !top.contains(doc.activeElement)) focusInto(top);
+  };
+  const seen = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(check); });
+  seen.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open", "class", "style", "hidden", "role"] });
+  return () => { seen.disconnect(); if (frame) cancelAnimationFrame(frame); };
+}
+
 // The owner (2026-12-14): "I also want to have the hotkey for Home and End to move the text cursor as some keyboard don't
 // have it, maybe can take from vim to push the hotkey to its limit"; pick "Vim symbols with Alt": Alt + 6 (^) line start,
 // Alt + 4 ($) line end, Alt + G (gg) top of the box, Alt + Shift + G (G) end of the box. Shift with 6 or 4 selects while

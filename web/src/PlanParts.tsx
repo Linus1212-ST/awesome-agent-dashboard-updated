@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useKept } from "./kept";
+import { closeOnLeave } from "./keyNav";
 import { useSource } from "./fs";
 import { announce } from "./announce";
 import { PlanReading } from "./PlanReading";
@@ -893,7 +894,8 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
               {open === r.id && (
                 <div className="modal-back" onClick={() => setOpen("")}>
                   <div className="modal picks-pop" role="dialog" aria-label={`${r.id} picks`} onClick={(e) => e.stopPropagation()}
-                    onKeyDown={(e) => e.key === "Escape" && setOpen("")}>
+                    onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setOpen(""))}
+                    onBlur={closeOnLeave(() => setOpen(""))}>
                     <h3><b>{r.id}</b> {r.title}</h3>
                     <div className="picks-grid">
                       <label>Runner

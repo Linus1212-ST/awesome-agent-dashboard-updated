@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteRecords, linkedRecords, stopRunning, type Linked } from "./links";
 import { planFolder } from "./storeData";
+import { closeOnLeave, focusInto } from "./keyNav";
 
 // The "..." button on every record the page stores in Firestore (the owner's words, 2026-11-03: "every item that store
 // in firestore will have a "..." button, inside it will have the first button is delete record from firestore").
@@ -11,6 +12,14 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const box = useRef<HTMLSpanElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLSpanElement>(null);
+  const modal = useRef<HTMLDivElement>(null);
+  // keyboard only (the owner, 2026-12-15): the menu and the delete popup take the focus when they open, Escape closes
+  // them and gives the focus back to the … button, focus that leaves closes them
+  useEffect(() => { if (open) focusInto(menu.current); }, [open]);
+  useEffect(() => { if (list) focusInto(modal.current); }, [list]);
+  const back = () => btn.current?.focus({ preventScroll: true });
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
@@ -47,9 +56,10 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   const plansIn = (list ?? []).filter((x) => x.path.startsWith("plans/")).map((x) => x.path.split("/")[1]);
   return (
     <span className="more" ref={box} onClick={(e) => e.stopPropagation()}>
-      <button className="more-btn" aria-label="More" disabled={busy} onClick={() => setOpen(!open)}>…</button>
+      <button ref={btn} className="more-btn" aria-label="More" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>…</button>
       {open && (
-        <span className="more-menu" role="menu">
+        <span ref={menu} className="more-menu" role="menu" onBlur={closeOnLeave(() => setOpen(false))}
+          onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setOpen(false), back())}>
           <button role="menuitem" className="bad" onClick={ask}>Delete record</button>
           {items.map((x) => <button key={x.label} role="menuitem" onClick={() => (setOpen(false), x.onClick())}>{x.label}</button>)}
         </span>
@@ -57,7 +67,9 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
       {error && !list && <span className="bad small"> {error}</span>}
       {list && (
         <div className="modal-back" onClick={() => !busy && setList(null)}>
-          <div className="modal" role="dialog" aria-label="Delete records" onClick={(e) => e.stopPropagation()}>
+          <div ref={modal} className="modal" role="dialog" aria-modal="true" aria-label="Delete records" tabIndex={-1} onClick={(e) => e.stopPropagation()}
+            onBlur={closeOnLeave(() => !busy && setList(null))}
+            onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), e.stopPropagation(), setList(null), back())}>
             <h3>Delete {list.length === 1 ? "this record" : `${list.length} records`}?</h3>
             {running > 0 && <p className="wait-fg">{running} running, will be stopped.</p>}
             {plansIn.length > 0 && (

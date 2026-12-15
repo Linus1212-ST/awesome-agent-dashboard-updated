@@ -8,7 +8,8 @@
 // Details (the owner, 2026-12-08: "make a \"Details\" button which clicked will show a popup with full details of the inbox
 // like in the inbox screen"): each Your turn line and each review paper has it; the popup holds the Inbox screen's own
 // card (InboxView), so it shows and does what the Inbox does.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { closeOnLeave, focusInto } from "./keyNav";
 import { RunWithPicker } from "./Runs";
 import { sendAsk, sendMessage, setLead, stopRun, useCommand, useFieldOrders, useInbox, useInboxSince, useLeads, useRoomOrders, useRuns, useRunsSince, useTracks, type InboxItem, type Plan, type Run, type RunWith } from "./data";
 import { FieldCanvas, colourOf, type CRoom, type Hit } from "./FieldCanvas";
@@ -191,7 +192,11 @@ export function OfficeField({ plans, onOpenItem, onReplay, data, bridges }: {
   useEffect(() => { const h = setInterval(() => setNow(Date.now() / 1000), 5000); return () => clearInterval(h); }, []);
   const [open, setOpen] = useState<Open>(data?.open ?? null);
   const F = useMemo(() => fieldOf(plans, runs ?? [], inbox ?? [], tracks ?? [], leads, now), [plans, runs, inbox, tracks, leads, now]);
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && setOpen(null); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  // keyboard only (the owner, 2026-12-15): the card takes the focus when it opens; focus that leaves it closes it
+  const card = useRef<HTMLDivElement>(null);
+  const opened = open ? JSON.stringify(open) : "";
+  useEffect(() => { if (opened) requestAnimationFrame(() => focusInto(card.current)); }, [opened]);
   if (!runs || !inbox) return <p className="muted">Loading</p>;
 
   const rooms: CRoom[] = F.rooms.map((r) => ({ key: r.planId, name: r.title, lead: r.lead,
@@ -253,7 +258,8 @@ export function OfficeField({ plans, onOpenItem, onReplay, data, bridges }: {
 
       {shown && (
         <div className="of-pop" data-pop={open!.t} onClick={(e) => e.target === e.currentTarget && setOpen(null)}>
-          <div className={open!.t === "details" ? "of-card wide" : "of-card"}>
+          <div ref={card} role="dialog" aria-label="Office card" tabIndex={-1} onBlur={closeOnLeave(() => setOpen(null))}
+            className={open!.t === "details" ? "of-card wide" : "of-card"}>
             {open!.t === "details" && detail && (
               <div data-details={detail.id}>
                 <div className="of-acts of-top"><button onClick={() => setOpen(null)}>Close</button>{onOpenItem && <button onClick={() => onOpenItem(detail.id)}>Open in Inbox</button>}</div>

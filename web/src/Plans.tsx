@@ -1,8 +1,9 @@
 import { useSource } from "./fs";
 import { PersonalTag } from "./ViewSwitch";
 import { PlanReading } from "./PlanReading";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hit } from "./keyMap";
+import { closeOnLeave, focusInto } from "./keyNav";
 import { planLink } from "./planName";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
@@ -248,18 +249,23 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
 // before. Escape or a press outside closes it.
 function PhaseChip({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions: PlanVersion[] | null }) {
   const [open, setOpen] = useState(false);
+  const chip = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    focusInto(pop.current);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), setOpen(false), chip.current?.focus({ preventScroll: true }));
     const out = (e: MouseEvent) => !(e.target as Element | null)?.closest?.("[data-phase-chip]") && setOpen(false);
     window.addEventListener("keydown", esc);
     window.addEventListener("mousedown", out);
     return () => (window.removeEventListener("keydown", esc), window.removeEventListener("mousedown", out));
   }, [open]);
   return (
-    <span className="phase-chip" data-phase-chip>
-      <button className="chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{phaseName(phaseOf(plan))} ▾</button>
-      {open && <div className="phase-pop" role="dialog" aria-label="Status and phase"><StatusBar plan={plan} runs={runs} versions={versions} /></div>}
+    // keyboard only (the owner, 2026-12-15): the popup takes the focus when it opens; Escape gives it back to the chip; focus
+    // that leaves the chip and its popup closes it
+    <span className="phase-chip" data-phase-chip onBlur={open ? closeOnLeave(() => setOpen(false)) : undefined}>
+      <button ref={chip} className="chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{phaseName(phaseOf(plan))} ▾</button>
+      {open && <div ref={pop} className="phase-pop" role="dialog" aria-label="Status and phase" tabIndex={-1}><StatusBar plan={plan} runs={runs} versions={versions} /></div>}
     </span>
   );
 }

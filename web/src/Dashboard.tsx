@@ -27,7 +27,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { closeOnLeave, cursorKey, isItemKey, isViewKey, loneAlt, moveCursor, pageKey, screenBox } from "./keyNav";
+import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, screenBox } from "./keyNav";
 import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
 import { PersonalTag, ViewSwitch } from "./ViewSwitch";
 import type { Row as MenuRow } from "./TabMenu";
@@ -186,10 +186,17 @@ export function Dashboard() {
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
   const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
   useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
+  // the owner (2026-12-15): a popup that closes over another gives the focus to the one behind, never the body
+  useEffect(() => focusBehind(document), []);
   // Ctrl + Backspace outside a text box ("Outside text boxes"): the item popup of the tab shown, again
   useEffect(() => {
     if (!keyNav) return;
-    const key = (e: KeyboardEvent) => { if (isItemKey(e) && tab !== "runs") { e.preventDefault(); setItemsOpen(true); } };
+    const key = (e: KeyboardEvent) => {
+      if (!isItemKey(e) || tab === "runs") return;
+      e.preventDefault();
+      // one popup at a time (the owner, 2026-12-15): not over the Start popup, the menu or any other popup
+      if (!otherPopupOpen(document, document.querySelector("aside.items-pop"))) setItemsOpen(true);
+    };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [keyNav, tab]);
