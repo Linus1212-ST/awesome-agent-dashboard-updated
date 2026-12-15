@@ -2,7 +2,7 @@ import { useSource } from "./fs";
 import { PersonalTag } from "./ViewSwitch";
 import { PlanReading } from "./PlanReading";
 import { useEffect, useState } from "react";
-import { isTextBox } from "./keyNav";
+import { hit } from "./keyMap";
 import { planLink } from "./planName";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
@@ -378,8 +378,8 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
   // the owner's pick, 2026-12-14: "Alt + 1 / Alt + 2": Work and Details, outside text boxes (in a box Alt + a key is the box's)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTextBox(e.target)) return;
-      const k = e.code === "Digit1" || e.key === "1" ? "work" : e.code === "Digit2" || e.key === "2" ? "details" : null;
+      // read from the shortcut map (keyMap.ts); "outside text boxes" is checked there
+      const k = hit(e, "work") ? "work" : hit(e, "details") ? "details" : null;
       if (k) (e.preventDefault(), setTab(k));
     };
     window.addEventListener("keydown", key);

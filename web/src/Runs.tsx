@@ -16,7 +16,7 @@ import { Md } from "./Markdown";
 import { LiveText, PcText, RunPictures } from "./FileView";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
-import { SEND_KEY_HINT, onSendKey } from "./sendKey";
+import { onSendKey, sendKeyHint } from "./sendKey";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
@@ -118,7 +118,7 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
       <textarea
         rows={3}
         value={prompt}
-        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"} (${SEND_KEY_HINT})`}
+        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"} (${sendKeyHint()})`}
         onKeyDown={onSendKey(start, busy || !!t.why)}
         onChange={(e) => {
           setPrompt(e.target.value);
@@ -367,7 +367,7 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
         ref={box}
         rows={3}
         value={text}
-        placeholder={`What should the session do next? (markdown works; ${SEND_KEY_HINT})`}
+        placeholder={`What should the session do next? (markdown works; ${sendKeyHint()})`}
         onKeyDown={onSendKey(send, busy)}
         onChange={(e) => {
           setText(e.target.value);

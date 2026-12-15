@@ -1,4 +1,5 @@
 import type { FocusEvent } from "react";
+import { hit, isTextBox } from "./keyMap";
 
 // s11 (the owner, 2026-12-14): "the left panel can access via keyboard only: use Ctrl + Space to open the popup search
 // tab and search action, then when choose tab then the search popup is closed and the popup to choose item inside tabs
@@ -7,27 +8,19 @@ import type { FocusEvent } from "react";
 // "Phone as now" (900 px and narrower keep the panel), "Ctrl + Space only" (Ctrl + K is gone).
 type Key = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey?: boolean; target?: EventTarget | null };
 
-// Ctrl + Space (Cmd + Space is the Mac's own search, so only Ctrl): the search popup of tabs and actions
-const isSpace = (e: Key) => e.code === "Space" || e.key === " ";
-export const isSearchKey = (e: Key) => e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && isSpace(e);
+// Ctrl + Space (Cmd + Space is the Mac's own search, so only Ctrl): the search popup of tabs and actions. Every key below
+// is read from the shortcut map (keyMap.ts), so a key changed in Settings works here; the comments name the default.
+export const isSearchKey = (e: Key) => !!hit(e, "search");
 
 // s6 (the owner, dec:738): Ctrl + Shift + Space switches between Personal and Agent governor, anywhere (as Ctrl + Space:
 // inside a text box too)
-export const isViewKey = (e: Key) => e.ctrlKey && !!e.shiftKey && !e.altKey && !e.metaKey && isSpace(e);
+export const isViewKey = (e: Key) => !!hit(e, "view");
 
-// a place where Ctrl + Backspace deletes a word: a text box, a text area, a select or editable text
-export function isTextBox(t: EventTarget | null | undefined): boolean {
-  const el = t as HTMLElement | null;
-  if (!el || !el.tagName) return false;
-  if (el.isContentEditable) return true;
-  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
-  if (el.tagName !== "INPUT") return false;
-  const type = ((el as HTMLInputElement).type || "text").toLowerCase();
-  return !["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"].includes(type);
-}
+// a place where Ctrl + Backspace deletes a word: a text box, a text area, a select or editable text (keyMap.ts)
+export { isTextBox };
 
 // Ctrl + Backspace outside a text box: the item popup of the tab shown, again
-export const isItemKey = (e: Key) => e.ctrlKey && !e.altKey && !e.metaKey && e.key === "Backspace" && !isTextBox(e.target);
+export const isItemKey = (e: Key) => !!hit(e, "items");
 
 // the rows of a tab's list that a pick can open ("Show more" and empty-list lines are muted, never picked)
 export const ROW = ".row:not(.muted)";
@@ -47,7 +40,7 @@ export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) 
 // box too) scrolls; a text area or editable text keeps Ctrl + Up and Down for moving the cursor by a paragraph.
 export const multiLine = (t: EventTarget | null | undefined) => isTextBox(t) && (t as HTMLElement).tagName !== "INPUT";
 export const pageKey = (e: Key): -1 | 0 | 1 =>
-  !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || multiLine(e.target) ? 0 : e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+  multiLine(e.target) ? 0 : hit(e, "pageUp") ? -1 : hit(e, "pageDown") ? 1 : 0;
 
 // what one screen scrolls: an open popup first (the menu scrolls its rows only, P21b), else the body when it scrolls itself (wide screens), else the page
 export function screenBox(doc: Document): HTMLElement {
@@ -85,11 +78,11 @@ export function closeOnLeave(close: () => void) {
 // Shift + 6 (^) and Shift + 4 ($) count on any layout. AltGr (Ctrl + Alt) never counts.
 export type CursorTo = "lineStart" | "lineEnd" | "boxStart" | "boxEnd";
 export function cursorKey(e: Key): { to: CursorTo; select: boolean } | null {
-  if (!e.altKey || e.ctrlKey || e.metaKey || !isTextBox(e.target) || (e.target as HTMLElement).tagName === "SELECT") return null;
-  const shift = !!e.shiftKey;
-  if (e.code === "Digit6") return { to: "lineStart", select: shift };
-  if (e.code === "Digit4") return { to: "lineEnd", select: shift };
-  if (e.code === "KeyG") return { to: shift ? "boxEnd" : "boxStart", select: false };
+  if (!isTextBox(e.target) || (e.target as HTMLElement).tagName === "SELECT") return null;
+  for (const to of ["lineStart", "lineEnd", "boxStart", "boxEnd"] as const) {
+    const h = hit(e, to);
+    if (h) return { to, select: h.select };
+  }
   return null;
 }
 

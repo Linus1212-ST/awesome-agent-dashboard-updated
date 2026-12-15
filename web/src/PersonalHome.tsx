@@ -15,7 +15,7 @@ import { LiveText, LIVE_EVERY_MS, pcLive, pcText } from "./FileView";
 import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
 import { useKept } from "./kept";
-import { SEND_KEY_HINT, onSendKey } from "./sendKey";
+import { onSendKey, sendKeyHint } from "./sendKey";
 import { ago, tm } from "./fmt";
 import { contextStrip, countLine, homeTasks, liveLine, type HomeTask, type Thread } from "./personal";
 
@@ -177,7 +177,7 @@ function ContinueBox({ t, onThread, children }: { t: HomeTask; onThread?: () => 
   }
   return (
     <div className="ph-continue">
-      <textarea rows={2} value={text} aria-label={`Continue ${t.title}`} placeholder={`Continue this task… (${SEND_KEY_HINT})`}
+      <textarea rows={2} value={text} aria-label={`Continue ${t.title}`} placeholder={`Continue this task… (${sendKeyHint()})`}
         onKeyDown={onSendKey(send, busy)} onChange={(e) => (setText(e.target.value), setError(""))} />
       {error && <p className="bad small">{error}</p>}
       <div className="ph-buttons">

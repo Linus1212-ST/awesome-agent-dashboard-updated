@@ -665,3 +665,11 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .tab-hold-row:hover { background: var(--accent-bg); }
 .tab-hold-key { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 1.6em; height: 1.6em; border: 2px solid #ffd400; border-radius: 6px; color: #ffd400; font-weight: 700; }
 .tab-hold-name { min-width: 0; overflow-wrap: anywhere; }
+
+/* the shortcut map (ShortcutMap.tsx): Settings section and the ? popup */
+.keys-pop { z-index: 58; padding: 0.75rem 1rem; }
+.keys-pop-head { margin-bottom: 0.5rem; }
+.keys-kbd { font: inherit; font-weight: 600; padding: 0.125rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); white-space: nowrap; }
+.keys-kbd.wait { border-color: currentColor; font-weight: 400; white-space: normal; }
+.keys-why { color: var(--bad, #ff8a80); }
+.keys-fixed-head { margin: 0.75rem 0 0.25rem; }

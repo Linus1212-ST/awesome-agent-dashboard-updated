@@ -1,3 +1,4 @@
+import { keyName } from "./keyMap";
 // Two views (plan 320158045dcd43998eaf, part V). The owner's pick "A: header switch" (dec:732): a Personal | Agent
 // governor switch in the header; this browser keeps the last view. The owner's approved table (dec:740) says which tabs
 // each view lists; "Found and marked; Enter switches" (dec:738): a tab of the other view is not listed until the owner
@@ -9,7 +10,9 @@ export type View = "personal" | "agent";
 export const VIEW_KEY = "aad.view";
 export const VIEW_LABEL: Record<View, string> = { personal: "Personal", agent: "Agent governor" };
 export const otherView = (v: View): View => (v === "personal" ? "agent" : "personal");
+// the switch key's name as the shortcut map shows it (keyMap.ts); "Ctrl + Shift + Space" by default
 export const SWITCH_CHORD = "Ctrl + Shift + Space";
+export const switchChord = () => keyName("view");
 
 // a new browser opens on Agent governor (today's page); a saved view wins
 export function loadView(): View {
@@ -70,7 +73,7 @@ export function rowsFor(view: View, query: string, hidden: readonly string[] = [
     const w = where(view, r);
     const label = id === "switch" ? `Switch to ${VIEW_LABEL[otherView(view)]}` : name;
     if (q && !label.toLowerCase().includes(q)) continue;
-    if (w === "yes") out.push(id === "switch" ? { id, label, chord: SWITCH_CHORD } : { id, label });
+    if (w === "yes") out.push(id === "switch" ? { id, label, chord: switchChord() } : { id, label });
     else if (w === "search" && q) out.push({ id, label, mark: VIEW_LABEL[otherView(view)] });
   }
   return out;

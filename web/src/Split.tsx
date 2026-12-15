@@ -4,6 +4,7 @@
 // Split: the Office field on the left, the open tab's body on the right, 50/50, the top kept, the right panel hidden.
 // Present: the top hidden too, Office 60% + work 40%; Escape goes back to Split.
 // The mode is kept in this browser (localStorage "aad.split"), like the folded top and the panels.
+import { keyName } from "./keyMap";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
 import "./split.css";
@@ -65,7 +66,7 @@ export function SplitOffice({ mode, onMode, children }: { mode: SplitMode; onMod
 export function SplitChip({ mode, onMode }: { mode: SplitMode; onMode: (m: SplitMode) => void }) {
   return (
     <button className={mode === "off" ? "chip split-chip" : "chip split-chip on"} aria-pressed={mode !== "off"}
-      title={mode === "off" ? "Office on the left, this tab on the right (also Ctrl+Space, then type split)" : "Back to one screen"}
+      title={mode === "off" ? `Office on the left, this tab on the right (also ${keyName("search")}, then type split)` : "Back to one screen"}
       onClick={() => onMode(toggleSplit(mode))}>
       <span aria-hidden="true">◫ </span>Split: Office + work
     </button>

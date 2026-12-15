@@ -5,6 +5,7 @@ import { Section } from "./Section";
 import { useRef, useState, type ReactNode } from "react";
 import { AvatarPacks } from "./AvatarPacks";
 import { UxCheck } from "./UxCheck";
+import { SHORTCUT_COUNT, ShortcutTable } from "./ShortcutMap";
 import { dt, nf } from "./fmt";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
 
@@ -14,7 +15,7 @@ export const TAB_NAME: Record<TabId, string> = {
 };
 const GROUPS = [
   ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-time", "Time and numbers"],
-  ["set-phone", "Phone"], ["set-speed", "Speed"], ["set-reset", "Reset and files"], ["set-avatar", "hayaku avatar"], ["set-ux", "UX check"],
+  ["set-phone", "Phone"], ["set-speed", "Speed"], ["set-keys", "Shortcuts"], ["set-reset", "Reset and files"], ["set-avatar", "hayaku avatar"], ["set-ux", "UX check"],
 ] as const;
 
 type Set = (p: Partial<Settings>) => void;
@@ -194,6 +195,11 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
           <Pick k="lazyImages" s={s} set={set} opts={[[false, "Load all"], [true, "When in view"]]} />
         </Row>
         <p className="small muted">A hidden browser tab already asks the bridge nothing until it shows again. Hidden tabs load nothing.</p>
+      </Section></div>
+
+      {/* the shortcut map (the owner, 2026-12-15: "I want the shortcut mapping section, create it"; "List + remap") */}
+      <div className="set-group" id="set-keys"><Section id="settings.keys" title={`Shortcuts (${SHORTCUT_COUNT})`}>
+        <ShortcutTable />
       </Section></div>
 
       <div className="set-group" id="set-reset"><Section id="settings.reset" title="Reset and files">

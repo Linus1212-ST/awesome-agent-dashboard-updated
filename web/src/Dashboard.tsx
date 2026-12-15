@@ -1,3 +1,5 @@
+import { keyName } from "./keyMap";
+import { ShortcutPopup } from "./ShortcutMap";
 import { BoxTag } from "./boxLook";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SelectAsk } from "./SelectAsk";
@@ -393,7 +395,7 @@ export function Dashboard() {
           </button>
         )}
         {!topFolded && personal && <>
-        <button className="pill start-btn" title="Start a personal task (also Ctrl+Space, then type new)" aria-haspopup="dialog" onClick={() => setStarting("session")}>
+        <button className="pill start-btn" title={`Start a personal task (also ${keyName("search")}, then type new)`} aria-haspopup="dialog" onClick={() => setStarting("session")}>
           + New task
         </button>
         <SplitChip mode={split.mode} onMode={split.setMode} />
@@ -405,7 +407,7 @@ export function Dashboard() {
         </>}
         {!topFolded && !personal && <>
         <SplitChip mode={split.mode} onMode={split.setMode} />
-        <button className="pill start-btn" title="Start a session or a plan (also Ctrl+Space, then type start)" aria-haspopup="dialog"
+        <button className="pill start-btn" title={`Start a session or a plan (also ${keyName("search")}, then type start)`} aria-haspopup="dialog"
           onClick={() => setStarting(tab === "plans" ? "plan" : "session")}>
           + Start
         </button>
@@ -442,6 +444,7 @@ export function Dashboard() {
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} personal={personal} />
 
       <TabHold />
+      <ShortcutPopup />
       {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}

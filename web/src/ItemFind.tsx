@@ -1,3 +1,4 @@
+import { keyName } from "./keyMap";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ROW, matches, nextAt } from "./keyNav";
 
@@ -44,7 +45,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     <div className="item-find" ref={box}>
       <input ref={find} type="search" className="item-find-box" placeholder={`Search ${tab}`} aria-label={`Search ${tab}`}
         value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={keys} />
-      <p className="muted small item-find-keys">Up, Down, Enter · Esc closes · Ctrl + Backspace opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
+      <p className="muted small item-find-keys">Up, Down, Enter · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
     </div>
   );
 }

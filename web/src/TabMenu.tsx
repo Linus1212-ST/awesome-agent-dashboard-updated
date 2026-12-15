@@ -1,3 +1,4 @@
+import { keyName } from "./keyMap";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
 import { closeOnLeave, isSearchKey } from "./keyNav";
@@ -74,7 +75,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   return (
     <div className={popup ? "tab-menu key-pop-host" : "tab-menu"} ref={box}>
       {popup && open && <div className="key-pop-back" aria-hidden="true" onMouseDown={() => setOpen(false)} />}
-      {!popup && <button ref={btn} className="tab-menu-btn" aria-label="Tabs (Ctrl+Space)" title="Tabs (Ctrl+Space)" aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
+      {!popup && <button ref={btn} className="tab-menu-btn" aria-label={`Tabs (${keyName("search")})`} title={`Tabs (${keyName("search")})`} aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
         <span className="tab-menu-icon" aria-hidden="true">☰</span>
         <span className="tab-menu-now">{now?.label ?? tab}{now?.badge}</span>
         {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}

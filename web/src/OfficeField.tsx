@@ -22,7 +22,7 @@ import { ACTS, TurnRow } from "./OfficeView";
 import { GUEST_DAYS, NO_PLAN, fieldOf, guestCopy, guestNumbers, guestSince, windowPlans, type Order, type Room, type Worker } from "./field";
 import { dur, type OAsk } from "./office";
 import { Section } from "./Section";
-import { SEND_KEY_HINT, onSendKey } from "./sendKey";
+import { onSendKey, sendKeyHint } from "./sendKey";
 
 const hm = (iso: string) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : d.toTimeString().slice(0, 8); };
 const ago = (iso: string, now: number) => { const t = Date.parse(iso); return Number.isFinite(t) ? dur(Math.max(0, now - t / 1000)) + " ago" : "never"; };
@@ -73,9 +73,9 @@ function WorkerCard({ w, room, now }: { w: Worker; room: Room; now: number }) {
         {w.runId && <button data-act="stop" onClick={() => (armed ? run(() => stopRun(w.machine, w.runId), "Stop sent.") : setArmed(true))}>{armed ? "Press again to stop this run" : "Stop this run"}</button>}
       </div>
       {askId && <AskAnswer id={askId} />}
-      <textarea rows={2} value={text} placeholder={`A message to this session (${SEND_KEY_HINT})`} onChange={(e) => setText(e.target.value)} onKeyDown={onSendKey(sendMsg, !text.trim())} />
+      <textarea rows={2} value={text} placeholder={`A message to this session (${sendKeyHint()})`} onChange={(e) => setText(e.target.value)} onKeyDown={onSendKey(sendMsg, !text.trim())} />
       <RunWithPicker box={w.machine} value={rw} onChange={setRw} compact />
-      <div className="of-acts"><button data-act="msg" disabled={!text.trim()} onClick={sendMsg} title={SEND_KEY_HINT}>Send a message</button></div>
+      <div className="of-acts"><button data-act="msg" disabled={!text.trim()} onClick={sendMsg} title={sendKeyHint()}>Send a message</button></div>
       {note && <p className="muted small">{note}</p>}
     </>
   );
