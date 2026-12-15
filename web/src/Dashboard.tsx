@@ -12,7 +12,7 @@ import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachin
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
 import { StartDialog, type StartKind } from "./StartDialog";
-import { HomeSide, PersonalHome } from "./PersonalHome";
+import { HomeNeeds, HomeSide, PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
@@ -314,7 +314,8 @@ export function Dashboard() {
   ).sort((a, b) => b[1].costUsd - a[1].costUsd);
 
   // Personal header (dec:741): what waits for the owner and what runs, personal work only
-  const needsYou = (inbox ?? []).filter((i) => waits(i) && isPersonal(i)).length;
+  const [homeNeeds, setHomeNeeds] = useState(0); // HomeNeeds, drawn in Personal only
+  const needsYou = personal ? homeNeeds : (inbox ?? []).filter((i) => waits(i) && isPersonal(i)).length;
   const myRunning = inView("personal", runs ?? []).filter((r) => r.status === "running").length;
   const menuTabs: TabEntry[] = [
     { id: "home", label: "Home", badge: needsYou > 0 && <span className="count">{needsYou}</span> },
@@ -437,6 +438,7 @@ export function Dashboard() {
         {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
+      {personal && <HomeNeeds onCount={setHomeNeeds} />}
       <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} personal={personal} />
 
       <TabHold />
@@ -447,13 +449,14 @@ export function Dashboard() {
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && !t.closest("button, a, input, select, textarea")) closeItems(); } : undefined}>
-        <div className="chips" hidden={tab === "home"}>
+{tab !== "home" && (
+                <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
               {w.id} <span className="muted">{w.sessions}</span>
             </button>
           ))}
-        </div>
+        </div>)}
         {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} />}
         {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (

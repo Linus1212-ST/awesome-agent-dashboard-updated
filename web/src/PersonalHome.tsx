@@ -30,6 +30,15 @@ function useHomeTasks() {
   return { tasks, loading: marks === null || runs === null || sessions === null };
 }
 
+// The header's "need you" count in Personal: the Home tasks that wait for the owner, the same number Home shows (it read
+// personal inbox items before, so Home said "1 needs you" while the header said "0 need you"). Draws nothing.
+export function HomeNeeds({ onCount }: { onCount: (n: number) => void }) {
+  const { tasks } = useHomeTasks();
+  const n = tasks.filter((t) => t.state === "needs").length;
+  useEffect(() => onCount(n), [n]);
+  return null;
+}
+
 export function PersonalHome() {
   const { tasks, loading } = useHomeTasks();
   return <HomeView tasks={tasks} loading={loading} />;
