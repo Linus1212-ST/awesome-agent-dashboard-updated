@@ -3,7 +3,7 @@ import { announce } from "./announce";
 import { useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PcText } from "./FileView";
-import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, type InboxItem, type Plan, type Session } from "./data";
+import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, setTemp, tempGroup, type InboxItem, type Plan, type Session } from "./data";
 import { MissedLine } from "./Missed";
 import { relPath, tmpFolderOf, versionFolderOf } from "./planCheck";
 import { dotState, isSaved, nextTodo, step, swipeDir } from "./phone";
@@ -37,6 +37,7 @@ const STATUS = {
   delivered: "delivered",
   closed: "closed",
   held: "on hold",
+  temp: "temp, kept for later (not counted)",
 };
 
 // a review closed by the owner's bare ok / approved / cancel shows that status (the owner, 2026-11-29)
@@ -45,6 +46,7 @@ export const statusText = (i: InboxItem) =>
   cancelPending(i) ? "failed" : i.kind === "result" && i.status === "closed" && i.verdict ? i.verdict : STATUS[i.status];
 
 export const isWaiting = (i: InboxItem) => i.status === "open";
+export const isTemp = (i: InboxItem) => i.status === "temp";
 
 // A question asked on a review (inbox_ask review=<result id>) is listed inside that review card, not as its own inbox
 // message (the owner, 2026-11-28: "the question will listed inside the review/report if it is belong to this review,
@@ -82,12 +84,13 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
     return size(i).some(isWaiting) || reviewQuestions(i, items).some(isWaiting);
   }
   const sorted = [...items].filter(head)
-    .sort((a, b) => Number(rowWaits(b)) - Number(rowWaits(a)));
+    .sort((a, b) => Number(rowWaits(b)) - Number(rowWaits(a)) || Number(isTemp(a)) - Number(isTemp(b)));
   return (
     <ul className="list">
       {sorted.map((i) => (
         <li key={i.id} className={i.id === picked ? "row on" : "row"} data-kind={i.kind} onClick={() => onPick(i.id)}>
           <span className={rowWaits(i) ? "dot wait" : "dot"} />
+          {isTemp(i) && <span className="tag" data-temp-row>temp</span>}
           <div className="grow">
             <div className="title"><KindTag item={i} /><Topic item={i} />{size(i).length > 1 ? `${size(i).length} questions: ` : ""}{i.title}
               {reviewQuestions(i, items).length > 0 && !cancelPending(i) && (
@@ -348,6 +351,37 @@ function HoldBox({ item, items, plan }: { item: InboxItem; items: InboxItem[]; p
     </div>
   );
 }
+// Temp (the owner, 2026-12-15, data.ts setTemp): keep the message for later, out of every count; Bring back makes it wait again.
+export function TempBox({ item, items }: { item: InboxItem; items: InboxItem[] }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const group = tempGroup(item, items);
+  const canTemp = group.some((q) => q.status === "open" && !q.withdrawn) && !cancelPending(item);
+  const temp = group.some(isTemp);
+  if (!canTemp && !temp) return null;
+  async function go(back: boolean) {
+    setBusy(true);
+    try {
+      await setTemp(item, items, back);
+    } catch (e) {
+      setError(String((e as { code?: string }).code ?? e));
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="actions" data-temp-box>
+      {temp ? (
+        <>
+          <span className="small wait-fg"><b>Temp</b>: kept for later {ago(group.find(isTemp)?.temp?.at ?? item.createdAt)}, not counted, nothing sent</span>
+          <button disabled={busy} onClick={() => go(true)}>Bring back</button>
+        </>
+      ) : (
+        <button disabled={busy} onClick={() => go(false)} title="Keep this message for later: it stays here, out of every count">Temp (keep for later)</button>
+      )}
+      {error && <p className="bad small">{error}</p>}
+    </div>
+  );
+}
 export function HeldNote({ item, items }: { item: InboxItem; items: InboxItem[] }) {
   const qs = heldFor(item, items);
   const [error, setError] = useState("");
@@ -481,7 +515,8 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
         </>
       )}
       {!open && q.status === "closed" && q.closedWhy && <p className="small muted" data-closed-why>closed: {q.closedWhy}</p>}
-      {!open && !(q.status === "closed" && q.closedWhy) && (
+      {isTemp(q) && <p className="small wait-fg" data-temp>temp: kept for later, not counted; Bring back to answer</p>}
+      {!open && !isTemp(q) && !(q.status === "closed" && q.closedWhy) && (
         <p className="small ok-fg">sent: {[q.answer?.choice, q.answer?.text].filter(Boolean).join(" · ") || "no answer"}</p>
       )}
       {(q.thread ?? []).length > 0 && (
@@ -634,7 +669,8 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
         )}
       </p>
 
-      {plan && item.planId === plan.id && <HoldBox item={item} items={items.length ? items : [item]} plan={plan} />}
+      <TempBox item={item} items={items.length ? items : [item]} />
+      {plan && item.planId === plan.id && !isTemp(item) && <HoldBox item={item} items={items.length ? items : [item]} plan={plan} />}
       {item.withdrawn && (
         <p className="small" data-withdrawn>
           <b>Withdrawn</b> by the session {ago(item.withdrawn.at)}: {item.withdrawn.reason}

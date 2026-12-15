@@ -87,7 +87,8 @@ export type InboxItem = {
   // parts, and the header the bridge measured from the run (runId, startedAt, seconds, at)
   report?: ResultReport;
   reviewId?: string; // a question asked on this result: listed inside the review card, answered and sent once
-  status: "open" | "answered" | "delivering" | "delivered" | "closed" | "held";
+  status: "open" | "answered" | "delivering" | "delivered" | "closed" | "held" | "temp";
+  temp?: { at: string } | null; // kept for later by the owner: stays in the inbox, never counted as waiting (setTemp)
   held?: { phase: string; at: string; from: string } | null; // on hold until the plan moves to phase (holdQuestions)
   unheld?: { phase: string; at: string; from: string; back: string }; // the bridge opened it again on that phase move
   closedWhy?: string; // why the bridge closed it, as shown on the card (a cancelled review closes its questions)
@@ -514,13 +515,13 @@ export function withFullParts(v: PlanVersion): PlanVersion {
     leftover: p.leftover ?? [], steps: p.steps ?? [] } };
 }
 // only the items still open, answered or being delivered; the rest behind Show more (usePager)
-export const INBOX_LIVE = ["open", "answered", "delivering"];
+export const INBOX_LIVE = ["open", "answered", "delivering", "temp"];
 // The owner, 2026-12-01: "question để trong review cha đi chứ tại sao lại hide luôn cả review chưa done vậy?": the
 // newest PAGE, plus every open item, every review not done and the review of every question shown, however old. A
 // question whose review is not loaded would be listed as its own message (Inbox.tsx inReview).
 export function inboxShown(live: InboxItem[]): InboxItem[] {
   const top = new Set(newestFirst(live, "createdAt").slice(0, PAGE).map((i) => i.id));
-  return live.filter((i) => top.has(i.id) || i.status === "open" || i.kind === "result");
+  return live.filter((i) => top.has(i.id) || i.status === "open" || i.status === "temp" || i.kind === "result");
 }
 // the reviews of the questions shown that are not in rows (already delivered or closed): read by id
 export const missingParents = (rows: InboxItem[]): string[] =>
@@ -590,6 +591,20 @@ export async function holdQuestions(item: InboxItem, qs: InboxItem[], phase: str
 // The owner's "Bring back now" (2026-12-14): one held question waits for the owner again at once, without the phase move.
 export const unholdQuestion = (q: InboxItem) =>
   updateDoc(doc(db, "inbox", q.id), { status: "open", held: null, unheld: { ...q.held!, back: new Date().toISOString() } });
+// The owner, 2026-12-15: "the inbox need a status change as temp, so the inbox message still there and no count for
+// them, the purpose is I want to keep the inbox message for later process". Temp moves the message, its batch and the
+// open questions of its review from open to "temp": still listed, never waiting, so no count, no delivery, and the bridge
+// tells a waiting session to stop (inbox.py TEMP). back = true returns them to open, waiting for the owner again.
+export const tempGroup = (item: InboxItem, items: InboxItem[]) => {
+  const ids = new Set([item.id, ...batchOf(item, items).map((q) => q.id),
+    ...items.filter((q) => q.kind === "question" && q.reviewId === item.id).map((q) => q.id)]);
+  return items.some((i) => i.id === item.id) ? items.filter((i) => ids.has(i.id)) : [item];
+};
+export async function setTemp(item: InboxItem, items: InboxItem[], back = false) {
+  const at = new Date().toISOString();
+  for (const q of tempGroup(item, items).filter((x) => x.status === (back ? "temp" : "open") && !x.withdrawn))
+    await updateDoc(doc(db, "inbox", q.id), back ? { status: "open", temp: null } : { status: "temp", temp: { at }, waitReason: null });
+}
 // every held question (few): the plan board counts them per plan
 export const useHeld = () => useCollection<InboxItem>("inbox@held", where("status", "==", "held"));
 // Close or reopen a plan: only the owner, on the page (2026-11-09, choice "Only you"). Closed is a label; nothing on

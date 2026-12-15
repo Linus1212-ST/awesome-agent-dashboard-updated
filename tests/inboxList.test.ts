@@ -17,4 +17,21 @@ describe("inbox list", () => {
     expect(html.indexOf("t 2")).toBeLessThan(html.indexOf("t 1"));
     expect(html).not.toContain("t 4"); // a batch shows as one row
   });
+  // the owner, 2026-12-15: "status change as temp, so the inbox message still there and no count for them"
+  it("keeps a temp row listed, tagged, after the waiting rows and with no waiting dot", () => {
+    const html = renderToString(createElement(InboxList, { items: [item("5", "temp"), item("6", "open")], onPick: () => undefined }));
+    expect(html).toContain("t 5");
+    expect(html).toContain("data-temp-row");
+    expect(html.indexOf("t 6")).toBeLessThan(html.indexOf("t 5"));
+    expect(html.match(/dot wait/g)?.length).toBe(1);
+  });
+  it("never counts a temp item as waiting, and always loads it", async () => {
+    const { isWaiting } = await import("../web/src/Inbox");
+    const { INBOX_LIVE, inboxShown, PAGE } = await import("../web/src/data");
+    expect(isWaiting(item("7", "temp"))).toBe(false);
+    expect(INBOX_LIVE).toContain("temp");
+    const many = Array.from({ length: PAGE + 3 }, (_, n) => item(String(n + 10), "delivered", { createdAt: `2026-12-1${n % 10}T00:00:${String(n).padStart(2, "0")}Z` }));
+    const old = item("8", "temp", { createdAt: "2026-01-01T00:00:00Z" });
+    expect(inboxShown([...many, old] as never).some((i) => i.id === "8")).toBe(true);
+  });
 });

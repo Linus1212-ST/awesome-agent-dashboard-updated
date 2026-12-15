@@ -950,6 +950,10 @@ CANCELLED = "you cancelled its review"
 # (data.ts holdQuestions); held is not waiting, so nothing is delivered and no session re-asks it. When the owner moves
 # the plan to that phase, the bridge opens them again (release_held, called from plan_version's phase move).
 HELD = "held"
+# The owner, 2026-12-15: "the inbox need a status change as temp, so the inbox message still there and no count for
+# them, the purpose is I want to keep the inbox message for later process". The page sets "temp" (data.ts setTemp):
+# not waiting, so nothing is delivered; a waiting session stops; a re-ask is refused; Bring back opens it again.
+TEMP = "temp"
 
 
 def release_held(store, plan_id: str, phase: str) -> list[str]:
@@ -1729,7 +1733,7 @@ class Inbox:
         item = self.store.get(f"inbox/{item_id}")
         if not item or item.get("kind") != "question":
             return f"No question {item_id}."
-        if item.get("status") != "open":
+        if item.get("status") not in ("open", TEMP):
             return "Not withdrawn: the owner already answered it (status " + str(item.get("status")) + ")."
         plan = self.store.get(f"plans/{item['planId']}") if item.get("planId") else None
         if self.session_id not in (item.get("sessionId"), (plan or {}).get("sessionId")):
@@ -1785,7 +1789,7 @@ class Inbox:
             return f"No question {item_id}."
         if item.get("sessionId") != self.session_id:
             return "Only the session that asked can redraw its question."
-        if item.get("status") != "open":
+        if item.get("status") not in ("open", TEMP):
             return "The question is already answered; ask a new one instead."
         opts = [dict(o) for o in item.get("options") or []]
         changed = []
@@ -1936,6 +1940,9 @@ def repeat_of(store, plan_id: str, titles: list[str]) -> str:
     for item in store.where("inbox", "planId", plan_id):
         if item.get("kind") != "question" or item.get("withdrawn"):
             continue
+        if item.get("status") == TEMP and any(starts(same_title(item.get("title", "")).split(), w) for w in want):
+            return (f'Not asked: the owner kept "{item.get("title", "")}" (id {item["id"]}) as temp, for later; the '
+                    'answer comes to this plan when the owner gives it. Never ask it again.')
         if item.get("status") == HELD and any(starts(same_title(item.get("title", "")).split(), w) for w in want):
             return (f'Not asked: the owner put "{item.get("title", "")}" (id {item["id"]}) on hold until the '
                     f'{(item.get("held") or {}).get("phase", "")} phase; it comes back to the owner then. Never ask it again.')
@@ -2165,6 +2172,10 @@ def server(slog=None):
                     return "\n".join([*texts, *([note] if note else []), *extra])
             if any(x.get("closedWhy") == CANCELLED for x in items):
                 return "The owner cancelled the review: its questions are closed, nothing to do."
+            temp = next((x for x in items if x.get("status") == TEMP), None)
+            if temp:
+                return (f'The owner kept "{temp.get("title", "")}" (id {temp["id"]}) as temp, for later: stop waiting, '
+                        "nothing to do now; the answer comes by resume when the owner gives it.")
             held = next((x for x in items if x.get("status") == HELD), None)
             if held:
                 return (f'The owner put "{held.get("title", "")}" (id {held["id"]}) and its review on hold until the '
