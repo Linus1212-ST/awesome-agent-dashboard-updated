@@ -18,11 +18,15 @@ const yesterday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export function LocalSearch({ onPick, known }: { onPick: (id: string) => void; known: Set<string> }) {
+// The owner (2026-12-15): "search in history has given the result but cannot access to that session". Every hit opens
+// its session: onPick reads one older than the list by its id; false = the session is not synced, said on the hit.
+export function LocalSearch({ onPick }: { onPick: (id: string) => Promise<boolean> }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | string | null>(null);
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<Set<string>>(new Set());
+  const open = (id: string) => onPick(id).then((ok) => { if (!ok) setMissing((m) => new Set(m).add(id)); });
   async function go() {
     if (!q.trim()) return;
     setBusy(true);
@@ -48,14 +52,13 @@ export function LocalSearch({ onPick, known }: { onPick: (id: string) => void; k
         <ul className="list hits">
           {hits.length === 0 && <li className="muted small">No match.</li>}
           {hits.map((h) => (
-            <li key={h.session} className="row" onClick={() => known.has(h.session) && onPick(h.session)}
-              title={known.has(h.session) ? "Open this session" : "Not in the session list (older than the list keeps)"}>
+            <li key={h.session} className="row" onClick={() => open(h.session)} title="Open this session">
               <div className="grow">
                 <div className="title">{h.who === "claude" && <span className="muted">Claude: </span>}{h.prompt.split("\n")[0].slice(0, 120)}</div>
                 <div className="muted small">
                   {h.box} · {h.project} · turn {h.turn} of {h.turns} · {h.at ? dd(h.at) : ""} · {h.exact ? "word for word" : `meaning ${h.meaning.toFixed(2)}`}
-                  {!known.has(h.session) && <> · {h.session.slice(0, 8)}</>}
                 </div>
+                {missing.has(h.session) && <div className="bad small">Not synced to the dashboard: session {h.session}</div>}
               </div>
             </li>
           ))}

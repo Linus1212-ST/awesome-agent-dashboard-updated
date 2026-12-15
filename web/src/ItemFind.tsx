@@ -32,6 +32,8 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     const s = shown();
     s.forEach((r, i) => r.classList.toggle("at", i === at));
     s[at]?.scrollIntoView({ block: "nearest" });
+    // the mark on the last row shows the end of the list too, so its Load 10 more row comes on screen (MoreRow)
+    if (list && s.length && at === s.length - 1) list.querySelector(".more-row")?.scrollIntoView({ block: "nearest" });
   });
   function keys(e: React.KeyboardEvent) {
     const n = shown().length;

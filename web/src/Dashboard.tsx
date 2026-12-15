@@ -9,7 +9,7 @@ import { SettingsSide, SettingsView } from "./Settings";
 import { OfficeTab } from "./OfficeTab";
 import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
-import { auth } from "./firebase";
+import { auth, db } from "./firebase";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
@@ -20,7 +20,7 @@ import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
 import { FileViewer, PcText } from "./FileView";
 import { SpendChart } from "./Charts";
-import { useSource } from "./fs";
+import { doc, getDoc, useSource } from "./fs";
 import { UsageCheck } from "./UsageCheck";
 import { summary } from "./bridgeHealth";
 import { HealthPanel, HealthPill, useBridges } from "./Health";
@@ -74,11 +74,30 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const dedupe = <T extends { id: string }>(rows: T[]) => rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) === i);
 
 // Show more: the next 10 older rows, one read each, never a listener (the owner's words, 2026-11-13).
+// The owner (2026-12-15): "the load more is not accessible in the popup, must have an action that at the end of the list
+// showed on screen, load 10 more". In the item popup the row loads the next 10 by itself when it comes on screen (a
+// scroll, Ctrl + Down or the Down mark reaching the last row). It loads again only after it left the screen and came back,
+// so a short or searched list never chains reads; there the row is a button (Tab then Enter, or a press).
 function MoreRow<T>({ pager, what }: { pager: Pager<T>; what: string }) {
+  const at = useRef<HTMLLIElement>(null);
+  const now = useRef(pager);
+  now.current = pager; // the observer calls the pager of the last draw (its more() reads after the last page read)
+  useEffect(() => {
+    const el = at.current;
+    if (!el || pager.done || !el.closest(".items-pop")) return;
+    const seen = new IntersectionObserver(([e]) => {
+      const p = now.current;
+      if (e.isIntersecting && !p.loading && !p.done && el.checkVisibility?.()) p.more();
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [pager.done]);
   if (pager.done) return <li className="muted small">{pager.pages ? `no older ${what}` : ""}</li>;
   return (
-    <li className="row muted small" onClick={pager.more}>
-      {pager.loading ? "loading" : `Show more ${what} (10 older, 10 reads)`}
+    <li ref={at} className="more-row">
+      <button className="load-more-btn" disabled={pager.loading} onClick={pager.more}>
+        {pager.loading ? "loading" : `Load 10 more ${what}`}
+      </button>
     </li>
   );
 }
@@ -96,7 +115,21 @@ export function Dashboard() {
   const morePlans = usePager<Plan>("plans", "updatedAt", livePlans);
   // every list newest first (the owner's words, 2026-11-14: "I want ordering from latest to older from every where
   // listing session or messages")
-  const sessions = liveSessions ? newestFirst(dedupe([...liveSessions, ...moreSessions.rows]), "lastAt") : null;
+  // The owner (2026-12-15): "search in history has given the result but cannot access to that session and need to look
+  // after all list popup". A search hit older than the list is read by its id (one read) and opened; it joins the list.
+  const [readSessions, setReadSessions] = useState<Session[]>([]);
+  const sessions = liveSessions ? newestFirst(dedupe([...liveSessions, ...moreSessions.rows, ...readSessions]), "lastAt") : null;
+  const openSession = async (id: string): Promise<boolean> => {
+    if (!(sessions ?? []).some((s) => s.id === id)) {
+      const s = await getDoc(doc(db, "sessions", id)).catch(() => null);
+      if (!s?.exists()) return false;
+      const row = s.data() as Session;
+      setReadSessions((r) => [...r.filter((x) => x.id !== id), row]);
+    }
+    setWt("all");
+    setPicked(id);
+    return true;
+  };
   const source = useSource(); // which bridges answer now (fs.ts)
   const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
@@ -502,7 +535,7 @@ export function Dashboard() {
         ) : (
         <>
         <div className="pad">
-          <LocalSearch onPick={setPicked} known={new Set(sessions.map((s) => s.id))} />
+          <LocalSearch onPick={openSession} />
         </div>
         <ul className="list">
           {shown.map((s) => (
