@@ -152,8 +152,17 @@ export function tabHolder(ms = HOLD_MS) {
   };
 }
 
-// the number badges: the first 9 sections in page order get 1 to 9; the rest get none (one key reaches 9)
-export const badges = <T>(secs: T[]): [T, number][] => secs.slice(0, 9).map((s, i) => [s, i + 1]);
+// the number badges, one page of 9 at a time. Q8 (the owner, 2026-12-15, pick "A: popup, one key each": "do 1 to 9 as
+// one page, transverse through page with left + right arrow"): page 0 holds sections 1 to 9 in page order, page 1 the
+// next 9, each numbered 1 to 9 again
+export const PAGE = 9;
+export const pages = (n: number) => Math.max(1, Math.ceil(n / PAGE));
+export const badges = <T>(secs: T[], page = 0): [T, number][] => secs.slice(page * PAGE, page * PAGE + PAGE).map((s, i) => [s, i + 1]);
+// Right goes to the next page and Left to the one before; past the last page it goes round to the first, and back
+export const pageStep = (page: number, n: number, by: 1 | -1) => nextAt(page, pages(n), by);
+// the arrow pressed while the popup shows: Right 1, Left -1, else 0 (no Ctrl, Alt or Cmd)
+export const arrowPage = (e: Key): -1 | 0 | 1 =>
+  e.ctrlKey || e.altKey || e.metaKey ? 0 : e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
 
 // the number pressed while the badges show: 1 to 9 on the top row or the number pad, no Ctrl, Alt or Cmd; else 0
 export function numberKey(e: Key): number {

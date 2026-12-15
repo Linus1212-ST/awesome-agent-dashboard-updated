@@ -654,3 +654,14 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
   background: #ffd400; color: #111; font-weight: 700; vertical-align: middle;
 }
 .tab-hold-hint { font-size: 0.875rem; }
+
+/* Q8 (the owner, 2026-12-15, pick "A: popup, one key each", "do 1 to 9 as one page, transverse through page with left
+   + right arrow"): the held Tab's popup of section heads, 9 to a page */
+.tab-hold-back { z-index: 58; }
+.tab-hold-pop { z-index: 59; padding: 0.75rem 1rem; }
+.tab-hold-pop-head { font-size: 0.875rem; margin-bottom: 0.5rem; }
+.tab-hold-list { list-style: none; margin: 0; padding: 0; }
+.tab-hold-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; padding: 0.25rem 0.25rem; border: none; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.tab-hold-row:hover { background: var(--accent-bg); }
+.tab-hold-key { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 1.6em; height: 1.6em; border: 2px solid #ffd400; border-radius: 6px; color: #ffd400; font-weight: 700; }
+.tab-hold-name { min-width: 0; overflow-wrap: anywhere; }

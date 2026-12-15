@@ -96,7 +96,7 @@ describe("two views: the switch key and each view's rows", () => {
     const rows = [{ id: "a" }, { id: "b", personal: true }, { id: "c", personal: "yes" }];
     expect(rows.filter(isPersonal).map((r) => r.id)).toEqual(["b"]);
     expect(inView("personal", rows).map((r) => r.id)).toEqual(["b"]);
-    expect(inView("agent", rows)).toHaveLength(3);
+    expect(inView("agent", rows).map((r) => r.id)).toEqual(["a", "c"]); // Q13: personal work is hidden in Agent governor
     expect(firstTab("personal", "inbox")).toBe("home");
     expect(firstTab("personal", "money")).toBe("money");
     expect(firstTab("agent", "money")).toBe("inbox");

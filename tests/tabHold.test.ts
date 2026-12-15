@@ -1,7 +1,7 @@
 // s8 (the owner, 2026-12-14): "when hold tab I want all section folded, then with this the normal tab will move inside
 // the section" (dec:741); picks (dec:742) "Stay folded" and "Back to its first control".
 import { describe, expect, it } from "vitest";
-import { badges, isPlainTab, loopAt, numberKey, tabHolder } from "../web/src/keyNav";
+import { arrowPage, badges, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }>) =>
   ({ key: "Tab", code: "Tab", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...o });
@@ -39,13 +39,25 @@ describe("hold Tab", () => {
 });
 
 describe("number badges", () => {
-  it("page order gets 1 to 9; a tenth section gets none", () => {
+  it("page order gets 1 to 9; the tenth section is 1 on page 2 (Q8: 1 to 9 as one page)", () => {
     const secs = Array.from({ length: 11 }, (_, i) => `s${i}`);
     const b = badges(secs);
     expect(b.length).toBe(9);
     expect(b[0]).toEqual(["s0", 1]);
     expect(b[8]).toEqual(["s8", 9]);
+    expect(badges(secs, 1)).toEqual([["s9", 1], ["s10", 2]]);
     expect(badges(["top", "a"])).toEqual([["top", 1], ["a", 2]]);
+    expect([pages(0), pages(9), pages(10), pages(19)]).toEqual([1, 1, 2, 3]);
+  });
+  it("Left and Right turn the page, round the ends; other keys and Ctrl + arrow do not", () => {
+    expect(pageStep(0, 11, 1)).toBe(1);
+    expect(pageStep(1, 11, 1)).toBe(0);
+    expect(pageStep(0, 11, -1)).toBe(1);
+    expect(pageStep(0, 6, 1)).toBe(0);
+    expect(arrowPage(k({ key: "ArrowRight" }))).toBe(1);
+    expect(arrowPage(k({ key: "ArrowLeft" }))).toBe(-1);
+    expect(arrowPage(k({ key: "ArrowDown" }))).toBe(0);
+    expect(arrowPage(k({ key: "ArrowRight", ctrlKey: true }))).toBe(0);
   });
   it("1 to 9 on the top row and the number pad; 0, letters and Alt + number are not picks", () => {
     expect(numberKey(k({ key: "3", code: "Digit3" }))).toBe(3);

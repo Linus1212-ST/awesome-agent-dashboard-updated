@@ -22,8 +22,9 @@ export function saveView(v: View) {
 // the one reader of the personal mark: a row without the field is agent work
 // (typed as any object, so the data types need no field until the bridge writes it)
 export const isPersonal = (x: object | null | undefined) => (x as { personal?: unknown } | null | undefined)?.personal === true;
-// the rows a view lists: Personal only its own work; Agent governor every row (the tag marks the personal ones)
-export const inView = <T extends object>(v: View, rows: T[]) => (v === "personal" ? rows.filter(isPersonal) : rows);
+// the rows a view lists: Personal only its own work; Agent governor only the agent work. Q13 (the owner, 2026-12-15,
+// "Personal runs in Agent": "Hide them in Agent"): personal runs, sessions and plans no longer show in Agent governor
+export const inView = <T extends object>(v: View, rows: T[]) => rows.filter((r) => isPersonal(r) === (v === "personal"));
 
 // where a row of the table sits in each view: listed, found by search and marked, or not there
 type Where = "yes" | "search" | "no";
