@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FOLD_EVENT, OPEN_EVENT, PAGE, arrowPage, badges, firstNotDone, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder, HOLD_MS } from "./keyNav";
+import { FOLD_EVENT, OPEN_EVENT, PAGE, arrowPage, badges, digitKey, firstNotDone, stepIndex, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder, HOLD_MS } from "./keyNav";
 
 // s8 (the owner, 2026-12-14): "I'll need hotkey Tab to transverse through sections with smoother and lesser steps
 // action"; "when hold tab I want all section folded, then with this the normal tab will move inside the section"
@@ -19,6 +19,9 @@ import { FOLD_EVENT, OPEN_EVENT, PAGE, arrowPage, badges, firstNotDone, isPlainT
 // a key on a section with sections inside opens it and shows those in the next popup (the same keys and pages);
 // Enter goes into the section itself, Backspace goes back to the popup before. A list of plan steps opens on the
 // page of the first step not done, that row marked.
+// Picks A and B (the owner, 2026-12-15, "Do A and B"): A, a step's key goes straight into the step (no popup of its
+// own sections); B, in a popup that lists steps, "s" and the step's number ("s58") find the step: its page shows with
+// the row marked, and Enter goes into it.
 
 const CONTROL = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable="true"], [tabindex]';
 
@@ -43,8 +46,8 @@ const badgeOn = (p: HTMLElement) => (p.matches("section.sec") ? p.querySelector<
 // a popup (the search, the item list, a dialog) keeps Tab for itself
 const inPopup = (el: Element | null) => !!el?.closest?.("[role=dialog], .key-pop");
 
-type Row = { n: number; title: string; next?: boolean };
-type Mode = { kind: "off" } | { kind: "badges"; count: number; page: number; rows: Row[]; parent: string; back: boolean } | { kind: "inside"; n: number };
+type Row = { n: number; title: string; next?: boolean; match?: boolean };
+type Mode = { kind: "off" } | { kind: "badges"; count: number; page: number; rows: Row[]; parent: string; back: boolean; steps: boolean; find: string | null; found: boolean } | { kind: "inside"; n: number };
 
 // the name a place shows in the popup: a section's head text, or "Top bar"
 // (its text pieces joined by spaces: a step head's chips ran into its name, "Tab splitnew v4")
@@ -64,12 +67,15 @@ const kids = (p: HTMLElement) =>
   [...p.querySelectorAll<HTMLElement>("section.sec")].filter((s) => s.parentElement?.closest("section.sec") === p && (s.checkVisibility?.() ?? true));
 // a plan step's state ("done", "next", ...) read from its head, or null for a section that is no step
 const stateOf = (p: HTMLElement) => p.querySelector(":scope > .sec-wrap > .sec-head [data-step] .step-state")?.textContent?.trim() ?? null;
+// a plan step's id ("s58"), or null for a section that is no step
+const stepOf = (p: HTMLElement) => p.querySelector(":scope > .sec-wrap > .sec-head [data-step]")?.getAttribute("data-step") ?? null;
 
 type Level = { parent: HTMLElement | null; list: HTMLElement[]; page: number };
 
 export function TabHold() {
   const [mode, setMode] = useState<Mode>({ kind: "off" });
   const shown = useRef<HTMLElement[]>([]); // the places of the page shown, in key order, while the popup shows
+  const find = useRef<string | null>(null); // B: the step id typed so far ("s5"), while the popup finds a step
   const levels = useRef<Level[]>([]); // the popups so far: the body's sections, then each sub-list picked
   const pickRef = useRef<(n: number) => void>(() => {});
   const leaveRef = useRef<() => void>(() => {});
@@ -85,7 +91,7 @@ export function TabHold() {
       shown.current = [];
     };
     const leave = () => { clearBadges(); scope.current = null; set({ kind: "off" }); };
-    const leaveAll = () => { levels.current = []; leave(); };
+    const leaveAll = () => { levels.current = []; find.current = null; leave(); };
     const level = () => levels.current[levels.current.length - 1];
 
     // the badges and the popup rows of one page (9 places) of the popup on top
@@ -98,10 +104,12 @@ export function TabHold() {
       for (const [p, n] of numbered) badgeOn(p)?.setAttribute("data-key", String(n));
       shown.current = numbered.map(([p]) => p);
       const mark = lv.parent ? firstNotDone(lv.list.map(stateOf)) : -1;
+      const hit = find.current ? stepIndex(lv.list.map(stepOf), find.current) : -1;
       // the first section of the page shown comes on screen behind the popup, where its badge is
       if (lv.parent) badgeOn(numbered[0]?.[0] ?? lv.parent)?.scrollIntoView({ block: "start" });
       set({ kind: "badges", count: lv.list.length, page: at, parent: lv.parent ? titleOf(lv.parent) : "", back: levels.current.length > 1,
-        rows: numbered.map(([p, n], i) => ({ n, title: titleOf(p), next: at * PAGE + i === mark })) });
+        steps: lv.list.some((p) => stepOf(p) !== null), find: find.current, found: hit >= 0,
+        rows: numbered.map(([p, n], i) => ({ n, title: titleOf(p), next: at * PAGE + i === mark, match: at * PAGE + i === hit })) });
     };
 
     const foldAll = () => {
@@ -121,6 +129,7 @@ export function TabHold() {
     // into a place: the loop of plain Tab goes around its controls
     const goInside = (p: HTMLElement, n: number) => {
       clearBadges();
+      find.current = null;
       levels.current = [];
       scope.current = p;
       const first = controls(p)[0] ?? badgeOn(p);
@@ -135,7 +144,7 @@ export function TabHold() {
       if (!p.matches("section.sec")) return goInside(p, n);
       p.dispatchEvent(new Event(OPEN_EVENT)); // the others stay folded ("Stay folded")
       const sub = kids(p);
-      if (!sub.length) return goInside(p, n);
+      if (!sub.length || stepOf(p) !== null) return goInside(p, n); // A: a step goes straight in
       // the next popup: the sections inside; plan steps open on the page of the first step not done
       const at = Math.max(0, firstNotDone(sub.map(stateOf)));
       levels.current.push({ parent: p, list: sub, page: Math.floor(at / PAGE) });
@@ -153,8 +162,20 @@ export function TabHold() {
 
     const down = (e: KeyboardEvent) => {
       if (kind.current === "badges") {
-        const n = numberKey(e);
         const stop = () => { e.preventDefault(); e.stopPropagation(); };
+        const lv0 = level();
+        // B: "s" starts finding a step by its id; digits add to it, Backspace takes one back, Enter goes in, Esc stops
+        if (find.current !== null && lv0) {
+          const d = digitKey(e);
+          const typed = d ? find.current + d : e.key === "Backspace" ? find.current.slice(0, -1) : null;
+          if (typed !== null) { stop(); find.current = typed || null; const i = stepIndex(lv0.list.map(stepOf), typed); showPage(i >= 0 ? Math.floor(i / PAGE) : lv0.page); return; }
+          if (e.key === "Enter") { stop(); const p = lv0.list[stepIndex(lv0.list.map(stepOf), find.current)]; if (p) { p.dispatchEvent(new Event(OPEN_EVENT)); goInside(p, 0); } return; }
+          if (e.key === "Escape") { stop(); find.current = null; showPage(lv0.page); return; }
+        }
+        if (find.current === null && lv0?.list.some((p) => stepOf(p) !== null) && e.code === "KeyS" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          stop(); find.current = "s"; showPage(lv0.page); return;
+        }
+        const n = numberKey(e);
         if (n) { stop(); if (n <= shown.current.length) pick(n); return; }
         const by = arrowPage(e);
         const lv = level();
@@ -227,15 +248,20 @@ export function TabHold() {
           <div className="key-pop tab-hold-pop" aria-label={mode.parent || "Sections"}>
             <div className="tab-hold-pop-head muted">
               {mode.parent ? <><b className="tab-hold-parent">{mode.parent}</b> · </> : "Sections · "}{mode.count}{many > 1 ? ` · page ${mode.page + 1} of ${many} · ← → pages` : ""} · press the key to open one
-              {mode.parent ? " · Enter opens this section" : ""}{mode.back ? " · Backspace back" : ""} · Esc closes
+              {mode.parent ? " · Enter opens this section" : ""}{mode.back ? " · Backspace back" : ""}{mode.steps ? " · s + number finds a step" : ""} · Esc closes
             </div>
+            {mode.find !== null && (
+              <div className="tab-hold-find" role="status">
+                Find step: <b>{mode.find}</b>{mode.found ? " · Enter opens it" : mode.find.length > 1 ? " · no such step" : " · type its number"} · Backspace deletes · Esc stops
+              </div>
+            )}
             <ol className="tab-hold-list">
               {mode.rows.map((r) => (
-                <li key={r.n} className={r.next ? "tab-hold-next" : undefined}>
+                <li key={r.n} className={r.match ? "tab-hold-next tab-hold-match" : r.next && mode.find === null ? "tab-hold-next" : undefined}>
                   <button type="button" tabIndex={-1} className="tab-hold-row" onMouseDown={(e) => e.preventDefault()} onClick={() => pickRef.current(r.n)}>
                     <span className="tab-hold-key">{r.n}</span>
                     <span className="tab-hold-name">{r.title}</span>
-                    {r.next && <span className="tab-hold-mark">first not done</span>}
+                    {r.match ? <span className="tab-hold-mark">found · Enter</span> : r.next && mode.find === null && <span className="tab-hold-mark">first not done</span>}
                   </button>
                 </li>
               ))}

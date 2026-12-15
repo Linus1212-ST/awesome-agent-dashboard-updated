@@ -204,6 +204,13 @@ export const badges = <T>(secs: T[], page = 0): [T, number][] => secs.slice(page
 // the row a sub-list opens on (the owner, 2026-12-15: "default page at the first not done step"): the first plan step
 // whose state is not "done"; -1 when the list has no step left to do (it then opens on page 1)
 export const firstNotDone = (states: (string | null)[]) => states.findIndex((s) => s !== null && s !== "done");
+// B (the owner, 2026-12-15, "Do A and B"): the row of the step whose id was typed ("s58" finds s58, any case); -1 none
+export const stepIndex = (ids: (string | null)[], typed: string) => ids.findIndex((id) => id !== null && id.toLowerCase() === typed.toLowerCase());
+// a digit 0 to 9 on the top row or the number pad, no Ctrl, Alt or Cmd; else ""
+export function digitKey(e: Key): string {
+  if (e.ctrlKey || e.altKey || e.metaKey) return "";
+  return /^(?:Digit|Numpad)([0-9])$/.exec(e.code ?? "")?.[1] ?? "";
+}
 // Right goes to the next page and Left to the one before; past the last page it goes round to the first, and back
 export const pageStep = (page: number, n: number, by: 1 | -1) => nextAt(page, pages(n), by);
 // the arrow pressed while the popup shows: Right 1, Left -1, else 0 (no Ctrl, Alt or Cmd)

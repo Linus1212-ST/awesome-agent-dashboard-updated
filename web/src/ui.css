@@ -677,3 +677,6 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .tab-hold-parent { color: var(--fg); }
 .tab-hold-next .tab-hold-row { outline: 2px solid #ffd400; outline-offset: -2px; }
 .tab-hold-mark { margin-left: auto; flex: none; font-size: 0.875rem; color: #ffd400; }
+/* B (the owner, 2026-12-15, "Do A and B"): the step being found by its id */
+.tab-hold-find { margin: 0 0 0.5rem; font-size: 0.875rem; }
+.tab-hold-find b { color: #ffd400; }

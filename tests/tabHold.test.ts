@@ -1,7 +1,7 @@
 // s8 (the owner, 2026-12-14): "when hold tab I want all section folded, then with this the normal tab will move inside
 // the section" (dec:741); picks (dec:742) "Stay folded" and "Back to its first control".
 import { describe, expect, it } from "vitest";
-import { arrowPage, badges, firstNotDone, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder } from "../web/src/keyNav";
+import { arrowPage, badges, digitKey, firstNotDone, stepIndex, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }>) =>
   ({ key: "Tab", code: "Tab", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...o });
@@ -53,6 +53,15 @@ describe("number badges", () => {
     expect(firstNotDone([null, null, "done", "done", "running", "next"])).toBe(4);
     expect(firstNotDone([null, "done", "done"])).toBe(-1); // all done: page 1
     expect(Math.floor(firstNotDone([...Array(57).fill("done"), "next", ...Array(42).fill("next")]) / 9)).toBe(6); // 100 steps: page 7
+  });
+  it("B: s and a number find a step by its id; digits 0 to 9 type, Ctrl + digit does not", () => {
+    const ids = [null, null, "s1", "s2", "s58"];
+    expect(stepIndex(ids, "s58")).toBe(4);
+    expect(stepIndex(ids, "S2")).toBe(3);
+    expect(stepIndex(ids, "s5")).toBe(-1);
+    expect(digitKey(k({ key: "0", code: "Digit0" }))).toBe("0");
+    expect(digitKey(k({ key: "7", code: "Numpad7" }))).toBe("7");
+    expect(digitKey(k({ key: "1", code: "Digit1", ctrlKey: true }))).toBe("");
   });
   it("Left and Right turn the page, round the ends; other keys and Ctrl + arrow do not", () => {
     expect(pageStep(0, 11, 1)).toBe(1);
