@@ -424,7 +424,7 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .step-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .step-card { min-width: 0; overflow-wrap: break-word; }
 .board-box, .run-report, .result-report, .stepcheck, .src-open, .file-change { overflow-wrap: break-word; }
-textarea, .resize-box, .quote, .diff, .src-lines, .viewer-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea, .resize-box, .quote, .diff, .src-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 textarea, input, select { max-width: 100%; }
 /* Phones draw no resize corner: phoneBox.ts sizes each text box to its text, up to 40% of the visible screen (the
    owner, 2026-12-08: "on mobile the input textbox is not resize, I need to place it on the screen good enough to stay
