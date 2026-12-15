@@ -1,6 +1,6 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from "./fs";
 import { db } from "./firebase";
-import { removeRows } from "./storeData";
+import { newTrashId, removeRows, TRASH_COLLS } from "./storeData";
 
 // Delete a record with its linked records (the owner's choice, 2026-11-03: "Also delete the linked records, after
 // showing a list to confirm"). Links go down only: a session to its runs, plans, inbox items and heartbeat; a run to
@@ -69,8 +69,15 @@ export async function stopRunning(list: Linked[]) {
   }
 }
 
-export async function deleteRecords(paths: string[]) {
+// Not forever: the record and its linked records go to one trash entry (the owner, 2026-12-15: "Xoá mềm có thùng rác 7
+// ngày cho các bảng moneyEntries, plans, records, inbox"; "có option xóa vĩnh viễn"), when the record is of those.
+export async function deleteRecords(paths: string[], o: { forever?: boolean; label?: string } = {}) {
   const by = new Map<string, string[]>();
   for (const p of paths) by.set(p.split("/")[0], [...(by.get(p.split("/")[0]) ?? []), p]);
-  for (const [name, ps] of by) await removeRows(name, ps);
+  const soft = !o.forever && inTrash(paths);
+  const trash = soft ? newTrashId() : undefined;
+  for (const [name, ps] of by) await removeRows(name, ps, o.forever ? { forever: true } : soft ? { trash, label: o.label } : {});
 }
+
+// a delete goes to the trash, whole, when any of its records is of a trash collection
+export const inTrash = (paths: string[]) => paths.some((p) => TRASH_COLLS.has(p.split("/")[0]));

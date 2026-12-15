@@ -3,7 +3,8 @@ import { nf } from "./fmt";
 import { useUpKey, type QueryDocumentSnapshot } from "./fs";
 import { Clamp } from "./Clamp";
 import { MoreMenu } from "./MoreMenu";
-import { COLLECTIONS, countAll, listPage, removeRows, type Row } from "./storeData";
+import { COLLECTIONS, countAll, listPage, removeRows, TRASH_COLLS, type Row } from "./storeData";
+import { TrashView } from "./Trash";
 
 const kb = (n: number) => (n < 1024 ? n + " B" : (n / 1024).toFixed(1) + " KB");
 const cell = (v: unknown) => {
@@ -45,7 +46,13 @@ export function StorageSide({ picked, onPick }: { picked: string; onPick: (name:
 }
 
 export function StorageView({ name }: { name: string }) {
+  return name === "trash" ? <TrashView /> : <CollectionView name={name} />;
+}
+
+function CollectionView({ name }: { name: string }) {
   const c = COLLECTIONS.find((x) => x.name === name)!;
+  const soft = TRASH_COLLS.has(name);
+  const [forever, setForever] = useState(false); // the owner's "có option xóa vĩnh viễn" (2026-12-15)
   const [rows, setRows] = useState<Row[]>([]);
   const [last, setLast] = useState<QueryDocumentSnapshot | undefined>();
   const [more, setMore] = useState(false);
@@ -86,12 +93,14 @@ export function StorageView({ name }: { name: string }) {
 
   async function remove() {
     const note = c.bridge ? " The bridge will not write them again." : "";
-    if (!window.confirm(`Delete ${picked.length} documents from ${name}?${note} This cannot be undone.`)) return;
+    const toTrash = soft && !forever;
+    if (!window.confirm(toTrash ? `Move ${picked.length} documents from ${name} to the Trash for 7 days?`
+      : `Delete ${picked.length} documents from ${name} forever?${note} This cannot be undone.`)) return;
     setBusy(true);
     try {
-      await removeRows(name, picked.map((r) => r.path));
+      await removeRows(name, picked.map((r) => r.path), toTrash ? { label: `${picked.length} from ${c.label}` } : { forever: true });
       setRows((rs) => rs.filter((r) => !sel.has(r.path)));
-      setMsg(`Deleted ${picked.length} documents (${kb(picked.reduce((a, r) => a + r.bytes, 0))}).`);
+      setMsg(`${toTrash ? "Moved to the Trash" : "Deleted"}: ${picked.length} documents (${kb(picked.reduce((a, r) => a + r.bytes, 0))}).`);
       setSel(new Set());
     } catch (e) {
       setMsg(String((e as { code?: string }).code ?? e));
@@ -108,8 +117,13 @@ export function StorageView({ name }: { name: string }) {
       </p>
       <div className="actions">
         <button className="primary" disabled={busy || picked.length === 0} onClick={remove}>
-          Delete {picked.length || ""} selected
+          {soft && !forever ? "Move to Trash" : "Delete"} {picked.length || ""} selected
         </button>
+        {soft && (
+          <label className="small">
+            <input type="checkbox" checked={forever} onChange={(e) => setForever(e.target.checked)} /> forever (skip the Trash)
+          </label>
+        )}
         {msg && <span className="small">{msg}</span>}
       </div>
       <table className="store">

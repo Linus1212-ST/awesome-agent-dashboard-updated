@@ -53,15 +53,20 @@ KINDS = {
 }
 
 
-# never served, even inside WORK_ROOTS: env files, keys, credentials
-SECRET_NAMES = (".env", "id_rsa", "id_ed25519", "credentials", ".npmrc", ".netrc", ".pypirc")
+# never served, even inside WORK_ROOTS: env files, keys, credentials. Widened 2026-12-15 (the owner's "có" to "Vá bộ
+# lọc file bí mật"): Claude's own sign-in (.credentials.json, .claude.json), git and Cloudflare secrets, cloud keys.
+SECRET_NAMES = (".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "credentials", ".credentials", ".git-credentials",
+                ".npmrc", ".netrc", ".pypirc", ".dev.vars", ".claude.json", "kubeconfig", ".pgpass", ".htpasswd",
+                "service-account", "service_account")
+SECRET_PARTS = ("adminsdk",)  # firebase-adminsdk-xxxx.json
 LIST_MAX = 500  # entries one folder listing sends (s5 file picker)
 SECRET_EXTS = {".pem", ".key", ".p12", ".pfx", ".keystore", ".jks"}
 
 
 def secret(name: str) -> bool:
     n = os.path.basename(name).lower()
-    return n.startswith(SECRET_NAMES) or os.path.splitext(n)[1] in SECRET_EXTS
+    return (n.startswith(SECRET_NAMES) or os.path.splitext(n)[1] in SECRET_EXTS or any(w in n for w in SECRET_PARTS)
+            or n == "token")  # the bridge's own sign-in file (auth.py) when no key store
 
 
 # a text file a run named outside WORK_ROOTS is never served under a name like these (allow_named)
@@ -117,8 +122,21 @@ def firebase_verifier(project_id: str, owner_email: str):
         if not (owner_email and c.get("email") == owner_email and c.get("email_verified") is True
                 and (c.get("firebase") or {}).get("sign_in_provider") == "google.com"):
             raise PermissionError("not the owner")
+        return c
 
     return verify
+
+
+FRESH_SECONDS = 300  # dataapi.FRESH_SECONDS: a risky .env key needs a sign-in this recent
+
+
+def fresh_sign_in(claims, now=None) -> bool:
+    """The owner signed in with Google within FRESH_SECONDS (the token's auth_time; a refreshed token keeps the old one)."""
+    try:
+        at = int((claims or {}).get("auth_time") or 0)
+        return at > 0 and (now or time.time()) - at <= FRESH_SECONDS
+    except (TypeError, ValueError, AttributeError):
+        return False
 
 
 ATTACHED_REFRESH = 5.0  # seconds between two reads of the attached list, at most
@@ -164,7 +182,7 @@ class Files:
         """The exact file a report attached (the owner's pick "Phục vụ đúng ảnh đã đính kèm", widened to every file kind
         on 2026-11-17). The list is read
         again on a miss, at most every ATTACHED_REFRESH seconds, so a report just sent is found."""
-        if secret(full) or (self.attached is None and not self.made):
+        if key_like(full) or (self.attached is None and not self.made):
             return False
         key = _norm(full)
         if key in self.made:
@@ -194,7 +212,7 @@ class Files:
         root = next((r for r in self.roots if inside(full, r)), None)
         real = os.path.realpath(full)
         if root is None:
-            if os.path.isfile(real) and not secret(real) and self.is_attached(real):
+            if os.path.isfile(real) and not key_like(real) and self.is_attached(real):
                 return real, os.path.basename(real)
             raise ValueError("outside WORK_ROOTS")
         if not os.path.isfile(real):
@@ -250,7 +268,7 @@ class Files:
         if not root or exp <= self.clock():
             return None
         if os.path.isfile(root):  # a one-file ticket (an attached picture outside WORK_ROOTS): that file only
-            return root if unquote(rel) == os.path.basename(root) and not secret(root) else None
+            return root if unquote(rel) == os.path.basename(root) and not key_like(root) else None
         full = os.path.join(os.path.realpath(root), unquote(rel))
         return full if inside(full, root) and os.path.isfile(full) and not secret(full) else None
 
@@ -295,11 +313,11 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                     body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4 * 1024 * 1024)) or b"{}")
                     if not auth.startswith("Bearer "):
                         raise PermissionError("no sign-in")
-                    files.verify(auth[7:])
+                    claims = files.verify(auth[7:])
                 except Exception:
                     return self._json(401, {"error": "sign in again"})
                 try:
-                    return self._json(200, data.answer(body))
+                    return self._json(200, data.answer(body, fresh=fresh_sign_in(claims)))
                 except ValueError as e:
                     return self._json(400, {"error": str(e)})
                 except Exception as e:
@@ -312,13 +330,17 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                 if size > MAX_BODY:
                     self.close_connection = True   # the body is not read
                     return self._json(413, {"error": "the pack is over 80 MB"})
-                try:
-                    body = json.loads(self.rfile.read(size) or b"{}")
+                try:  # the sign-in first, the body after (2026-12-15): nobody unsigned makes the bridge hold 80 MB
                     if not auth.startswith("Bearer "):
                         raise PermissionError("no sign-in")
                     files.verify(auth[7:])
                 except Exception:
+                    self.close_connection = True   # the body is not read
                     return self._json(401, {"error": "sign in again"})
+                try:
+                    body = json.loads(self.rfile.read(size) or b"{}")
+                except ValueError:
+                    return self._json(400, {"error": "not a pack"})
                 try:
                     return self._json(200, packs.answer(body))
                 except ValueError as e:

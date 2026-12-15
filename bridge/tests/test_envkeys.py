@@ -60,8 +60,19 @@ def test_risky_keys_need_the_second_confirm(tmp_path, name, value):
         with pytest.raises(ValueError, match="CONFIRM"):
             a.answer(body)
         assert env.read_bytes() == before
-    assert a.answer({"op": "env_set", "name": name, "value": value, "confirm": True})["ok"]
+    # the CONFIRM flag alone is not enough since 2026-12-15: an old sign-in is refused, a fresh one writes
+    with pytest.raises(ValueError, match="fresh sign-in"):
+        a.answer({"op": "env_set", "name": name, "value": value, "confirm": True})
+    assert env.read_bytes() == before
+    assert a.answer({"op": "env_set", "name": name, "value": value, "confirm": True}, fresh=True)["ok"]
     assert f"{name}={value}" in env.read_text()
+
+
+def test_fresh_sign_in_reads_auth_time():
+    from agent_bridge.files import fresh_sign_in
+    assert fresh_sign_in({"auth_time": 1000}, now=1200)
+    assert not fresh_sign_in({"auth_time": 1000}, now=1000 + 301)
+    assert not fresh_sign_in(None, now=5) and not fresh_sign_in({"auth_time": "x"}, now=5)
 
 
 def test_set_writes_one_line_backs_up_and_keeps_the_rest(tmp_path, monkeypatch):

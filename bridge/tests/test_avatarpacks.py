@@ -111,3 +111,23 @@ def test_the_route_needs_the_owner_and_answers(tmp_path):
         assert st == 400 and json.loads(body)["error"] == "no such pack"
     finally:
         srv.shutdown()
+
+
+def test_a_stranger_is_refused_before_the_body_is_read(tmp_path):
+    """2026-12-15: /packs checked the sign-in only after it read up to 80 MB, so anyone on the tunnel could fill the
+    bridge's memory. Now a stranger who says 50 MB and sends nothing gets 401 at once."""
+    import socket
+    import time
+
+    p = Packs(LocalStore(tmp_path / "data.sqlite"), tmp_path / "ap")
+    srv = serve(Files([("work", str(tmp_path))], verify), ["https://agent.example.com"], 0, packs=p)
+    try:
+        s = socket.create_connection(("127.0.0.1", srv.server_address[1]), timeout=5)
+        s.sendall(b"POST /packs HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer stranger\r\nContent-Type: application/json\r\n"
+                  b"Content-Length: 50000000\r\n\r\n{")
+        t = time.time()
+        head = s.recv(200)
+        assert head.startswith(b"HTTP/1.1 401") and time.time() - t < 2
+        s.close()
+    finally:
+        srv.shutdown()

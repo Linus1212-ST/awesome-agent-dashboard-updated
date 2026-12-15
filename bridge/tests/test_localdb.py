@@ -59,7 +59,9 @@ def test_data_api_and_remote_store(tmp_path):
     seq = api.answer({"op": "seq"})["seq"]
     api.answer({"op": "batch", "writes": [{"op": "set", "path": "inbox/q2", "data": {"id": "q2"}}, {"op": "delete", "path": "inbox/q1"}]})
     ch = api.answer({"op": "changes", "since": seq, "wait": 0})
-    assert ch["seq"] == seq + 2 and len(ch["changes"]) == 2
+    # inbox/q1 goes to the trash (2026-12-15): its trash entry is a third change
+    assert ch["seq"] == seq + 3 and {(c["path"].split("/")[0], c["op"]) for c in ch["changes"]} == {
+        ("inbox", "set"), ("inbox", "delete"), ("trash", "set")}
     assert api.answer({"op": "changes", "since": ch["seq"], "wait": 0})["changes"] == []
     assert api.answer({"op": "many", "calls": [{"op": "count", "coll": "inbox"}, {"op": "get", "path": "inbox/q2"}]}) == {
         "results": [{"count": 1}, {"doc": {"id": "q2"}}]}

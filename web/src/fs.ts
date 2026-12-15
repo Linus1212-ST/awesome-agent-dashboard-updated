@@ -329,12 +329,23 @@ async function write(ws: Write[]): Promise<void> {
 export const setDoc = (ref: DocRef, data: Data, opts?: { merge?: boolean }) => write([{ op: "set", path: ref.path, data, merge: !!opts?.merge }]);
 export const updateDoc = (ref: DocRef, fields: Data) => write([{ op: "update", path: ref.path, fields }]);
 export const deleteDoc = (ref: DocRef) => write([{ op: "delete", path: ref.path }]);
+// The trash (the owner, 2026-12-15: "Xoá mềm có thùng rác 7 ngày cho các bảng moneyEntries, plans, records, inbox";
+// "có option xóa vĩnh viễn"). A delete of those goes to the box's trash; forever deletes at once; trash puts a record's
+// linked records in the same entry, so a restore brings it back whole.
+export type DeleteOpts = { forever?: boolean; trash?: string; label?: string };
+// restore and purge go to every box that is up: only the box that holds the entry answers ok
+export async function askEveryBox(body: { op: string; [k: string]: unknown }): Promise<boolean> {
+  const got = await Promise.allSettled((await ups()).map((b) => callBox<{ ok?: boolean }>(b, body)));
+  if (!got.some((g) => g.status === "fulfilled")) throw new Error(offText());
+  return got.some((g) => g.status === "fulfilled" && g.value.ok);
+}
 export function writeBatch(_db: unknown) {
   const writes: Write[] = [];
   return {
     set: (ref: DocRef, data: Data, opts?: { merge?: boolean }) => void writes.push({ op: "set", path: ref.path, data, merge: !!opts?.merge }),
     update: (ref: DocRef, fields: Data) => void writes.push({ op: "update", path: ref.path, fields }),
-    delete: (ref: DocRef) => void writes.push({ op: "delete", path: ref.path }),
+    delete: (ref: DocRef, o: DeleteOpts = {}) => void writes.push({ op: "delete", path: ref.path,
+      ...(o.forever ? { forever: true } : {}), ...(o.trash ? { trash: o.trash } : {}), ...(o.label ? { label: o.label } : {}) }),
     commit: () => write(writes),
   };
 }

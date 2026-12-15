@@ -1,7 +1,12 @@
 import {
   collection, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, setDoc, startAfter, writeBatch,
-  type QueryConstraint, type QueryDocumentSnapshot,
+  type DeleteOpts, type QueryConstraint, type QueryDocumentSnapshot,
 } from "./fs";
+import { deleteMoney } from "./moneyData";
+
+// The trash's collections (the owner's list, 2026-12-15): their deletes go to the trash for 7 days unless forever.
+export const TRASH_COLLS = new Set(["moneyEntries", "plans", "records", "inbox"]);
+export const newTrashId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 import { db } from "./firebase";
 
 // Every collection the page and the bridge write. `bridge`: the bridge writes it again from Claude Code's logs, so a
@@ -37,6 +42,7 @@ export const COLLECTIONS: { name: string; label: string; order?: string; bridge?
   { name: "moneyEntries", label: "Money entries", order: "date", show: ["date", "asset", "amount", "note"] },
   { name: "fxRates", label: "Rate snapshots", order: "savedAt", show: ["source", "sourceTime", "savedAt"] },
   { name: "goldPrices", label: "Gold prices", order: "enteredAt", show: ["date", "product", "buy", "sell"] },
+  { name: "trash", label: "Trash (7 days)", order: "deletedAt", show: ["label", "count", "deletedAt", "until"] },
 ];
 
 export const PAGE = 50;
@@ -84,7 +90,12 @@ export async function listPage(name: string, after?: QueryDocumentSnapshot) {
 // "Leave them" for plan files only). The page can't touch the PC, so it asks the plan's bridge, after the delete.
 export const planFolder = (id: string) => `.plan_data/${id}`;
 
-export async function removeRows(name: string, paths: string[]) {
+// o.forever: deleted for good (a plan's folder goes too). Else a trash collection's rows, and every row of a delete
+// given o.trash (a record with its links), go to one trash entry; the folder goes when the entry is purged.
+export async function removeRows(name: string, paths: string[], o: DeleteOpts = {}) {
+  if (name === "moneyEntries") return deleteMoney(paths, o);
+  const soft = !o.forever && (TRASH_COLLS.has(name) || !!o.trash);
+  const opts: DeleteOpts = o.forever ? { forever: true } : soft ? { trash: o.trash || newTrashId(), label: o.label } : {};
   const bridge = COLLECTIONS.find((x) => x.name === name)?.bridge;
   const plans = name === "plans"
     ? (await Promise.all(paths.map((p) => getDoc(doc(db, p))))).filter((s) => s.exists()).map((s) => ({ id: s.id, ...s.data() }) as {
@@ -97,12 +108,12 @@ export async function removeRows(name: string, paths: string[]) {
   for (let i = 0; i < paths.length; i += step) {
     const part = paths.slice(i, i + step);
     const b = writeBatch(db);
-    for (const p of part) b.delete(doc(db, p));
-    if (name === "sessions") for (const p of part) b.delete(doc(db, "liveSessions", p.split("/")[1]));
+    for (const p of part) b.delete(doc(db, p), opts);
+    if (name === "sessions") for (const p of part) b.delete(doc(db, "liveSessions", p.split("/")[1]), opts);
     if (bridge) b.set(doc(db, "meta", "deleted"), { paths: Object.fromEntries(part.map((p) => [p, at])) }, { merge: true });
     await b.commit();
   }
-  for (const p of plans.filter((x) => x.machine && x.cwd)) {
+  for (const p of plans.filter((x) => o.forever && x.machine && x.cwd)) {
     const id = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
     await setDoc(doc(db, "commands", id), { id, action: "delete_plan_files", machine: p.machine, cwd: p.cwd, plan: p.id,
       status: "new", createdAt: new Date().toISOString() });

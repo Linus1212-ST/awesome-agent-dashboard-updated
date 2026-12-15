@@ -10,7 +10,7 @@ from agent_bridge.files import Files, serve
 
 
 class Data:
-    def answer(self, body):
+    def answer(self, body, fresh=False):  # fresh: the sign-in age (files.fresh_sign_in, 2026-12-15)
         return {"ok": body}
 
 

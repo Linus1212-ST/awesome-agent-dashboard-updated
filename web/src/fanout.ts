@@ -6,7 +6,7 @@ export type Row = { id: string; data: Record<string, unknown> };
 export type Write =
   | { op: "set"; path: string; data: Record<string, unknown>; merge: boolean }
   | { op: "update"; path: string; fields: Record<string, unknown> }
-  | { op: "delete"; path: string };
+  | { op: "delete"; path: string; forever?: boolean; trash?: string; label?: string };
 
 const fieldOf = (d: Record<string, unknown>, path: string) =>
   path.split(".").reduce<unknown>((cur, k) => (cur as Record<string, unknown> | undefined)?.[k], d);

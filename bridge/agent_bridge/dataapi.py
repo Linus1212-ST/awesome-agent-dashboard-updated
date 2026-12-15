@@ -31,11 +31,25 @@ config in .env) so that user can put up the configuration via avatar"; pick "All
 lists every .env key the bridge reads, each with its group, its value check and when it takes effect. A secret is shown
 as its last 4 only; a plain value in full. WORK_ROOTS, SITE_ORIGINS and OWNER_EMAIL are written only with "confirm":
 true (the avatar's second CONFIRM, which shows the old value; the old value also stays in the .env backup).
+Since 2026-12-15 (the owner's "có" to "Đăng nhập lại mới được đổi các khoá ACCESS") a risky key also needs a fresh
+sign-in: the token's auth_time within FRESH_SECONDS. The CONFIRM flag alone is only a flag the page sends; a stolen
+token is older than that, so it can no longer widen WORK_ROOTS or change OWNER_EMAIL.
+
+The trash (the owner, 2026-12-15: "Xoá mềm có thùng rác 7 ngày cho các bảng moneyEntries, plans, records, inbox":
+"có option xóa vĩnh viễn"):
+  {"op": "delete", "path"} on a TRASH_COLLS document  -> moved to trash/<id> for TRASH_DAYS, never deleted at once
+  {"op": "delete", "path", "forever": true}           -> deleted for good, as before
+  {"op": "trash", "paths", "id", "label"}             -> the documents go to one trash entry together (a record with
+                                                         its linked records), then leave their collections
+  {"op": "restore", "id"}                             -> every document of the entry back where it was
+  {"op": "purge", "id"}                               -> the entry deleted for good; a plan's .plan_data folder too
+An entry older than TRASH_DAYS is purged the same way (sweep, at most once per SWEEP_SECONDS, on any data call).
 """
 
 from __future__ import annotations
 
 import time
+import uuid
 
 import re
 import shutil
@@ -91,12 +105,23 @@ ENV_SPEC = {
 }
 ENV_KEYS = tuple(ENV_SPEC)  # the keys the Config node may set (s10, s11); anything else is refused
 BACKUPS = 20  # the newest .env copies kept
+FRESH_SECONDS = 300  # a risky key is written only within 5 minutes of a real Google sign-in (auth_time)
+TRASH_COLLS = ("moneyEntries", "plans", "records", "inbox")  # the owner's list, 2026-12-15
+TRASH_DAYS = 7
+SWEEP_SECONDS = 3600
+TRASH_MAX = 400  # documents in one trash call, like a batch
+_GID = re.compile(r"[A-Za-z0-9]{1,40}")
+
+
+def _iso(t: float) -> str:
+    return datetime.fromtimestamp(t).astimezone().isoformat(timespec="seconds")
 
 
 class DataApi:
     def __init__(self, store, sleep=time.sleep, clock=time.time, env_path: Path | None = None, backup_dir: Path | None = None):
         self.store, self.sleep, self.clock = store, sleep, clock
         self.env_path, self.backup_dir = env_path, backup_dir
+        self._swept = float("-inf")
 
     def _env(self) -> Path:
         from .config import REPO
@@ -114,7 +139,7 @@ class DataApi:
             out.append(row)
         return {"keys": out}
 
-    def env_set(self, body: dict) -> dict:
+    def env_set(self, body: dict, fresh: bool = False) -> dict:
         from .config import data_dir, save_env_line
         name, value = str(body.get("name") or ""), str(body.get("value") or "").strip()
         if name not in ENV_SPEC:
@@ -125,6 +150,9 @@ class DataApi:
             raise ValueError(f"{name}: {hint}")
         if risky and body.get("confirm") is not True:
             raise ValueError(f"{name} is written only after the second CONFIRM")
+        if risky and not fresh:
+            raise ValueError(f"{name} needs a fresh sign-in: SIGN OUT, SIGN IN WITH GOOGLE, then CONFIRM again within "
+                             f"{FRESH_SECONDS // 60} minutes")
         path = self._env()
         backup = ""
         if path.exists():
@@ -139,9 +167,86 @@ class DataApi:
         shown = {"last4": value[-4:]} if kind == "secret" else {"value": value}
         return {"ok": True, "name": name, **shown, "backup": backup}
 
-    def answer(self, body: dict) -> dict:
+    # the trash --------------------------------------------------------------------------------------------------
+    def trash(self, paths: list[str], gid: str = "", label: str = "") -> dict:
+        """The documents of paths go to one entry trash/<gid> (one already there takes them too: a delete sent in
+        several calls), then leave their collections."""
+        gid = gid or uuid.uuid4().hex[:20]
+        if not _GID.fullmatch(gid):
+            raise ValueError("a trash id is letters and digits")
+        s, now = self.store, self.clock()
+        docs = {}
+        for p in paths[:TRASH_MAX]:
+            p = _path({"path": p})
+            if p.startswith("trash/"):
+                raise ValueError("a trash entry is deleted with purge")
+            d = s.get(p)
+            if d is not None:
+                docs[p] = d
+        if not docs:
+            return {"ok": True, "id": "", "count": 0}
+        old = s.get(f"trash/{gid}") or {}
+        allp = {**(old.get("docs") or {}), **docs}
+        s.put_many({f"trash/{gid}": {
+            "id": gid, "label": str(label or old.get("label") or next(iter(docs)))[:160], "paths": sorted(allp),
+            "count": len(allp), "docs": allp, "deletedAt": old.get("deletedAt") or _iso(now),
+            "untilTs": old.get("untilTs") or now + TRASH_DAYS * 86400,
+            "until": old.get("until") or _iso(now + TRASH_DAYS * 86400)}})
+        for p in docs:
+            s.delete(p)
+        return {"ok": True, "id": gid, "count": len(docs)}
+
+    def restore(self, gid: str) -> dict:
+        e = self.store.get(f"trash/{gid}") if _GID.fullmatch(gid or "") else None
+        if not e:
+            return {"ok": False, "paths": []}
+        docs = e.get("docs") or {}
+        if docs:
+            self.store.put_many(docs)
+            # a bridge-written record (a session) went on meta/deleted with its delete: back, it is synced again
+            gone = self.store.get("meta/deleted") or {}
+            paths = gone.get("paths") or {}
+            if any(p in paths for p in docs):
+                self.store.put_many({"meta/deleted": {**gone, "paths": {k: v for k, v in paths.items() if k not in docs}}})
+        self.store.delete(f"trash/{gid}")
+        return {"ok": True, "paths": sorted(docs)}
+
+    def purge(self, gid: str) -> dict:
+        """Deleted for good. A plan in the entry takes its own .plan_data/<plan id>/ folder with it, through the same
+        delete_plan_files command a delete used to send (runs.py refuses it while the plan's record exists)."""
+        e = self.store.get(f"trash/{gid}") if _GID.fullmatch(gid or "") else None
+        if not e:
+            return {"ok": False}
+        cmds = {}
+        for p, d in (e.get("docs") or {}).items():
+            if p.startswith("plans/") and d.get("machine") and d.get("cwd"):
+                cid = uuid.uuid4().hex[:20]
+                cmds[f"commands/{cid}"] = {"id": cid, "action": "delete_plan_files", "machine": d["machine"], "cwd": d["cwd"],
+                                           "plan": p.split("/", 1)[1], "status": "new", "createdAt": _iso(self.clock())}
+        self.store.delete(f"trash/{gid}")
+        if cmds:
+            self.store.put_many(cmds)
+        return {"ok": True, "folders": len(cmds)}
+
+    def sweep(self) -> int:
+        """Entries past TRASH_DAYS are purged; at most once per SWEEP_SECONDS."""
+        now = self.clock()
+        if now - self._swept < SWEEP_SECONDS:
+            return 0
+        self._swept = now
+        n = 0
+        for e in self.store.find("trash", [], "", True, 0, MISSING, with_id=True):
+            if float(e.get("untilTs") or 0) <= now:
+                n += bool(self.purge(e["__id"]).get("ok"))
+        return n
+
+    def answer(self, body: dict, fresh: bool = False) -> dict:
         op = body.get("op")
         s = self.store
+        try:
+            self.sweep()
+        except Exception:  # the sweep never blocks a call; it runs again on the next one
+            self._swept = self.clock() - SWEEP_SECONDS + 60
         if op == "get":
             return {"doc": s.get(_path(body))}
         if op == "find":
@@ -175,13 +280,30 @@ class DataApi:
         if op == "env_keys":
             return self.env_keys()
         if op == "env_set":
-            return self.env_set(body)
+            return self.env_set(body, fresh)
+        if op == "trash":
+            paths = body.get("paths")
+            if not isinstance(paths, list):
+                raise ValueError("trash needs paths")
+            return self.trash([str(p) for p in paths], str(body.get("id") or ""), str(body.get("label") or ""))
+        if op == "restore":
+            return self.restore(str(body.get("id") or ""))
+        if op == "purge":
+            return self.purge(str(body.get("id") or ""))
         if op == "many":
             calls = [c for c in body.get("calls") or [] if isinstance(c, dict) and c.get("op") in READS and c.get("op") != "changes"][:40]
             return {"results": [self.answer(c) for c in calls]}
         if op == "batch":
-            for w in (body.get("writes") or [])[:400]:
-                if isinstance(w, dict) and w.get("op") in ("set", "update", "delete"):
+            writes = [w for w in (body.get("writes") or [])[:400] if isinstance(w, dict) and w.get("op") in ("set", "update", "delete")]
+            # the batch's deletes of trash documents go to one entry together; a delete with a trash id (a record's
+            # linked records, links.ts) goes there whatever its collection, so a restore brings the whole record back
+            kept = [w for w in writes if w["op"] == "delete" and w.get("forever") is not True
+                    and (_in_trash(_path(w)) or w.get("trash"))]
+            if kept:
+                self.trash([_path(w) for w in kept], str(body.get("trash") or next((w["trash"] for w in kept if w.get("trash")), "")),
+                           str(next((w["label"] for w in kept if w.get("label")), "")))
+            for w in writes:
+                if not any(w is k for k in kept):
                     self.answer(w)
             return {"ok": True}
         if op == "set":
@@ -199,9 +321,16 @@ class DataApi:
                 raise ValueError("update needs fields")
             return {"ok": bool(s.update(_path(body), fields))}
         if op == "delete":
-            s.delete(_path(body))
+            p = _path(body)
+            if body.get("forever") is not True and (_in_trash(p) or body.get("trash")):
+                return {**self.trash([p], str(body.get("trash") or ""), str(body.get("label") or "")), "ok": True}
+            s.delete(p)
             return {"ok": True}
         raise ValueError("unknown op")
+
+
+def _in_trash(path: str) -> bool:
+    return path.split("/", 1)[0] in TRASH_COLLS
 
 
 def _path(body: dict) -> str:

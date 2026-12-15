@@ -148,3 +148,32 @@ def test_attached_list_read_again_on_miss():
     assert not f.is_attached("C:/x/a.png")  # inside the 5 s window: not read again
     now[0] = 6.0
     assert f.is_attached("C:/x/a.png") and calls[0] == 2
+
+
+@pytest.mark.parametrize("name", [".credentials.json", ".git-credentials", ".dev.vars", "firebase-adminsdk-ab12.json",
+                                  "service-account.json", "kubeconfig", "id_ecdsa", ".claude.json", "token", ".env.local"])
+def test_secret_names_are_never_served(name):
+    """2026-12-15 (the owner's "có" to "Vá bộ lọc file bí mật"): Claude's sign-in and the other key files."""
+    from agent_bridge.files import secret
+    assert secret(name)
+
+
+@pytest.mark.parametrize("name", ["tokenizer.json", "max_tokens.json", "page.html", "notes.md", "credits.txt"])
+def test_plain_names_stay_viewable(name):
+    from agent_bridge.files import secret
+    assert not secret(name)
+
+
+def test_an_attached_key_file_outside_the_roots_is_refused(tmp_path):
+    """A report that attaches a key-like file outside WORK_ROOTS gets no ticket for it (key_like, as allow_named)."""
+    root = tmp_path / "work"
+    root.mkdir()
+    out = tmp_path / "home"
+    out.mkdir()
+    (out / "my_api_token.txt").write_text("t")
+    (out / "pic.png").write_bytes(b"\x89PNG")
+    att = [str(out / "my_api_token.txt"), str(out / "pic.png")]
+    f = Files([("work", str(root))], verify, attached=lambda: att)
+    with pytest.raises(ValueError):
+        f.resolve(str(out / "my_api_token.txt"), "")
+    assert f.resolve(str(out / "pic.png"), "")[1] == "pic.png"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { deleteRecords, linkedRecords, stopRunning, type Linked } from "./links";
+import { deleteRecords, inTrash, linkedRecords, stopRunning, type Linked } from "./links";
 import { planFolder } from "./storeData";
 import { closeOnLeave, focusInto } from "./keyNav";
 
@@ -11,6 +11,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   const [list, setList] = useState<Linked[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [forever, setForever] = useState(false); // the owner's "có option xóa vĩnh viễn" (2026-12-15)
   const box = useRef<HTMLSpanElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLSpanElement>(null);
@@ -31,6 +32,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
     setOpen(false);
     setBusy(true);
     setError("");
+    setForever(false);
     try {
       setList(await linkedRecords(path));
     } catch (e) {
@@ -42,7 +44,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
     setBusy(true);
     try {
       await stopRunning(list!);
-      await deleteRecords(list!.map((x) => x.path));
+      await deleteRecords(list!.map((x) => x.path), { forever: forever || !soft, label: list![0]?.label || list![0]?.path });
       setList(null);
       onDeleted?.();
     } catch (e) {
@@ -54,6 +56,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   const running = list?.filter((x) => x.running !== undefined).length ?? 0;
   const inApp = list?.filter((x) => x.openInApp).length ?? 0;
   const plansIn = (list ?? []).filter((x) => x.path.startsWith("plans/")).map((x) => x.path.split("/")[1]);
+  const soft = inTrash((list ?? []).map((x) => x.path));
   return (
     <span className="more" ref={box} onClick={(e) => e.stopPropagation()}>
       <button ref={btn} className="more-btn" aria-label="More" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>…</button>
@@ -72,7 +75,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
             onKeyDown={(e) => e.key === "Escape" && !busy && (e.preventDefault(), e.stopPropagation(), setList(null), back())}>
             <h3>Delete {list.length === 1 ? "this record" : `${list.length} records`}?</h3>
             {running > 0 && <p className="wait-fg">{running} running, will be stopped.</p>}
-            {plansIn.length > 0 && (
+            {plansIn.length > 0 && (!soft || forever) && (
               <p className="wait-fg">On your PC: {plansIn.map((p) => `${planFolder(p)}/`).join(", ")} in the plan's project folder will be deleted too.</p>
             )}
             {inApp > 0 && (
@@ -91,11 +94,21 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
                 </li>
               ))}
             </ul>
-            <p className="small muted">Files on your PC and Claude Code's logs stay. This cannot be undone.</p>
+            {soft && (
+              <label className="small">
+                <input type="checkbox" checked={forever} disabled={busy} onChange={(e) => setForever(e.target.checked)} /> Delete
+                forever (skip the Trash)
+              </label>
+            )}
+            <p className="small muted">
+              {soft && !forever
+                ? "They go to the Trash (Storage > Trash) for 7 days: restore them there, or delete them forever. After 7 days they are deleted for good."
+                : "Files on your PC and Claude Code's logs stay. This cannot be undone."}
+            </p>
             {error && <p className="bad small">{error}</p>}
             <div className="row-btns">
               <button disabled={busy} onClick={() => setList(null)}>Cancel</button>
-              <button className="danger" disabled={busy} onClick={remove}>{busy ? "Deleting" : `Delete ${list.length}`}</button>
+              <button className="danger" disabled={busy} onClick={remove}>{busy ? "Deleting" : soft && !forever ? `Move ${list.length} to Trash` : `Delete ${list.length} forever`}</button>
             </div>
           </div>
         </div>
