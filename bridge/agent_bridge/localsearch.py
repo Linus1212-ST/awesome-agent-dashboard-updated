@@ -2,9 +2,11 @@
 search box; daily digest"; the owner's choice, 2026-11-12: "Ollama on this PC").
 
 Nothing goes to Firestore or to Claude. Ollama runs on this PC (127.0.0.1:11434, OLLAMA_URL to change it):
-- the index: every prompt of every session log (texts.turns_of), whole, cut in CHUNK-char pieces that overlap by
+- the index: every prompt and every reply of every session log (texts.turns_of), whole (replies: the owner, 2026-12-15,
+  "Đánh chỉ mục cả câu trả lời của Claude": "có"), cut in CHUNK-char pieces that overlap by
   OVERLAP, each embedded with EMBED_MODEL, kept in <data>/search/index.json; a session is embedded again only when its
-  log changed (size or time). Measured 2026-11-12: 3,680 prompts, median 249 chars, 366 over 2,000, the longest 436,215.
+  log changed (size or time) or was indexed by an older INDEX_V. Each piece says who wrote it (owner or claude). A log
+  Claude Code deleted after 30 days is read from the backup (logbackup.py), so its session stays in the index. Measured 2026-11-12: 3,680 prompts, median 249 chars, 366 over 2,000, the longest 436,215.
 - search: two rankings of the sessions, each by its best piece: meaning (cosine of the embedded query) and words (the
   share of the query's words the piece holds); fused by reciprocal rank (1/(60 + rank), the usual constant), so neither
   needs a hand-set weight. The first build (meaning only, prompts cut at 2,000 chars) put the right session first for
@@ -36,6 +38,7 @@ CHUNK, OVERLAP = 1500, 200  # nomic-embed-text reads 2,048 tokens; 1,500 chars s
 BATCH = 32
 TOP = 10
 RRF = 60
+INDEX_V = 2  # 2: the replies are indexed too (1: the prompts only)
 WORD = re.compile(r"\w{3,}")
 
 
@@ -75,8 +78,8 @@ def _local_day(ts: str) -> str:
 
 
 class LocalSearch:
-    def __init__(self, logs: Path | None, folder: Path, post=_post):
-        self.logs, self.folder, self.post = logs, folder, post
+    def __init__(self, logs: Path | None, folder: Path, post=_post, backup: Path | None = None):
+        self.logs, self.folder, self.post, self.backup = logs, folder, post, backup
         self.folder.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.index: dict[str, dict] = self._load()
@@ -98,19 +101,22 @@ class LocalSearch:
     def refresh(self) -> dict:
         """Embeds the sessions whose log changed. {"sessions", "embedded", "prompts", "pieces", "seconds"}."""
         t, done, prompts, npieces = time.time(), 0, 0, 0
-        files = {p.stem: p for p in self.logs.glob("*/*.jsonl")} if self.logs and self.logs.is_dir() else {}
+        from .logbackup import sessions
+
+        files = sessions(self.logs, self.backup)
         for sid, path in sorted(files.items(), key=lambda kv: kv[1].stat().st_mtime):
             st = path.stat()
             old = self.index.get(sid)
-            if old and old.get("size") == st.st_size and old.get("mtime") == int(st.st_mtime):
+            if old and old.get("size") == st.st_size and old.get("mtime") == int(st.st_mtime) and old.get("v") == INDEX_V:
                 continue
             turns = [x for x in turns_of(path, NO_CAP) if x["prompt"].strip()]
-            pieces = [{"n": x["n"], "at": x["at"], "c": c} for x in turns for c in chunks(x["prompt"])]
+            pieces = [{"n": x["n"], "at": x["at"], "who": who, "c": c} for x in turns
+                      for who, text in (("owner", x["prompt"]), ("claude", x.get("text") or "")) for c in (chunks(text) if text.strip() else [])]
             vecs: list[list[float]] = []
             for i in range(0, len(pieces), BATCH):
                 vecs += [_unit(v) for v in embed(["search_document: " + x["c"] for x in pieces[i:i + BATCH]], self.post)]
             with self.lock:
-                self.index[sid] = {"cwd": path.parent.name, "size": st.st_size, "mtime": int(st.st_mtime),
+                self.index[sid] = {"cwd": path.parent.name, "size": st.st_size, "mtime": int(st.st_mtime), "v": INDEX_V,
                                    "prompts": len(turns), "turns": [{**x, "v": v} for x, v in zip(pieces, vecs)]}
                 self.words[sid] = [words(x["c"]) for x in pieces]
                 if done % 10 == 9:  # the file is tens of MB: written every 10 sessions and at the end
@@ -155,7 +161,7 @@ class LocalSearch:
             s = self.index[sid]
             t = s["turns"][li if lex >= 0.5 or exact else si]  # the piece that matched the words when most of them did
             out.append({"session": sid, "score": round(fuse(sid), 5), "meaning": round(sem, 4), "words": round(lex, 3), "exact": exact,
-                        "turn": t["n"], "at": t["at"], "prompt": t["c"][:300], "project": s["cwd"],
+                        "turn": t["n"], "at": t["at"], "prompt": t["c"][:300], "who": t.get("who", "owner"), "project": s["cwd"],
                         "turns": s.get("prompts", len(s["turns"]))})
         return {"query": query, "results": out}
 
@@ -167,7 +173,8 @@ class LocalSearch:
         """One local day's digest, written by DIGEST_MODEL from that day's prompts, one section per session."""
         parts = []
         with self.lock:
-            items = [(sid, s, [t for t in s["turns"] if _local_day(t["at"]) == day]) for sid, s in self.index.items()]
+            items = [(sid, s, [t for t in s["turns"] if t.get("who", "owner") == "owner" and _local_day(t["at"]) == day])
+                     for sid, s in self.index.items()]
         for sid, s, turns in sorted(((a, b, c) for a, b, c in items if c), key=lambda x: x[2][0]["at"]):
             firsts = [t for i, t in enumerate(turns) if i == 0 or t["n"] != turns[i - 1]["n"]]  # each prompt's first piece
             asks = "\n".join(f"- {t['c'][:600]}" for t in firsts[:40])

@@ -307,8 +307,9 @@ def named_in(text: str, cwd: str = "") -> list[str]:
 
 
 class Texts:
-    def __init__(self, logs: Path | None, out_dir: Path | None, local=None, store=None, on_pictures=None, on_named=None):
-        self.logs, self.out_dir = logs, out_dir
+    def __init__(self, logs: Path | None, out_dir: Path | None, local=None, store=None, on_pictures=None, on_named=None,
+                 backup: Path | None = None):
+        self.logs, self.out_dir, self.backup = logs, out_dir, backup
         self.on_pictures = on_pictures  # the file viewer's allow_made: a listed picture outside WORK_ROOTS is served
         # the file viewer's allow_named (the owner, 2026-12-09: "Json a run named", "all text files included"): a text
         # file named in a text this class sends to the page is served, also outside WORK_ROOTS
@@ -321,10 +322,10 @@ class Texts:
             self.on_named(named_in(text, cwd))
 
     def log_of(self, session_id: str) -> Path | None:
-        if not self.logs or not self.logs.is_dir() or not session_id or "/" in session_id or "\\" in session_id:
-            return None
-        files = list(self.logs.glob(f"*/{session_id}.jsonl"))
-        return max(files, key=lambda p: p.stat().st_size) if files else None
+        """Claude Code's own log, or its copy in the backup once Claude Code deleted it (logbackup.py)."""
+        from .logbackup import find
+
+        return find(self.logs, session_id, self.backup)
 
     def session(self, session_id: str, turn: int | None) -> dict:
         path = self.log_of(session_id)
@@ -430,7 +431,7 @@ class Texts:
                 return self.local.digest(str(body["digest"]))
             except OSError:
                 raise ValueError("Ollama does not answer on this PC: is it running?") from None
-        if "records" in body or "recordsCopy" in body:  # F1: the Records tab's search and human copy (records.py)
+        if "records" in body or "recordsCopy" in body or "recordsTopic" in body:  # F1: the Records tab's search and human copy (records.py)
             if self.store is None:
                 raise ValueError("records are off on this PC")
             from .records import Records

@@ -163,3 +163,42 @@ def test_family_gives_at_most_two_parts_and_names_the_parent(rec):
         rec.link(kids[0], parent="rule:99")
     block = rec.gate_for_run("Board B1 line one")["block"]
     assert f"{kids[0]} [rule] Board B1 line one (part of {p})" in block
+
+
+def test_topic_page_groups_decided_rejected_and_replaced(rec):
+    """The page per việc (the owner, 2026-12-15): a rejected option and a replaced decision are named as such."""
+    old = rec.add("dec", "invite ticket drops at 20 percent", words_="(12-01) 20 percent", area="ChoiNao")
+    new = rec.add("dec", "invite ticket drops at 35 percent", words_="(12-07) 35 percent", supersedes=[old], new=True, area="ChoiNao")
+    bad = rec.add("att", "invite ticket sold only by bots", outcome="rejected", why="the owner wants the market")
+    rec.add("find", "the boss room has six floors")
+    page = rec.topic_page("invite ticket")
+    assert f"**{new}**" in page and f"**{bad}**" in page and f"**{old}**" in page
+    assert page.index("## Decided") < page.index(f"**{new}**") < page.index("## Rejected")
+    assert page.index("## Replaced") < page.index(f"**{old}**") and f"→ {new}" in page
+    assert "the owner wants the market" in page and "six floors" not in page
+    assert rec.answer({"recordsTopic": "invite ticket", "area": "ChoiNao"})["text"].count("**dec:") == 2
+
+
+def test_kb_hook_adds_matching_records_and_skips_a_dashboard_prompt(rec, monkeypatch):
+    import io
+    import json as js
+
+    import agent_bridge.config as cfgmod
+    import agent_bridge.records as recmod
+    import agent_bridge.store as storemod
+
+    rec.add("dec", "bridge restarts only on the owner word", area="dashboard")
+    monkeypatch.setattr(cfgmod.Config, "load", classmethod(lambda cls: None))
+    monkeypatch.setattr(storemod, "open_store", lambda cfg: rec.store)
+    monkeypatch.setattr(recmod, "ollama_embed", lambda t, k="document", timeout=0: fake_embed(t, k))
+    out = io.BytesIO()
+    recmod.kb_hook(io.BytesIO(js.dumps({"prompt": "bridge restarts only on the owner word"}).encode()), out)
+    ctx = js.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
+    assert "dec:1" in ctx and "In your reply, cite each id" in ctx and "step_update" not in ctx
+    out = io.BytesIO()
+    recmod.kb_hook(io.BytesIO(js.dumps({"prompt": "go\n<kb-records>\n- dec:1\n</kb-records>"}).encode()), out)
+    assert out.getvalue() == b""
+    monkeypatch.setattr(storemod, "open_store", lambda cfg: (_ for _ in ()).throw(SystemExit("no db")))
+    out = io.BytesIO()
+    recmod.kb_hook(io.BytesIO(js.dumps({"prompt": "bridge restarts"}).encode()), out)
+    assert out.getvalue() == b""  # never stops a prompt

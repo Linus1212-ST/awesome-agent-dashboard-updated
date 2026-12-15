@@ -142,6 +142,7 @@ export function RecordsView({ rows, picked, onPick }: { rows: Rec[] | null; pick
   return (
     <>
       {!r ? <p className="muted">Pick a record on the left. {rows ? `${rows.length} records.` : ""}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
+      <TopicPage rows={rows ?? []} />
       <HumanCopy rows={rows ?? []} />
     </>
   );
@@ -269,6 +270,42 @@ function HumanCopy({ rows }: { rows: Rec[] }) {
       {Array.isArray(all) && all.map(({ box, got, error }) => (
         <Section key={box} id={`records.copy.${box}`} title={box} extra={got ? area || "all areas" : "no answer"}>
           {got ? <div data-human-copy={box}><Md text={got.text} cwd="" /></div> : <p className="bad small" data-human-copy={box}>{error}</p>}
+        </Section>
+      ))}
+    </Section>
+  );
+}
+
+// One page per việc (the owner, 2026-12-15: "Trang theo việc sinh từ records": "làm"): every record about it, found by
+// meaning and words, with its chain (replaced, replaced by, retries), grouped decided, rejected, replaced, open, accepted,
+// lessons, findings, so an old option is not brought back (bridge records.py topic_page).
+function TopicPage({ rows }: { rows: Rec[] }) {
+  const areas = [...new Set(rows.map((r) => r.area ?? "general"))].sort();
+  const [about, setAbout] = useState("");
+  const [area, setArea] = useState("");
+  const [all, setAll] = useState<FromBox<{ text: string }>[] | string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const make = () => {
+    if (!about.trim()) return;
+    setBusy(true);
+    boxes().then((list) => bridgePostEach<{ text: string }>("/text", { recordsTopic: about, area }, list))
+      .then(setAll, (e) => setAll(String((e as Error).message ?? e))).finally(() => setBusy(false));
+  };
+  const n = Array.isArray(all) ? all.filter((a) => a.got).length : 0;
+  return (
+    <Section id="records.topic" title={`Page per việc (${n})`} extra="every record about one việc: decided, rejected, replaced, open" open={false}>
+      <div className="local-search">
+        <input value={about} placeholder="A việc in a few words" onChange={(e) => setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
+        <select value={area} onChange={(e) => setArea(e.target.value)} title="Area">
+          <option value="">every area</option>
+          {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <button disabled={busy || !about.trim()} onClick={make}>{busy ? "Making" : "Make the page"}</button>
+      </div>
+      {typeof all === "string" && <p className="bad small">{all}</p>}
+      {Array.isArray(all) && all.map(({ box, got, error }) => (
+        <Section key={box} id={`records.topic.${box}`} title={box} extra={got ? about : "no answer"}>
+          {got ? <div data-topic-page={box}><Md text={got.text} cwd="" /></div> : <p className="bad small" data-topic-page={box}>{error}</p>}
         </Section>
       ))}
     </Section>

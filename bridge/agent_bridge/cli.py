@@ -114,6 +114,8 @@ def main(argv: list[str] | None = None) -> None:
             c.add_argument("--every", type=float, default=60)
     sub.add_parser("inbox", help="the inbox MCP server (started by Claude Code, not by hand)")
     sub.add_parser("ask-hook", help="the question hook: Claude Code's question box goes to the inbox first")
+    sub.add_parser("kb-hook", help="the KB hook (UserPromptSubmit): the records that match a terminal prompt go to the session")
+    sub.add_parser("logs-backup", help="copy Claude Code's session logs to LOGS_BACKUP once now (the bridge does it every 10 min)")
     sub.add_parser("push-setup", help="make this machine's push key once and publish its public half for the page")
     sub.add_parser("push-test", help="send a test notification to every subscribed phone")
     e = sub.add_parser("export-firestore", help="s8: the old agent data on Firestore into one file on this PC, counts compared; reads only")
@@ -140,6 +142,20 @@ def main(argv: list[str] | None = None) -> None:
         from .ask import main as ask_main
 
         ask_main()
+        return
+    if a.cmd == "kb-hook":
+        from .records import kb_hook
+
+        kb_hook()
+        return
+    if a.cmd == "logs-backup":
+        from .logbackup import backup_root, mirror
+
+        to = backup_root()
+        if not to:
+            raise SystemExit("Set LOGS_BACKUP in .env: the folder that keeps the session logs.")
+        logs = Config.load().logs
+        print(f"{logs} -> {to}: {mirror(logs, to)}")
         return
 
     if os.environ.get("ANTHROPIC_API_KEY"):
@@ -296,11 +312,19 @@ def main(argv: list[str] | None = None) -> None:
             # yesterday's digest is written once, in a thread so a slow model never holds the bridge
             from .localsearch import LocalSearch
 
-            local = LocalSearch(cfg.logs, data_dir() / "search")
+            from .logbackup import backup_root, mirror
+
+            backup = backup_root()
+            local = LocalSearch(cfg.logs, data_dir() / "search", backup=backup)
 
             def _local_loop():
                 while True:
                     try:
+                        if backup:  # before Claude Code's 30-day cleanup deletes a log (logbackup.py)
+                            b = mirror(cfg.logs, backup)
+                            if b["copied"] or b["failed"]:
+                                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} logs backup: {b['copied']} of {b['files']} copied "
+                                      f"({b['bytes'] // 1_000_000} MB), {b['failed']} failed, in {b['seconds']} s", flush=True)
                         for line in local.daily():
                             print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}", flush=True)
                     except Exception as e:  # Ollama off or busy: try again next round
@@ -318,7 +342,7 @@ def main(argv: list[str] | None = None) -> None:
             if runs is not None:  # step i4: a folder added on the page is served at once
                 runs.on_roots.append(lambda roots: [files.add_root(r) for _, r in roots])
             serve(files,
-                  list(cfg.site_origins), cfg.files_port, Texts(cfg.logs, data_dir() / "runs", local, store, on_pictures=files.allow_made, on_named=files.allow_named), health=health,
+                  list(cfg.site_origins), cfg.files_port, Texts(cfg.logs, data_dir() / "runs", local, store, on_pictures=files.allow_made, on_named=files.allow_named, backup=backup), health=health,
                   data=_data_api(store) if is_local(store) else None,
                   packs=_packs(store) if is_local(store) else None, sends=runs.sends if runs is not None else None)
             store.put_many({"meta/files": {"url": cfg.files_url}})

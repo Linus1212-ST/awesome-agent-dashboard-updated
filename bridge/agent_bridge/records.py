@@ -276,7 +276,7 @@ class Records:
         return len(todo)
 
     # -- KB first: the gate on every run ----------------------------------------------------------------------------
-    def gate_for_run(self, text: str, plan: str = "", step: str = "") -> dict:
+    def gate_for_run(self, text: str, plan: str = "", step: str = "", cite: str = "In your step_update reply, cite each id") -> dict:
         """The records a run gets before it starts: every record that applies to its plan step, then the strongest
         matches of its message (cosine >= MATCH, at most GIVE in all). {"ids", "how", "block"}; no ids, no block."""
         rows = [r for r in self.all() if r.get("status") not in ("duplicate", "superseded")]
@@ -295,8 +295,8 @@ class Records:
             part = f" (part of {r['parent']})" if r.get("parent") else ""
             lines.append(f"- {r['id']}{ver} [{TYPES[r['type']]}{extra}] {r['title'][:300]}{part}" + (f" (source: {r['source']})" if r.get("source") else ""))
         block = ("<kb-records>\nKB first: these records match this run (the dashboard's knowledge base). Read them before "
-                 "you design or build. Never repeat a rejected attempt without a new reason. In your step_update reply, "
-                 "cite each id: how you used it, or why it does not apply. Add what you decide, try or find with "
+                 "you design or build. Never repeat a rejected attempt without a new reason. " + cite +
+                 ": how you used it, or why it does not apply. Add what you decide, try or find with "
                  "record_add; look up more with record_query.\n" + "\n".join(lines) + "\n</kb-records>")
         return {"ids": [r["id"] for r in give], "how": got["how"], "block": block}
 
@@ -369,16 +369,106 @@ class Records:
             out.append("")
         return "\n".join(out)
 
+    def topic_page(self, about: str, area: str = "") -> str:
+        """One page per việc (the owner, 2026-12-15: "Trang theo việc sinh từ records": "làm"): every record about it,
+        found by its words or by meaning, with what it supersedes or was superseded by, what it
+        retries and its family. Grouped so an old option is not brought back: decided, rejected, replaced, open,
+        accepted, lessons, findings; each with its date, the owner's words, why and source."""
+        about = (about or "").strip()
+        if not about:
+            raise ValueError("say the việc: a few words about it")
+        rows = [r for r in self.all() if r.get("status") != "duplicate" and (not area or r.get("area") == area)]
+        # a record holding every word of the việc, or as close in meaning as a run's match (MATCH). Measured 2026-12-15 on
+        # 1,048 records with 6 short việc ("vé mời", "wrist limit", "office tab"...): their best cosine was 0.59 to 0.77,
+        # so MATCH alone found 0 for 4 of 6; every word found 2 to 49, the ones a person would list
+        got = self.search(about, k=len(rows), only=rows)
+        hit = [r for r in got["results"] if (r.get("meaning") is not None and r["meaning"] >= MATCH) or r.get("wordShare", 0) >= 1.0]
+        by_id = {r["id"]: r for r in self.all()}
+        pick = {r["id"]: r for r in hit}
+        for r in hit:  # the chain: what it replaced, what replaced it, what it retries, its parent and the parent's parts
+            ln = r.get("links") or {}
+            for rid in [*(ln.get("supersedes") or []), *(ln.get("supersededBy") or []), ln.get("retryOf") or "", r.get("parent") or ""]:
+                if rid in by_id:
+                    pick.setdefault(rid, by_id[rid])
+        groups = [("Decided", lambda r: r["type"] in ("dec", "rule") and r.get("status") == "active"),
+                  ("Rejected: do not bring back without a new reason", lambda r: r.get("status") == "rejected"),
+                  ("Replaced by a newer record", lambda r: r.get("status") == "superseded"),
+                  ("Open attempts", lambda r: r["type"] == "att" and r.get("status") == "open"),
+                  ("Accepted attempts", lambda r: r["type"] == "att" and r.get("status") == "accepted"),
+                  ("Lessons", lambda r: r["type"] == "les" and r.get("status") == "active"),
+                  ("Findings", lambda r: r["type"] == "find" and r.get("status") == "active")]
+        out = [f"# {about} ({len(pick)} records, {now_iso()[:10]})", "",
+               f"> Made from the records table, the source; found by {got['how']} ({len(hit)} matched, "
+               f"{len(pick) - len(hit)} linked to them){f', area {area}' if area else ''}. Newest first.", ""]
+        seen = set()
+        for name, test in groups:
+            part = sorted((r for r in pick.values() if r["id"] not in seen and test(r)), key=lambda r: r.get("updatedAt", ""), reverse=True)
+            if not part:
+                continue
+            seen |= {r["id"] for r in part}
+            out += [f"## {name} ({len(part)})", ""]
+            for r in part:
+                ln = r.get("links") or {}
+                v = len(r.get("versions") or [1])
+                by = f" → {', '.join(ln['supersededBy'])}" if ln.get("supersededBy") else ""
+                out.append(f"- **{r['id']}** v{v} · {(r.get('date') or r.get('createdAt', ''))[:10]} · {r.get('area', 'general')}{by}: "
+                           f"{r['text'].split(chr(10))[0]}")
+                if r.get("words"):
+                    out.append(f"  - the owner: {r['words'][:400]}")
+                if r.get("why"):
+                    out.append(f"  - why: {r['why']}")
+                if ln.get("supersedes"):
+                    out.append(f"  - replaces: {', '.join(ln['supersedes'])}")
+                if ln.get("retryOf"):
+                    out.append(f"  - retries {ln['retryOf']}: {ln.get('newReason') or 'no new reason'}")
+                if r.get("source"):
+                    out.append(f"  - source: {r['source']}")
+            out.append("")
+        if not pick:
+            out.append("No record matches this việc.")
+        return "\n".join(out)
+
     def areas(self) -> list[str]:
         return sorted({r.get("area", "general") for r in self.all()})
 
     def answer(self, body: dict) -> dict:
-        """The page's asks through the file viewer (POST /text): {"records": query, "type"} or {"recordsCopy": area}."""
+        """The page's asks through the file viewer (POST /text): {"records": query, "type"}, {"recordsCopy": area} or
+        {"recordsTopic": việc, "area"}."""
+        if "recordsTopic" in body:
+            return {"text": self.topic_page(str(body.get("recordsTopic") or ""), str(body.get("area") or ""))}
         if "recordsCopy" in body:
             area = str(body.get("recordsCopy") or "")
             return {"area": area, "text": self.human_copy(area), "areas": self.areas()}
         got = self.search(str(body.get("records") or ""), str(body.get("type") or ""), 30)
         return {"how": got["how"], "results": [{k: r.get(k) for k in ("id", "meaning", "wordShare")} for r in got["results"]]}
+
+
+KB_HOOK_CITE = "In your reply, cite each id you used, or say why it does not apply"
+
+
+def kb_hook(stdin=None, stdout=None, embed_timeout: float = 8) -> None:
+    """The KB hook for terminal sessions (UserPromptSubmit; the owner, 2026-12-15: "Hook KB cho phiên terminal": "làm
+    ngay"). The records that match the prompt go to the session as added context, as a dashboard run gets them
+    (gate_for_run). A dashboard run's prompt already holds its <kb-records> block: then nothing is added. The hook never
+    stops a prompt: any failure (no database, Ollama off) adds nothing."""
+    import json
+    import sys
+
+    stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
+    try:
+        prompt = str(json.loads(stdin.read().decode("utf-8") or "{}").get("prompt") or "")
+        if not prompt.strip() or "<kb-records>" in prompt:
+            return
+        from .config import Config
+        from .store import open_store
+
+        rec = Records(open_store(Config.load()), lambda t, k="document": ollama_embed(t, k, timeout=embed_timeout), by="kb-hook")
+        block = rec.gate_for_run(prompt, cite=KB_HOOK_CITE)["block"]
+    except (Exception, SystemExit):  # noqa: BLE001: the prompt always goes on
+        return
+    if block:
+        stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": block}}).encode("utf-8"))
+        stdout.flush()
 
 
 def families(ranked: list[dict], rows: list[dict]) -> list[dict]:

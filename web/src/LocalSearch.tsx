@@ -6,11 +6,11 @@ import { Section } from "./Section";
 import { dd } from "./fmt";
 
 // Step i6 (the plan: "Ollama index of session logs; search box; daily digest"; the owner's choice, 2026-11-12: "Ollama
-// on this PC"): the bridge searches every prompt of every session log with a local embedding model and keeps a digest
+// on this PC"): the bridge searches every prompt and every reply (the owner, 2026-12-15: "có") of every session log with a local embedding model and keeps a digest
 // per day written by a local model (bridge/agent_bridge/localsearch.py). Asked through the tunnel; nothing is stored.
 // Several bridges (the owner, 2026-12-01: "build them all"): every plugged bridge searches its own logs; the hits are
 // ranked together (eachBox.ts fuse), each with its box's name, and a bridge that did not answer is named.
-type Hit = { session: string; score: number; meaning: number; words: number; exact: boolean; turn: number; at: string; prompt: string; project: string; turns: number; box?: string };
+type Hit = { session: string; score: number; meaning: number; words: number; exact: boolean; turn: number; at: string; prompt: string; who?: "owner" | "claude"; project: string; turns: number; box?: string };
 type Digest = { day: string; text: string; days: string[]; missing?: boolean };
 
 const yesterday = () => {
@@ -51,7 +51,7 @@ export function LocalSearch({ onPick, known }: { onPick: (id: string) => void; k
             <li key={h.session} className="row" onClick={() => known.has(h.session) && onPick(h.session)}
               title={known.has(h.session) ? "Open this session" : "Not in the session list (older than the list keeps)"}>
               <div className="grow">
-                <div className="title">{h.prompt.split("\n")[0].slice(0, 120)}</div>
+                <div className="title">{h.who === "claude" && <span className="muted">Claude: </span>}{h.prompt.split("\n")[0].slice(0, 120)}</div>
                 <div className="muted small">
                   {h.box} · {h.project} · turn {h.turn} of {h.turns} · {h.at ? dd(h.at) : ""} · {h.exact ? "word for word" : `meaning ${h.meaning.toFixed(2)}`}
                   {!known.has(h.session) && <> · {h.session.slice(0, 8)}</>}

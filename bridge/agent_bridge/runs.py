@@ -2174,6 +2174,10 @@ class Runs:
         path, cid = f"commands/{c['id']}", c["id"]
         src, cwd = c.get("sourceSessionId", ""), c.get("cwd", "")
         log = find_log(self.logs, src)
+        if log is None:  # Claude Code deleted it after 30 days: the backup's copy (logbackup.py)
+            from .logbackup import backup_root, find
+
+            log = find(None, src, backup_root())
         why = ("No session to read." if not src else "No claude CLI on this machine." if not self.claude
                else "The session's folder is not under a registered folder on this machine."
                if work_type_of(cwd, self.roots) == "other" or not os.path.isdir(cwd)
