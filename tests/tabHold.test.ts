@@ -1,7 +1,7 @@
 // s8 (the owner, 2026-12-14): "when hold tab I want all section folded, then with this the normal tab will move inside
 // the section" (dec:741); picks (dec:742) "Stay folded" and "Back to its first control".
 import { describe, expect, it } from "vitest";
-import { arrowPage, badges, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder } from "../web/src/keyNav";
+import { arrowPage, badges, firstNotDone, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }>) =>
   ({ key: "Tab", code: "Tab", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...o });
@@ -48,6 +48,11 @@ describe("number badges", () => {
     expect(badges(secs, 1)).toEqual([["s9", 1], ["s10", 2]]);
     expect(badges(["top", "a"])).toEqual([["top", 1], ["a", 2]]);
     expect([pages(0), pages(9), pages(10), pages(19)]).toEqual([1, 1, 2, 3]);
+  });
+  it("a step list opens at the first step not done; sections that are no step are passed over", () => {
+    expect(firstNotDone([null, null, "done", "done", "running", "next"])).toBe(4);
+    expect(firstNotDone([null, "done", "done"])).toBe(-1); // all done: page 1
+    expect(Math.floor(firstNotDone([...Array(57).fill("done"), "next", ...Array(42).fill("next")]) / 9)).toBe(6); // 100 steps: page 7
   });
   it("Left and Right turn the page, round the ends; other keys and Ctrl + arrow do not", () => {
     expect(pageStep(0, 11, 1)).toBe(1);

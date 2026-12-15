@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FOLD_EVENT, OPEN_EVENT, arrowPage, badges, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder, HOLD_MS } from "./keyNav";
+import { FOLD_EVENT, OPEN_EVENT, PAGE, arrowPage, badges, firstNotDone, isPlainTab, loopAt, numberKey, pageStep, pages, tabHolder, HOLD_MS } from "./keyNav";
 
 // s8 (the owner, 2026-12-14): "I'll need hotkey Tab to transverse through sections with smoother and lesser steps
 // action"; "when hold tab I want all section folded, then with this the normal tab will move inside the section"
@@ -13,6 +13,12 @@ import { FOLD_EVENT, OPEN_EVENT, arrowPage, badges, isPlainTab, loopAt, numberKe
 // the headers with number"; pick "A: popup, one key each", note "do 1 to 9 as one page, transverse through page with
 // left + right arrow"): the hold also opens a popup listing the section heads with their keys, 9 to a page; Left and
 // Right turn the page, the badges on the heads follow the page shown, and a click on a row picks it too.
+// Sub-lists (the owner, 2026-12-15: "next improvement is the sub list will show after user select the parent, case
+// study is the step section in plan, if 100 steps then 10 pages which is a lot to transverse. make the sub list into
+// next popup first, then come to the step case study which I'll need to default page at the first not done step"):
+// a key on a section with sections inside opens it and shows those in the next popup (the same keys and pages);
+// Enter goes into the section itself, Backspace goes back to the popup before. A list of plan steps opens on the
+// page of the first step not done, that row marked.
 
 const CONTROL = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [contenteditable="true"], [tabindex]';
 
@@ -34,62 +40,37 @@ function places(): HTMLElement[] {
 // where a badge is drawn: a section's head, or the top bar itself
 const badgeOn = (p: HTMLElement) => (p.matches("section.sec") ? p.querySelector<HTMLElement>(":scope > .sec-wrap > .sec-head") : p);
 
-// the sections right inside a place (in no section between), in page order
-const kids = (p: HTMLElement) => [...p.querySelectorAll<HTMLElement>("section.sec")].filter((s) => s.parentElement?.closest("section.sec") === p);
-
-// Q8 follow-up (the owner, 2026-12-15: "list open sub-sections indented under their section"): an entry is a body
-// section or, under it, a sub-section that was on screen (its sections open) when Tab was held. The hold folds the
-// body, so a sub-section is kept as its way down: the place, then at each level its index among the sections right
-// inside the one above.
-type Entry = { place: HTMLElement; path: number[]; title: string };
-function entries(list: HTMLElement[]): Entry[] {
-  const out: Entry[] = [];
-  const walk = (place: HTMLElement, at: HTMLElement, path: number[]) =>
-    kids(at).forEach((k, i) => {
-      if (!(k.checkVisibility?.() ?? true)) return;
-      out.push({ place, path: [...path, i], title: titleOf(k) });
-      walk(place, k, [...path, i]);
-    });
-  for (const p of list) {
-    out.push({ place: p, path: [], title: titleOf(p) });
-    if (p.matches("section.sec")) walk(p, p, []);
-  }
-  return out;
-}
-// opens the entry's sections from the place down; the last one opened is the section a plain Tab goes around in
-function openTo(e: Entry): HTMLElement {
-  let at = e.place;
-  if (at.matches("section.sec")) at.dispatchEvent(new Event(OPEN_EVENT));
-  for (const i of e.path) {
-    const k = kids(at)[i];
-    if (!k) break;
-    k.dispatchEvent(new Event(OPEN_EVENT));
-    at = k;
-  }
-  return at;
-}
-
 // a popup (the search, the item list, a dialog) keeps Tab for itself
 const inPopup = (el: Element | null) => !!el?.closest?.("[role=dialog], .key-pop");
 
-type Row = { n: number; title: string; depth: number };
-type Mode = { kind: "off" } | { kind: "badges"; count: number; page: number; rows: Row[] } | { kind: "inside"; n: number };
+type Row = { n: number; title: string; next?: boolean };
+type Mode = { kind: "off" } | { kind: "badges"; count: number; page: number; rows: Row[]; parent: string; back: boolean } | { kind: "inside"; n: number };
 
 // the name a place shows in the popup: a section's head text, or "Top bar"
 // (its text pieces joined by spaces: a step head's chips ran into its name, "Tab splitnew v4")
 function titleOf(p: HTMLElement): string {
   if (!p.matches("section.sec")) return "Top bar";
   const head = p.querySelector(":scope > .sec-wrap > .sec-head .sec-title");
+  // a plan step: its state and its "s3 · title", without the chips after it
+  const step = head?.querySelector("[data-step]");
+  if (step) return [step.querySelector(".step-state")?.textContent, step.querySelector("b")?.textContent].filter(Boolean).join(" · ");
   const parts: string[] = [];
   if (head) for (const w = document.createTreeWalker(head, NodeFilter.SHOW_TEXT); w.nextNode(); ) parts.push(w.currentNode.textContent ?? "");
   return parts.join(" ").replace(/\s+/g, " ").trim() || "Section";
 }
 
+// the sections right inside a place (in no section between), in page order, drawn on the page
+const kids = (p: HTMLElement) =>
+  [...p.querySelectorAll<HTMLElement>("section.sec")].filter((s) => s.parentElement?.closest("section.sec") === p && (s.checkVisibility?.() ?? true));
+// a plan step's state ("done", "next", ...) read from its head, or null for a section that is no step
+const stateOf = (p: HTMLElement) => p.querySelector(":scope > .sec-wrap > .sec-head [data-step] .step-state")?.textContent?.trim() ?? null;
+
+type Level = { parent: HTMLElement | null; list: HTMLElement[]; page: number };
+
 export function TabHold() {
   const [mode, setMode] = useState<Mode>({ kind: "off" });
-  const shown = useRef<Entry[]>([]); // the entries of the page shown, in key order, while the badges show
-  const all = useRef<Entry[]>([]); // every numbered entry, while the popup shows
-  const page = useRef(0);
+  const shown = useRef<HTMLElement[]>([]); // the places of the page shown, in key order, while the popup shows
+  const levels = useRef<Level[]>([]); // the popups so far: the body's sections, then each sub-list picked
   const pickRef = useRef<(n: number) => void>(() => {});
   const leaveRef = useRef<() => void>(() => {});
   const scope = useRef<HTMLElement | null>(null); // the open section a plain Tab goes around in
@@ -100,43 +81,47 @@ export function TabHold() {
     const hold = tabHolder(HOLD_MS);
     let timer = 0;
     const clearBadges = () => {
-      for (const e of shown.current) if (!e.path.length) badgeOn(e.place)?.removeAttribute("data-key");
+      for (const p of shown.current) badgeOn(p)?.removeAttribute("data-key");
       shown.current = [];
     };
     const leave = () => { clearBadges(); scope.current = null; set({ kind: "off" }); };
+    const leaveAll = () => { levels.current = []; leave(); };
+    const level = () => levels.current[levels.current.length - 1];
 
-    const leaveAll = () => { all.current = []; leave(); };
-    // the badges and the popup rows of one page (9 places)
+    // the badges and the popup rows of one page (9 places) of the popup on top
     const showPage = (at: number) => {
+      const lv = level();
+      if (!lv) return;
       clearBadges();
-      page.current = at;
-      const numbered = badges(all.current, at);
-      // a badge goes on a body section's head; a sub-section is folded away, so its key is in the popup only
-      for (const [e, n] of numbered) if (!e.path.length) badgeOn(e.place)?.setAttribute("data-key", String(n));
-      shown.current = numbered.map(([e]) => e);
-      set({ kind: "badges", count: all.current.length, page: at, rows: numbered.map(([e, n]) => ({ n, title: e.title, depth: e.path.length })) });
+      lv.page = at;
+      const numbered = badges(lv.list, at);
+      for (const [p, n] of numbered) badgeOn(p)?.setAttribute("data-key", String(n));
+      shown.current = numbered.map(([p]) => p);
+      const mark = lv.parent ? firstNotDone(lv.list.map(stateOf)) : -1;
+      // the first section of the page shown comes on screen behind the popup, where its badge is
+      if (lv.parent) badgeOn(numbered[0]?.[0] ?? lv.parent)?.scrollIntoView({ block: "start" });
+      set({ kind: "badges", count: lv.list.length, page: at, parent: lv.parent ? titleOf(lv.parent) : "", back: levels.current.length > 1,
+        rows: numbered.map(([p, n], i) => ({ n, title: titleOf(p), next: at * PAGE + i === mark })) });
     };
 
     const foldAll = () => {
       clearBadges();
       scope.current = null;
       const list = places();
-      all.current = entries(list); // read before the fold: the open sub-sections are still on the page
       for (const p of list) if (p.matches("section.sec")) p.dispatchEvent(new Event(FOLD_EVENT));
       // the focus leaves what folded away and waits on the body; the body goes back to its top, where the numbers are
       const main = document.querySelector<HTMLElement>("main.main");
       main?.focus({ preventScroll: true });
       main?.scrollTo({ top: 0 });
       window.scrollTo({ top: 0 });
+      levels.current = [{ parent: null, list, page: 0 }];
       showPage(0);
     };
 
-    const pick = (n: number) => {
-      const e = shown.current[n - 1];
-      if (!e?.place.isConnected) return;
+    // into a place: the loop of plain Tab goes around its controls
+    const goInside = (p: HTMLElement, n: number) => {
       clearBadges();
-      all.current = [];
-      const p = openTo(e); // the others stay folded ("Stay folded")
+      levels.current = [];
       scope.current = p;
       const first = controls(p)[0] ?? badgeOn(p);
       first?.focus();
@@ -144,16 +129,42 @@ export function TabHold() {
       set({ kind: "inside", n });
     };
 
+    const pick = (n: number) => {
+      const p = shown.current[n - 1];
+      if (!p?.isConnected) return;
+      if (!p.matches("section.sec")) return goInside(p, n);
+      p.dispatchEvent(new Event(OPEN_EVENT)); // the others stay folded ("Stay folded")
+      const sub = kids(p);
+      if (!sub.length) return goInside(p, n);
+      // the next popup: the sections inside; plan steps open on the page of the first step not done
+      const at = Math.max(0, firstNotDone(sub.map(stateOf)));
+      levels.current.push({ parent: p, list: sub, page: Math.floor(at / PAGE) });
+      showPage(Math.floor(at / PAGE));
+    };
+
+    const back = () => {
+      const lv = levels.current.pop();
+      lv?.parent?.dispatchEvent(new Event(FOLD_EVENT));
+      const prev = level();
+      if (!prev) return leave();
+      prev.list = prev.list.filter((p) => p.isConnected);
+      showPage(Math.min(prev.page, pages(prev.list.length) - 1));
+    };
+
     const down = (e: KeyboardEvent) => {
       if (kind.current === "badges") {
         const n = numberKey(e);
-        if (n) { e.preventDefault(); e.stopPropagation(); if (n <= shown.current.length) pick(n); return; }
+        const stop = () => { e.preventDefault(); e.stopPropagation(); };
+        if (n) { stop(); if (n <= shown.current.length) pick(n); return; }
         const by = arrowPage(e);
-        if (by) { e.preventDefault(); e.stopPropagation(); showPage(pageStep(page.current, all.current.length, by)); return; }
-        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leaveAll(); return; }
+        const lv = level();
+        if (by && lv) { stop(); showPage(pageStep(lv.page, lv.list.length, by)); return; }
+        if (e.key === "Enter" && lv?.parent) { stop(); goInside(lv.parent, 0); return; }
+        if (e.key === "Backspace" && !e.ctrlKey && levels.current.length > 1) { stop(); back(); return; }
+        if (e.key === "Escape") { stop(); leaveAll(); return; }
         if (!isPlainTab(e) && !["Shift", "Control", "Alt", "Meta"].includes(e.key)) leaveAll(); // any other key: the numbers go, the key works
       }
-      if (!isPlainTab(e) || inPopup(document.activeElement)) return;
+            if (!isPlainTab(e) || inPopup(document.activeElement)) return;
       const r = hold.down(e, performance.now());
       if (r !== "tap") {
         e.preventDefault(); // a held Tab never moves the focus
@@ -200,8 +211,8 @@ export function TabHold() {
   const hint = createPortal(
     <span className="tab-hold-hint muted" role="status" aria-live="polite">
       {mode.kind === "badges"
-        ? `Sections folded · press 1 to ${mode.rows.length}${many > 1 ? " · ← → pages" : ""} · Esc hides the numbers`
-        : `In section ${mode.n} · Tab next · Shift + Tab back · hold Tab to leave`}
+        ? `${mode.parent ? `${mode.parent} opened` : "Sections folded"} · press 1 to ${mode.rows.length}${many > 1 ? " · ← → pages" : ""} · Esc hides the numbers`
+        : `In section${mode.n ? ` ${mode.n}` : ""} · Tab next · Shift + Tab back · hold Tab to leave`}
     </span>,
     bar,
   );
@@ -213,16 +224,18 @@ export function TabHold() {
       {createPortal(
         <>
           <div className="key-pop-back tab-hold-back" onMouseDown={(e) => { e.preventDefault(); leaveRef.current(); }} />
-          <div className="key-pop tab-hold-pop" aria-label="Sections">
+          <div className="key-pop tab-hold-pop" aria-label={mode.parent || "Sections"}>
             <div className="tab-hold-pop-head muted">
-              Sections · {mode.count}{many > 1 ? ` · page ${mode.page + 1} of ${many} · ← → pages` : ""} · press the key to open one · Esc closes
+              {mode.parent ? <><b className="tab-hold-parent">{mode.parent}</b> · </> : "Sections · "}{mode.count}{many > 1 ? ` · page ${mode.page + 1} of ${many} · ← → pages` : ""} · press the key to open one
+              {mode.parent ? " · Enter opens this section" : ""}{mode.back ? " · Backspace back" : ""} · Esc closes
             </div>
             <ol className="tab-hold-list">
               {mode.rows.map((r) => (
-                <li key={r.n} className={r.depth ? "tab-hold-sub" : undefined} style={r.depth ? { paddingLeft: `${r.depth * 2}rem` } : undefined}>
+                <li key={r.n} className={r.next ? "tab-hold-next" : undefined}>
                   <button type="button" tabIndex={-1} className="tab-hold-row" onMouseDown={(e) => e.preventDefault()} onClick={() => pickRef.current(r.n)}>
                     <span className="tab-hold-key">{r.n}</span>
                     <span className="tab-hold-name">{r.title}</span>
+                    {r.next && <span className="tab-hold-mark">first not done</span>}
                   </button>
                 </li>
               ))}

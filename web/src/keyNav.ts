@@ -201,6 +201,9 @@ export function tabHolder(ms = HOLD_MS) {
 export const PAGE = 9;
 export const pages = (n: number) => Math.max(1, Math.ceil(n / PAGE));
 export const badges = <T>(secs: T[], page = 0): [T, number][] => secs.slice(page * PAGE, page * PAGE + PAGE).map((s, i) => [s, i + 1]);
+// the row a sub-list opens on (the owner, 2026-12-15: "default page at the first not done step"): the first plan step
+// whose state is not "done"; -1 when the list has no step left to do (it then opens on page 1)
+export const firstNotDone = (states: (string | null)[]) => states.findIndex((s) => s !== null && s !== "done");
 // Right goes to the next page and Left to the one before; past the last page it goes round to the first, and back
 export const pageStep = (page: number, n: number, by: 1 | -1) => nextAt(page, pages(n), by);
 // the arrow pressed while the popup shows: Right 1, Left -1, else 0 (no Ctrl, Alt or Cmd)

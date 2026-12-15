@@ -673,5 +673,7 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .keys-kbd.wait { border-color: currentColor; font-weight: 400; white-space: normal; }
 .keys-why { color: var(--bad, #ff8a80); }
 .keys-fixed-head { margin: 0.75rem 0 0.25rem; }
-/* the owner, 2026-12-15: "list open sub-sections indented under their section" (indent set per level in TabHold.tsx) */
-.tab-hold-sub .tab-hold-name { color: var(--muted); }
+/* the owner, 2026-12-15: "make the sub list into next popup", "default page at the first not done step" */
+.tab-hold-parent { color: var(--fg); }
+.tab-hold-next .tab-hold-row { outline: 2px solid #ffd400; outline-offset: -2px; }
+.tab-hold-mark { margin-left: auto; flex: none; font-size: 0.875rem; color: #ffd400; }
