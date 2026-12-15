@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { closeOnLeave, focusInto } from "./keyNav";
-import { bridgePostAny } from "./bridge";
+import { bridgePostAny, postTo } from "./bridge";
+import { FileTree } from "./FileTree";
 export { bridgePostEach, filesUrl } from "./bridge";
 import { Section } from "./Section";
 import { Md } from "./Markdown";
@@ -13,17 +14,20 @@ import { getSettings } from "./prefs";
 // ticket, and the page shows the file from there (bridge/agent_bridge/files.py). Nothing is stored in Firestore: only
 // the viewer's address, meta/files.
 
-export type Ticket = { url: string; name: string; path: string; kind: string; size: number; dir: string };
-type Ask = { path: string; cwd: string };
+export type Ticket = { url: string; name: string; path: string; kind: string; size: number; dir: string; box: string };
+// box: a file picked in the folder tree is asked from the bridge the tree shows, never another box
+type Ask = { path: string; cwd: string; box?: string };
 
 const TEXT_MAX = 2 * 1024 * 1024;
 const EVENT = "aad.openFile";
 
 
 // A file lives on one box: each box is asked for a ticket until one has the file.
-export async function ticket(path: string, cwd: string): Promise<Ticket> {
-  const { answer, url } = await bridgePostAny<Ticket>("/ticket", { path, cwd });
-  return { ...answer, url: url + answer.url };
+export async function ticket(path: string, cwd: string, box?: string): Promise<Ticket> {
+  const { answer, url } = box
+    ? { answer: await postTo<Ticket>(box, "/ticket", { path, cwd }), url: box }
+    : await bridgePostAny<Ticket>("/ticket", { path, cwd });
+  return { ...answer, url: url + answer.url, box: url };
 }
 
 // The whole text of a session's turn or of a run's result, read from the PC and never stored (the owner's words,
@@ -198,45 +202,91 @@ function Body({ t }: { t: Ticket }) {
   );
 }
 
-// Mounted once on the page; any Md or file list opens it with openFile().
+// Mounted once on the page; any Md or file list opens it with openFile(). The folder tree sits on the left (FileTree,
+// the owner's words in treeLines.ts); on a phone the tree and the file take the screen in turn.
+const TREE_KEY = "aad.fileTree";
+const full = (t: Ticket) => t.dir + (t.dir.includes("\\") ? "\\" : "/") + t.name;
 export function FileViewer() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [t, setT] = useState<Ticket | string | null>(null);
+  const [box, setBox] = useState("");
+  const [reveal, setReveal] = useState("");
+  const [tree, setTree] = useState(() => localStorage.getItem(TREE_KEY) !== "off");
+  const [phoneTree, setPhoneTree] = useState(false);
   const view = useRef<HTMLDivElement>(null);
+  const pathBox = useRef<HTMLSpanElement>(null);
+  const isOpen = ask !== null;
   useEffect(() => {
     const on = (e: Event) => setAsk((e as CustomEvent<Ask>).detail);
     window.addEventListener(EVENT, on);
     return () => window.removeEventListener(EVENT, on);
   }, []);
+  // keyboard only (the owner, 2026-12-15): the viewer takes the focus when it opens; Escape or focus that leaves it
+  // closes it and the focus goes back to where it was. A file picked in the tree keeps the focus in the tree.
   useEffect(() => {
-    if (!ask) return;
-    setT(null);
-    ticket(ask.path, ask.cwd).then(setT, (e) => setT(String(e.message ?? e)));
-    // keyboard only (the owner, 2026-12-15): the viewer takes the focus when it opens; Escape or focus that leaves it
-    // closes it and the focus goes back to where it was
+    if (!isOpen) return;
     const from = document.activeElement as HTMLElement | null;
     requestAnimationFrame(() => focusInto(view.current));
     const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && (e.preventDefault(), setAsk(null));
     window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("keydown", esc); if (from?.isConnected) from.focus({ preventScroll: true }); };
+    return () => {
+      window.removeEventListener("keydown", esc);
+      setBox(""); setReveal(""); setPhoneTree(false);
+      if (from?.isConnected) from.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    setT(null);
+    ticket(ask.path, ask.cwd, ask.box).then(
+      (got) => { if (!live) return; setT(got); setBox(got.box); if (!ask.box) setReveal(got.dir); },
+      (e) => live && setT(String(e.message ?? e)),
+    );
+    return () => { live = false; };
   }, [ask]);
+  // the path line shows its end (the file's name) when it is longer than the screen
+  useEffect(() => { const p = pathBox.current; if (p) p.scrollLeft = p.scrollWidth; }, [t]);
   if (!ask) return null;
+  const file = typeof t === "object" && t ? t : null;
+  const showTree = tree && !!box;
+  const crumbs = file ? full(file).split(/[\/]/) : [];
+  const sep = file?.dir.includes("\\") ? "\\" : "/";
+  const openFolder = (i: number) => { setReveal(crumbs.slice(0, i + 1).join(sep) || sep); setTree(true); setPhoneTree(true); };
+  const flip = () => setTree((v) => { localStorage.setItem(TREE_KEY, v ? "off" : "on"); return !v; });
   return (
-    <div ref={view} className="viewer" role="dialog" aria-label="File" tabIndex={-1} onBlur={closeOnLeave(() => setAsk(null))}>
+    <div ref={view} className={`viewer${showTree ? " with-tree" : ""}${phoneTree ? " phone-tree" : ""}`} role="dialog" aria-label="File" tabIndex={-1} onBlur={closeOnLeave(() => setAsk(null))}>
       <div className="viewer-head">
-        <span className="viewer-name">
-          <b>{typeof t === "object" && t ? t.name : ask.path}</b>
-          {typeof t === "object" && t && (
-            <span className="muted small"> {t.path} · {size(t.size)}</span>
-          )}
+        {showTree && !phoneTree && <button className="ft-back" onClick={() => setPhoneTree(true)}>‹ Tree</button>}
+        {box && <button className={`ft-flip${tree ? " on" : ""}`} onClick={flip} aria-pressed={tree} title="Show or hide the folder tree">Tree</button>}
+        <span className="viewer-name ft-path" ref={pathBox}>
+          {file ? (
+            <>
+              {crumbs.map((c, i) => (i === crumbs.length - 1
+                ? <b key={i}>{c}</b>
+                : <span key={i}><button className="link" onClick={() => openFolder(i)} title="Show this folder in the tree">{c || sep}</button>{sep}</span>))}
+              <span className="muted small"> · {size(file.size)}</span>
+            </>
+          ) : <b>{ask.path}</b>}
         </span>
-        {typeof t === "object" && t && (
-          <a href={`${t.url}?download=1`} download={t.name} rel="noopener noreferrer">Download</a>
+        {file && (
+          <a href={`${file.url}?download=1`} download={file.name} rel="noopener noreferrer">Download</a>
         )}
         <button onClick={() => setAsk(null)}>Close</button>
       </div>
-      <div className="viewer-body">
-        {t === null ? <p className="muted">Asking the PC</p> : typeof t === "string" ? <p className="bad">{ask.path}: {t}</p> : <Body t={t} />}
+      <div className="viewer-main">
+        {showTree && (
+          <FileTree
+            box={box}
+            reveal={reveal}
+            sel={file ? full(file) : ""}
+            shown={phoneTree || !window.matchMedia("(max-width: 700px)").matches}
+            onPick={(path) => { setPhoneTree(false); setAsk({ path, cwd: "", box }); }}
+          />
+        )}
+        <div className="viewer-body">
+          {t === null ? <p className="muted">Asking the PC</p> : typeof t === "string" ? <p className="bad">{ask.path}: {t}</p> : <Body t={t} />}
+        </div>
       </div>
     </div>
   );
