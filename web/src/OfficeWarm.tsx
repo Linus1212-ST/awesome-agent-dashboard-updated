@@ -228,7 +228,7 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
                     <li key={r.id}>
                       <button className={"ow-run " + r.status} data-run={r.id} data-kind={runKind(r)} onClick={() => setPick(r)}>
                         <b>{runName(r)}</b> <span className={"ow-tag st-" + r.status}>{STATE_WORD[r.status] ?? r.status}</span>
-                        <span className="ow-run-head">{r.headline?.now || (r.ownerText || r.prompt || "").split("\n")[0].slice(0, 140) || r.action}</span>
+                        <span className="ow-run-head">{r.headline?.now || (r.ownerText || r.prompt || "").split("\n")[0] || r.action}</span>
                         <span className="muted small">{working(r, now) ? "since " : ""}{ago(r.startedAt ?? r.createdAt)} · session {(r.sessionId ?? "").slice(0, 8)}</span>
                       </button>
                     </li>
