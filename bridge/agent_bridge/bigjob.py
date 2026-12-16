@@ -59,6 +59,9 @@ def norm_key(f: str) -> str:
     return os.path.normcase(os.path.normpath(f)) if re.match(r"^([A-Za-z]:[\\/]|/)", f) else f.lower()
 
 
+ROLES = ("PO", "Leader", "Dev", "DBA", "QA")
+
+
 def _clean_part(p: dict, ids: set[str]) -> dict:
     pid = str(p.get("id") or "").strip()
     if not ID.match(pid):
@@ -83,7 +86,12 @@ def _clean_part(p: dict, ids: set[str]) -> dict:
     does = str(p.get("does") or "").strip()
     if not does:
         raise ValueError(f"part {pid}: does, what the part does")
-    return {"id": pid, "title": str(p.get("title") or pid).strip()[:200], "does": does, "check": str(p.get("check") or "").strip(),
+    # the role the manager gives this part's session (the owner, 2026-12-16: "each session divided by the lead session will
+    # have its role"; roles "PO", "Dev", "DBA", "QA", "Leader"); the Office floor shows it
+    role = str(p.get("role") or "").strip()
+    if role and role not in ROLES:
+        raise ValueError(f"part {pid}: role is one of {', '.join(ROLES)}")
+    return {"id": pid, **({"role": role} if role else {}), "title": str(p.get("title") or pid).strip()[:200], "does": does, "check": str(p.get("check") or "").strip(),
             "files": files, "estimatePct": est, "mode": mode, "heavy": bool(p.get("heavy")),
             "needs": [str(n) for n in p.get("needs") or []], "state": "waiting", "runs": [], "tries": 0, "handoff": "",
             "costUsd": 0.0, "peakContext": None, "startedAt": "", "endedAt": ""}
@@ -188,6 +196,7 @@ def start_fresh(store, j: dict, p: dict, guard_settings: str = "") -> str:
     store.put_many({f"commands/{cid}": {
         "id": cid, "action": "start", "machine": j["machine"], "folder": j["folder"], "prompt": part_prompt(j, p),
         "planId": j.get("planId") or "", "bigJob": j["id"], "part": p["id"], "status": "new", "createdAt": _now(),
+        **({"role": p["role"]} if p.get("role") else {}),
         **({"besideSettings": guard_settings} if guard_settings else {})}})
     p.update(state="running", startedAt=_now(), tries=p["tries"] + 1)
     p["runs"].append(cid)

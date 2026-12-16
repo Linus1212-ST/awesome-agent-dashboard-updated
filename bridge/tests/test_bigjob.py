@@ -163,3 +163,14 @@ def test_bad_parts_are_refused(store):
                      ([part("a", ["x"], needs=["z"])], "not a part"), ([{**part("a", ["x"]), "estimatePct": "lots"}], "estimatePct")):
         with pytest.raises(ValueError, match=why):
             make(store, bad)
+
+
+def test_a_part_carries_the_role_its_manager_gives_onto_its_run(store):
+    # the owner, 2026-12-16: "each session divided by the lead session will have its role"
+    jid = make(store, [{**part("a", ["a.py"]), "role": "DBA"}, part("b", ["b.py"])])
+    bigjob.step(store, jid)
+    runs = runs_of(store, jid)
+    assert runs["a"][0]["role"] == "DBA"
+    assert "role" not in runs["b"][0]
+    with pytest.raises(ValueError, match="role is one of"):
+        make(store, [{**part("c", ["c.py"]), "role": "Boss"}])

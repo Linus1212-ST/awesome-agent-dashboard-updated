@@ -2671,7 +2671,8 @@ def server(slog=None):
     async def job_plan(title: str, parts: list[dict], cap: float | None = None) -> str:
         """Start a big job as its manager (the owner, 2026-12-15: "1 sesion làm quản lý chia việc ra thành nhiều phần
         nhỏ rồi giao mỗi phần cho 1 sesion mới"). parts: [{"id", "title", "does", "check", "files": every path or work
-        name it touches, "estimatePct": the share of the context limit it needs, "mode": "self" (you do it; only when
+        name it touches, "role": the role you give its session (PO, Leader, Dev, DBA or QA; the Office shows it),
+        "estimatePct": the share of the context limit it needs, "mode": "self" (you do it; only when
         estimatePct <= 50) or "fresh" (a new session does it), "heavy": true for Unreal, Blender or GPU work (runs
         alone), "needs": [part ids that must be done first]}]. Parts that share no file or work run in parallel.
         cap: the job's cost cap in dollars; left out, the cap in Settings (first $5). Then call job_next."""

@@ -155,6 +155,7 @@ export type Plan = {
   activeStep?: string | null;
   phase?: Phase; // where the plan is (phases.ts); none = Explore
   reviseDue?: Record<string, { round: number; stepV: number; at: string }>; // B: steps whose revise is not posted yet
+  project?: string; // the project the plan belongs to (bridge projects.py, plan 54825b10 s2; none: the default project)
 };
 // The six parts, in the owner's order (2026-11-03): goal, summary, rules, lessons and how each was applied, leftover, steps.
 export type Parts = {
@@ -304,6 +305,8 @@ export type Run = {
   moved?: { from: string; to: string }[]; // approve_generated: the approved files, where they went
   kind?: PlanKind; // a message on a plan
   planId?: string;
+  role?: "PO" | "Leader" | "Dev" | "DBA" | "QA"; // a big job part's run: the role its manager gave (bridge bigjob.py)
+  bigJob?: string;
   inboxId?: string; // an answer delivered as a message (bridge deliver.py)
   answerStep?: string; // that answer's question was on this step (2026-11-15: "v7 data + code fix")
   sourceSessionId?: string; // plan from a session: the session it reads
@@ -463,6 +466,21 @@ export const useUsage = (days = 1) => {
 export const useWorkTypes = () => useCollection<WorkType>("workTypes");
 export const useMachines = () => useCollection<Machine>("machines");
 export const usePlans = () => useCollection<Plan>("plans", orderBy("updatedAt", "desc"), limit(PAGE));
+// The Office (plan 0fc31c73): projects are the town's buildings, every plan a floor (the owner, 2026-12-16: "each building
+// is a project, each floor is a plan"); the town reads all plans, the approved results, every step's states and the check
+// runs once, so its XP follows the Office XP rules (office.ts xpAt) on every floor.
+export type Project = { id: string; name: string; createdAt?: string };
+export const useProjects = () => useCollection<Project>("projects");
+export const useAllPlans = () => useCollection<Plan>("plans@all");
+export const useResultItems = () => useCollection<InboxItem>("inbox@results", where("kind", "==", "result"));
+export const useAllSteps = () => useCollection<PlanStep>("planSteps@all");
+export const useCheckRuns = () => useCollection<Run>("commands@checks", where("action", "in", ["evidence", "step_check", "check"]));
+// A role given by a tap on the Office floor (s9: "changeable by a tap"): one row per session, it wins over the role the
+// lead gave and over the role read from the job
+export type OfficeRole = { id: string; role: NonNullable<Run["role"]>; at: string };
+export const useOfficeRoles = () => useCollection<OfficeRole>("officeRoles");
+export const setOfficeRole = (sessionId: string, role: OfficeRole["role"]) =>
+  setDoc(doc(db, "officeRoles", sessionId), { id: sessionId, role, at: new Date().toISOString() });
 // The plan a link or a click names, read by its id: it may be behind Show more plans, or drop out of the newest ten while
 // it is open (the owner, 2026-12-01: "fix now"). undefined: not read yet; null: no bridge that answers has it.
 export function usePlan(id: string | null): Plan | null | undefined {

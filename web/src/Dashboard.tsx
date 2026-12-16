@@ -366,7 +366,7 @@ export function Dashboard() {
     { id: "sessions", label: "Sessions" },
     { id: "runs", label: "Runs", badge: inView(view, runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
-    { id: "office", label: "Office", title: "The plan's sessions as a pixel art office: who works, who waits for you" },
+    { id: "office", label: "Office", title: "The 2.5D office town: a tower per project, a floor per plan, a robot per role" },
     ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
     { id: "settings", label: "Settings", title: "Font, size, theme and layout: this browser only" },
   ];

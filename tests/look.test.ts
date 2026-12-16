@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BRIDGE_COLOURS, LABEL_MAX, NO_BRIDGE_COLOUR, cleanLabel, lookFor, looksOf } from "../web/src/look";
-import { TurnRow } from "../web/src/OfficeView";
+import { TurnRow } from "../web/src/TurnRow";
 import type { InboxItem } from "../web/src/data";
 
 // the owner, 2026-12-08: "the bridge need a name and each bridge need a color, via that color then which agent run on

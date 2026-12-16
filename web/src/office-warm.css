@@ -1,0 +1,64 @@
+/* The Office, warm (plan 0fc31c73; the owner's picks: "Warm light, cream", Tahoma, body 30 px desktop and 17 px phone,
+   words beside every icon). The Office keeps its cream base in the light and the dark theme: it is the drawn town. */
+.ow { --ow-bg: #fbf1e1; --ow-ink: #2b1d14; --ow-soft: #6b4f3a; --ow-card: #fffaf2; --ow-line: #e3c9a6; --ow-now: #1d5fa8; --ow-wait: #b3261e;
+  background: var(--ow-bg); color: var(--ow-ink); font-family: Tahoma, Verdana, sans-serif; border-radius: 16px; padding: 0.5rem 0.75rem 0.75rem; }
+.ow .muted { color: var(--ow-soft); }
+.ow button { font-family: inherit; }
+.ow-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.5rem; }
+.ow-head-right { margin-left: auto; }
+.ow-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 1rem; }
+.ow-path button { background: none; border: 0; color: var(--ow-ink); font-size: 1rem; padding: 0.15rem 0.3rem; border-radius: 10px; cursor: pointer; text-decoration: underline; }
+.ow-path .ow-back { background: var(--ow-ink); color: #fff; text-decoration: none; font-weight: bold; padding: 0.2rem 0.7rem; }
+.ow-crumb.on { font-weight: bold; }
+.ow-game { display: flex; flex-wrap: wrap; gap: 0.4rem; width: 100%; }
+.ow-stat { background: var(--ow-card); border: 2px solid var(--ow-line); border-radius: 14px; padding: 0 0.5rem; font-size: 0.72rem; }
+.ow-chip { border-radius: 30px; padding: 0.2rem 0.9rem; font-size: 0.9rem; font-weight: bold; border: 0; }
+.ow-calm { background: #dff1e4; color: #145c33; }
+.ow-wait { background: var(--ow-wait); color: #fff; cursor: pointer; }
+.ow-window { position: fixed !important; inset: 4vh 4vw; z-index: 50; overflow: auto; margin: 0 !important; }
+.ow-window select { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; font-size: 0.9rem; padding: 0.1rem 0.4rem; width: auto; }
+.ow-shade { position: fixed; inset: 0; z-index: 49; background: rgba(20, 12, 6, 0.45); }
+.ow-panel, .ow-window { position: relative; background: var(--card); color: var(--fg); border: 2px solid var(--ow-line); border-radius: 16px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; box-shadow: 0 6px 18px rgba(120, 60, 20, 0.18); }
+.ow-panel .muted, .ow-window .muted { color: var(--muted); }
+.ow-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
+.ow-panel-head button { font-size: 0.9rem; padding: 0.15rem 0.8rem; border-radius: 12px; }
+.ow-wait-row { border-top: 1px solid var(--ow-line); padding-top: 0.3rem; margin-top: 0.3rem; }
+.ow .of-acts button.primary, .ow .of-acts button { font-size: 0.9rem; padding: 0.3rem 1rem; border-radius: 14px; min-height: 44px; }
+.ow-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--ow-bg); }
+.ow-stage canvas { display: block; width: 100%; height: 100%; }
+.ow-err { position: absolute; left: 1rem; top: 1rem; background: #fff; padding: 0.3rem 0.6rem; border-radius: 10px; }
+.ow-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; background: #fff; color: var(--ow-ink); border: 0; border-radius: 16px;
+  padding: 0.05rem 0.5rem; font-size: max(13px, 0.62rem); font-weight: bold; box-shadow: 0 4px 10px rgba(120, 60, 20, 0.25); cursor: pointer; left: -999px; top: -999px; }
+.ow-label i { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; margin-right: 0.3em; vertical-align: middle; }
+.ow-label u { text-decoration: none; border-radius: 8px; padding: 0 0.35em; margin-left: 0.3em; color: #fff; }
+.ow-label u.n { background: #1d5fa8; } .ow-label u.f { background: #b3261e; } .ow-label u.w { background: #b3261e; }
+.ow-legend { position: absolute; left: 0.75rem; bottom: 0.5rem; margin: 0; background: #2b3442; color: #fff; border-radius: 14px; padding: 0.05rem 0.6rem; font-size: max(13px, 0.55rem); }
+.ow-note { margin: 0.4rem 0 0; }
+.ow-floors { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.ow-floor { width: 100%; text-align: left; display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.75rem; background: var(--ow-card); border: 2px solid var(--ow-line); border-left: 10px solid #e0703a; border-radius: 14px; padding: 0.4rem 0.75rem; color: var(--ow-ink); cursor: pointer; font-size: 0.9rem; }
+.ow-fl-n { font-weight: bold; color: var(--ow-soft); }
+.ow-fl-title { font-weight: bold; }
+.ow-fl-tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.ow-tag { display: inline-block; background: #f3e3cb; border-radius: 10px; padding: 0 0.5rem; font-size: 0.8rem; }
+.ow-now { background: #d8e8fb; color: #123f73; } .ow-waitt { background: #fbdcd8; color: #7c1a14; }
+.ow-switch { display: inline-flex; background: #fff; border-radius: 30px; padding: 4px; box-shadow: 0 4px 12px rgba(150, 80, 30, 0.2); margin: 0 0 0.5rem; }
+.ow-switch button { border: 0; background: none; border-radius: 26px; padding: 0.15rem 1.2rem; font-size: 0.9rem; color: var(--ow-ink); min-height: 44px; cursor: pointer; }
+.ow-switch button.on { background: var(--ow-ink); color: #fff; font-weight: bold; }
+.ow-roles { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; }
+.ow-role { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; background: var(--ow-card); color: var(--ow-ink); border: 2px solid var(--ow-line); border-radius: 14px; padding: 0.2rem 0.7rem; cursor: pointer; font-size: 0.9rem; min-height: 44px; }
+.ow-role i { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 0.3em; }
+.ow-role.on { border-color: var(--ow-ink); box-shadow: inset 0 -4px 0 var(--ow-ink); }
+.ow-role-name { margin: 0.5rem 0 0.3rem; font-size: 1rem; }
+.ow-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.ow-run { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; background: var(--ow-card); color: var(--ow-ink); border: 2px solid var(--ow-line); border-radius: 12px; padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.9rem; }
+.ow-run-head { flex-basis: 100%; }
+.ow-run.running { border-color: #1d5fa8; } .ow-run.failed { border-color: #b3261e; }
+.st-running { background: #d8e8fb; color: #123f73; } .st-failed { background: #fbdcd8; color: #7c1a14; } .st-done { background: #dff1e4; color: #145c33; }
+.ow-acts-box { border-top: 1px solid var(--ow-line); margin-top: 0.5rem; padding-top: 0.4rem; }
+.ow-acts-box textarea { width: 100%; font-size: 0.9rem; }
+.ow .of-pick { background: #fff3e0; border-radius: 12px; padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
+.guest-page .ow { margin-top: 0.5rem; }
+@media (max-width: 560px) {
+  .ow { padding: 0.3rem 0.4rem 0.5rem; border-radius: 10px; }
+  .ow-label { padding: 0 0.3rem; }
+}

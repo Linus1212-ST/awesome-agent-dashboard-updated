@@ -121,7 +121,9 @@ describe("agent data from the bridges only", () => {
 
 describe("what may use Firestore in the page", () => {
   it("only Money, the bridge list, claims and the sign-in", () => {
-    const uses = readdirSync("web/src").filter((f) => /from "firebase\/firestore"/.test(readFileSync(`web/src/${f}`, "utf8")));
+    // every source file, sub folders too (web/src/office3d, plan 0fc31c73)
+    const uses = (readdirSync("web/src", { recursive: true }) as string[]).map((f) => f.split(String.fromCharCode(92)).join("/")).filter((f) => /\.(ts|tsx|js)$/.test(f))
+      .filter((f) => /from "firebase\/firestore"/.test(readFileSync(`web/src/${f}`, "utf8")));
     expect(uses.sort()).toEqual(["ClaimChip.tsx", "bridge.ts", "firebase.ts", "moneyData.ts", "owner.ts"]);
     const names = (f: string) => [...readFileSync(`web/src/${f}`, "utf8").matchAll(/(?:collection|doc|fbDoc)\(db, "(\w+)"/g)].map((m) => m[1]);
     expect([...new Set(names("bridge.ts"))]).toEqual(["bridges"]);
