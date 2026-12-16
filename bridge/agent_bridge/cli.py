@@ -293,6 +293,15 @@ def main(argv: list[str] | None = None) -> None:
         # A and B (liveturn.py, runs.py _fork_turn; the owner, 2026-12-02: "Build A + B, with Beside guards"; "Commit and push A now and B after the guards"): on unless .env says off
         runs.live_input = os.environ.get("LIVE_INPUT", "on").lower() != "off"
         runs.fork_turns = os.environ.get("FORK_TURNS", "on").lower() != "off"  # B: warm fork + join back
+        if is_local(store):  # plan 54825b10: project kai and the default; plans and records with no project go to kai
+            try:
+                from .projects import ensure as ensure_projects
+
+                got = ensure_projects(store)
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} projects: kai made {got['projectMade']}, "
+                      f"plans moved {got['plans']}, records moved {got['records']}", flush=True)
+            except Exception as e:  # noqa: BLE001: the bridge goes on; the next start tries again
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} projects: not settled: {e}", flush=True)
         for line in patient("runs left running", runs.forget_lost):
             print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} run {line}", flush=True)
         try:  # plan questions answered before snapshots existed (snapshot.py), once per start

@@ -1102,7 +1102,7 @@ class Inbox:
             raise ValueError("board sources that point to nothing: " + "; ".join(bad) + ". Nothing was saved.")
 
     def plan_start(self, title: str, text: str = "", note: str = "", parts: dict | None = None, source: str = "",
-                   harness: list | None = None) -> str:
+                   harness: list | None = None, project: str = "") -> str:
         """parts: the six parts of v1. source: the id of the dashboard command that read a session for this plan.
         A new plan starts in the latest format, the six parts (the owner's words, 2026-11-07: "make sure that any new
         plan will goes witb the latest version of plan"): a plan with text only is refused."""
@@ -1111,9 +1111,13 @@ class Inbox:
         if parts is None:
             raise ValueError("A new plan starts in the latest format: give the six parts (goal, summary, rules, "
                              "lessons, leftover, steps). A plan with text only is no longer opened.")
+        from . import projects
+        if project and not projects.get(self.store, project):
+            names = ", ".join(p["id"] for p in projects.all_projects(self.store)) or "none"
+            raise ValueError(f"No project {project!r}; the projects are {names}. Leave it out for the default project.")
         plan_id = uuid.uuid4().hex[:20]
         doc = {
-            "id": plan_id, "title": redact(title, 200), "sessionId": self.session_id, "machine": self.machine,
+            "id": plan_id, "title": redact(title, 200), "project": project or projects.default_project(self.store), "sessionId": self.session_id, "machine": self.machine,
             "cwd": self.cwd, "workType": work_type_of(self.cwd, self.roots), "status": "open", "current": 0,
             "createdAt": now_iso(), "updatedAt": now_iso(), "phase": PHASES[0], "format": PLAN_FORMAT,
         }
@@ -2395,7 +2399,7 @@ def server(slog=None):
 
     @mcp.tool()
     async def plan_start(title: str, text: str = "", note: str = "", parts: dict | None = None, source: str = "",
-                         harness: list | None = None) -> str:
+                         harness: list | None = None, project: str = "") -> str:
         """Open a plan on the dashboard, always in the latest format: parts is required (a plan with text only is
         refused). text: an extra markdown note for version 1, if you have one. Questions you ask with inbox_ask
         (or your question box) while the plan is open join it, in the round of its current version.
@@ -2420,9 +2424,12 @@ def server(slog=None):
         idea_groups (plan 44fc4979 s7, the owner's pick "By meaning", rule B2 chunks of 4): when idea has over 4
         lines, name its sub-groups in order, [{"head": a short heading that starts with an information word,
         "count": lines in it, 1 to 4}], counts adding up to the idea lines; the page heads each group with it.
-        source: the command id the dashboard gave you when it asked for a plan from a session."""
+        source: the command id the dashboard gave you when it asked for a plan from a session.
+        project: the project the plan belongs to (its id); left out, the default project from the dashboard's
+        Settings (the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào project mặc định ở
+        setting")."""
         try:
-            plan_id = await asyncio.to_thread(inbox.plan_start, title, text, note, parts, source, harness)
+            plan_id = await asyncio.to_thread(inbox.plan_start, title, text, note, parts, source, harness, project)
         except ValueError as e:
             return f"Not opened: {e}"
         plan = await asyncio.to_thread(inbox.store.get, f"plans/{plan_id}")
@@ -2594,6 +2601,13 @@ def server(slog=None):
 
     records = Records(store, by=inbox.session_id)
 
+    def scoped() -> Records:
+        """This session's KB: the project of its open plan, or the default project (plan 54825b10, wall 2)."""
+        from .projects import of_plan
+        pid = str((inbox.running_command() or {}).get("planId") or "") or (inbox.open_plan() or {}).get("id", "")
+        records.project = of_plan(store, pid)
+        return records
+
     @mcp.tool()
     async def record_add(type: str, text: str, words: str = "", why: str = "", outcome: str = "", source: str = "",
                          area: str = "", plan: str = "", step: str = "", files: list[str] | None = None,
@@ -2606,9 +2620,9 @@ def server(slog=None):
         refusal names its id); a near-duplicate unless duplicate_of=<id> (the same fact, conditions and outcome) or
         new=true (a distinct one). supersedes: ids this record replaces. plan, step, files: what it applies to."""
         try:
-            rid = await asyncio.to_thread(records.add, type, text, words_=words, why=why, outcome=outcome, source=source,
+            rid = await asyncio.to_thread(lambda: scoped().add(type, text, words_=words, why=why, outcome=outcome, source=source,
                                           area=area, plan=plan, step=step, files=files, supersedes=supersedes,
-                                          duplicate_of=duplicate_of, new=new, new_reason=new_reason)
+                                          duplicate_of=duplicate_of, new=new, new_reason=new_reason))
         except (Refused, ValueError) as e:
             return str(e)
         return f"Saved {rid}."
@@ -2619,9 +2633,9 @@ def server(slog=None):
         les, rule, find), status (att: open, accepted, rejected). id: one record whole, with its versions and links.
         Cite the ids you reuse (dec:41) in your reports."""
         if id:
-            r = await asyncio.to_thread(records.get, id)
-            return json.dumps(r, ensure_ascii=False) if r else f"No record {id}."
-        got = await asyncio.to_thread(records.search, about, type, max(1, min(k, 50)), status)
+            r = await asyncio.to_thread(lambda: scoped().visible(records.get(id)))
+            return json.dumps(r, ensure_ascii=False) if r else f"No record {id} in this project."
+        got = await asyncio.to_thread(lambda: scoped().search(about, type, max(1, min(k, 50)), status))
         rows = [{"id": r["id"], "type": RECORD_TYPES[r["type"]], "status": r.get("status"), "v": len(r.get("versions") or [1]),
                  "text": r["text"][:500], "words": r.get("words", "")[:300], "why": r.get("why", ""), "source": r.get("source", ""),
                  "meaning": r.get("meaning")} for r in got["results"]]
@@ -2632,10 +2646,86 @@ def server(slog=None):
         """A new version of a record, v(n+1); the old versions stay. A rule or a decision needs the owner's exact words
         for this version (words). An attempt's outcome: open, accepted or rejected, with why."""
         try:
+            if not await asyncio.to_thread(lambda: scoped().visible(records.get(id))):
+                return f"No record {id} in this project."
             n = await asyncio.to_thread(records.edit, id, text, words, note, outcome, why)
         except ValueError as e:
             return str(e)
         return f"Saved {id} v{n}."
+
+    # Big jobs (bigjob.py; plan 54825b10 s5): the manager session splits a big job into parts, each to a fresh session.
+    from . import bigjob
+
+    def my_context() -> int:
+        """This session's context now, in tokens, from its own log (handoff.last_context); 0 when it is not found."""
+        from .handoff import last_context
+        if inbox.session_id == "unknown":
+            return 0
+        logs = sorted((Path.home() / ".claude" / "projects").glob(f"*/{inbox.session_id}.jsonl"), key=lambda q: q.stat().st_size)
+        return last_context(logs[-1]) if logs else 0
+
+    @mcp.tool()
+    async def job_plan(title: str, parts: list[dict], cap: float | None = None) -> str:
+        """Start a big job as its manager (the owner, 2026-12-15: "1 sesion làm quản lý chia việc ra thành nhiều phần
+        nhỏ rồi giao mỗi phần cho 1 sesion mới"). parts: [{"id", "title", "does", "check", "files": every path or work
+        name it touches, "estimatePct": the share of the context limit it needs, "mode": "self" (you do it; only when
+        estimatePct <= 50) or "fresh" (a new session does it), "heavy": true for Unreal, Blender or GPU work (runs
+        alone), "needs": [part ids that must be done first]}]. Parts that share no file or work run in parallel.
+        cap: the job's cost cap in dollars; left out, the cap in Settings (first $5). Then call job_next."""
+        try:
+            jid = await asyncio.to_thread(lambda: bigjob.create(
+                inbox.store, manager=inbox.session_id, plan_id=(inbox.open_plan() or {}).get("id", ""), folder=inbox.cwd,
+                machine=inbox.machine, title=title, parts=parts, cap=cap))
+        except (ValueError, TypeError) as e:
+            return f"Not made: {e}"
+        return f"Big job {jid} made. Call job_next(job=\"{jid}\") to start its parts."
+
+    @mcp.tool()
+    async def job_next(job: str) -> str:
+        """Start every part that may start now (fresh sessions), and name the self parts you do now. At the cost cap
+        the job stops: ask the owner (inbox_ask, route spend: go on with a new cap, or stop), then job_go_on. Call it
+        again after each part's handoff, and when the bridge's round has ended a part's run."""
+        try:
+            got = await asyncio.to_thread(bigjob.step, inbox.store, job, await asyncio.to_thread(my_context))
+        except ValueError as e:
+            return str(e)
+        return bigjob.dumps(got)
+
+    @mcp.tool()
+    async def job_get(job: str) -> str:
+        """The big job now: each part's state, files, handoff, cost; the job's cost and cap; your context now (a self
+        part at 50% stops: write its handoff with rest=, and the rest goes to a fresh part)."""
+        try:
+            j = await asyncio.to_thread(bigjob.get, inbox.store, job)
+        except ValueError as e:
+            return str(e)
+        ctx = await asyncio.to_thread(my_context)
+        lim = bigjob.context_limit(inbox.store)
+        return bigjob.dumps({**bigjob.summary(j), "yourContextPct": round(100 * ctx / lim, 1) if ctx else None})
+
+    @mcp.tool()
+    async def part_handoff(job: str, part: str, owner_words: str = "", decisions: str = "", files: str = "",
+                           open_asks: str = "", next_step: str = "", rest: str = "") -> str:
+        """A part's handoff in the one format (handoffs.py): the owner's words in full, decisions, files touched, open
+        asks, next step (one per line). Empty (no decisions, files or next step): the part fails. rest: for a part you
+        do yourself that reached 50% of the context limit, what is left; it goes to a new fresh part."""
+        try:
+            got = await asyncio.to_thread(lambda: bigjob.handoff(
+                inbox.store, job, part, owner_words=owner_words, decisions=decisions, files=files, open_asks=open_asks,
+                next_step=next_step, rest=rest, manager_context=my_context()))
+        except ValueError as e:
+            return str(e)
+        return bigjob.dumps(got)
+
+    @mcp.tool()
+    async def job_go_on(job: str, owner_words: str, cap: float | None = None, stop: bool = False) -> str:
+        """After the owner answered a job that asks (the cost cap, or a part failed twice): go on with the new cap the
+        owner gave (or the same), or stop. owner_words: the owner's answer, as said."""
+        try:
+            return await asyncio.to_thread(lambda: bigjob.stop(inbox.store, job, owner_words) if stop
+                                           else bigjob.owner_go_on(inbox.store, job, cap, owner_words))
+        except ValueError as e:
+            return str(e)
 
     @mcp.tool(name="ledger")
     async def ledger_tool(op: str = "get", slot: str = "", text: str = "", feature: str = "", plan_id: str = "") -> str:

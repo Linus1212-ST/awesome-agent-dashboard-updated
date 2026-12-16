@@ -306,6 +306,9 @@ def mode_args(mode: str) -> list[str]:
     return ["--permission-mode", "auto"] if mode == "auto" else []
 
 
+BIGJOB_EVERY = 60  # seconds between two reads of the big jobs going (bigjob.py tick)
+
+
 def start_command(claude: str, prompt: str, session_id: str, mode: str = "manual", model: str = "", effort: str = "",
                   keep: bool = True, kind: str = "", step: str = "") -> list[str]:
     """keep=False: a one-off job whose session is never saved (--no-session-persistence), so it leaves no log and no
@@ -757,6 +760,10 @@ class Runs:
             self.beside.refresh()  # beside.py: each beside run's guard lists the step runs going now
         except Exception as e:  # noqa: BLE001: a guard not refreshed keeps its last list
             log.append(f"beside guards not refreshed: {redact(str(e), 200)}")
+        try:
+            log += self._bigjobs()  # bigjob.py: the parts of the big jobs going on this box
+        except Exception as e:  # noqa: BLE001: the next round tries again
+            log.append(f"big jobs not ticked: {redact(str(e), 200)}")
         if todo is None:
             todo = self.store.where("commands", "status", "new") + self.store.where("commands", "status", "waiting")
         # oldest first: Firestore returns them by document id, so two messages to one session could flip (the owner's
@@ -789,6 +796,8 @@ class Runs:
                     else self._delete_plan_files(c) if action == "delete_plan_files"
                     else self._phase(c) if action == "phase"
                     else self._ledger(c) if action == "ledger"
+                    else self._projects(c) if action == "projects"
+                    else self._bigjob_owner(c) if action == "bigjob"
                     else self._owner_receipt(c) if action == "owner_receipt"
                     else self._step_gate(c) if action == "step_gate"
                     else self._missed(c) if action == "missed"
@@ -1438,6 +1447,8 @@ class Runs:
         prompt, bu = self.board_first(c, prompt)
         kb = {**kb, **bu}
         cmd = start_command(self.claude, prompt, sid, mode, model, effort, keep)
+        if c.get("besideSettings"):  # a big job's part (bigjob.py): the write guard on the files of the parts beside it
+            cmd += ["--settings", str(c["besideSettings"])]
         if c.get("forkPlan"):  # the fork's session: it drafts the plan and changes no file (forks.py)
             cmd += ["--disallowedTools", NO_EDITS]
             self.store.update(f"plans/{c['planId']}", {"sessionId": sid, "updatedAt": now_iso()})
@@ -2009,6 +2020,77 @@ class Runs:
             return f"{c['id']}: ledger refused, {e}"
         self.store.delete(path)
         return f"{c['id']}: plan {pid} ledger, {said}"
+
+    def bigjob_guard(self, j: dict, part: dict, going: list[dict]) -> str:
+        """The write guard of a big job's part (bigjob.py, wall 4): the files the parts going beside it wrote, read from
+        their sessions' logs (the manager's own log for a part it does itself). Returns the settings file's path."""
+        runs = []
+        for g in going:
+            if g["id"] == part["id"]:
+                continue
+            if g.get("by") == "self":
+                runs.append({"id": f"{j['id']}-manager", "sessionId": j.get("manager"), "stepId": g["id"], "startedAt": g.get("startedAt")})
+            elif g.get("runs"):
+                r = self.store.get(f"commands/{g['runs'][-1]}") or {}
+                if r.get("sessionId"):
+                    runs.append({**r, "stepId": g["id"]})
+        return self.beside.write_guard(f"bigjob-{j['id']}-{part['id']}", runs)
+
+    def _bigjobs(self) -> list[str]:
+        """Each round: the big jobs going on this box are ticked (bigjob.tick: ended runs, run again once, ask), and the
+        write guard of each fresh part going is refreshed with the parts going beside it now."""
+        from . import bigjob
+        now = time.time()
+        last = getattr(self, "_bigjob_at", None)
+        if last is None or now - last < BIGJOB_EVERY:  # p16: a round asks the store nothing it does not need; the
+            if last is None:                          # jobs are read once a minute (job_next starts parts at once)
+                self._bigjob_at = now
+            return []
+        self._bigjob_at = now
+        out = []
+        for j in self.store.where("bigJobs", "state", "on"):
+            if j.get("machine") != self.machine:
+                continue
+            for line in bigjob.tick(self.store, j["id"], self.bigjob_guard):
+                out.append(f"big job {j['id']}: {line}")
+            j = self.store.get(f"bigJobs/{j['id']}") or {}
+            going = [p for p in (j.get("parts") or {}).values() if p.get("state") == "running"]
+            for p in going:
+                if p.get("by") != "self" and len(going) > 1:
+                    try:
+                        self.bigjob_guard(j, p, going)
+                    except (OSError, ValueError):
+                        pass  # the guard keeps its last list
+        return out
+
+    def _bigjob_owner(self, c: dict) -> str:
+        """The owner's Go on (with a new cost cap) or Stop on a big job that asks (bigjob.py)."""
+        from . import bigjob
+        path = f"commands/{c['id']}"
+        try:
+            words = str(c.get("ownerText") or "")
+            said = (bigjob.stop(self.store, str(c.get("jobId") or ""), words) if c.get("op") == "stop"
+                    else bigjob.owner_go_on(self.store, str(c.get("jobId") or ""), c.get("cap"), words))
+        except (ValueError, TypeError) as e:
+            self.store.update(path, {"status": "failed", "endedAt": now_iso(), "error": str(e)})
+            return f"{c['id']}: big job refused, {e}"
+        self.store.delete(path)
+        return f"{c['id']}: {said}"
+
+    def _projects(self, c: dict) -> str:
+        """The owner's buttons on the Projects page and the Settings group "Projects and jobs" (projects.owner; plan
+        54825b10): make, rename, set default, delete, move a plan, set the cost cap. Bridge work only, no Claude run.
+        Done, the command goes; refused, it stays failed with why, for the page to show."""
+        from . import projects
+        path = f"commands/{c['id']}"
+        try:
+            said = projects.owner(self.store, str(c.get("op") or ""), str(c.get("project") or ""), str(c.get("name") or ""),
+                                  str(c.get("planId") or ""), c.get("value"))
+        except ValueError as e:
+            self.store.update(path, {"status": "failed", "endedAt": now_iso(), "error": str(e)})
+            return f"{c['id']}: projects refused, {e}"
+        self.store.delete(path)
+        return f"{c['id']}: projects, {said}"
 
     def _owner_receipt(self, c: dict) -> str:
         """The owner's "I checked it" button on a step (stepcheck.owner_confirm): bridge work only, no Claude run.

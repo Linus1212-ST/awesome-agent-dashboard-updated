@@ -87,10 +87,13 @@ class Refused(ValueError):
 
 class Records:
     """The records on any store with get, put_many, update, find (the local database, or a fake in tests).
-    embed(texts, kind) -> unit vectors; it may raise OSError (Ollama down): then search is by words only."""
+    embed(texts, kind) -> unit vectors; it may raise OSError (Ollama down): then search is by words only.
+    project (plan 54825b10, the owner's wall 2: "no project's KB records show in another project"): set, every read
+    sees that project's records only and a record added with no plan goes into it; "" (the owner's page, the import),
+    every project's records are read and a new record with no plan goes into the default project."""
 
-    def __init__(self, store, embed=ollama_embed, by: str = ""):
-        self.store, self.embed, self.by = store, embed, by
+    def __init__(self, store, embed=ollama_embed, by: str = "", project: str = ""):
+        self.store, self.embed, self.by, self.project = store, embed, by, project
 
     # -- reading ----------------------------------------------------------------------------------------------------
     def get(self, rid: str) -> dict | None:
@@ -109,6 +112,9 @@ class Records:
 
     def all(self, type_: str = "") -> list[dict]:
         rows = self._every("records", [("type", "EQUAL", type_)] if type_ else None)
+        if self.project:
+            from .projects import of_record
+            rows = [r for r in rows if of_record(r) == self.project]
         return sorted(({k: v for k, v in r.items() if k != "__id"} for r in rows), key=lambda r: (r["type"], r["n"]))
 
     def _vecs(self) -> dict[str, list[float]]:
@@ -208,7 +214,7 @@ class Records:
                "versions": [{"v": 1, "text": text, "words": words_, "at": at, "by": self.by, "note": "made"}],
                "links": {"supersedes": supersedes or [], "supersededBy": [], "duplicateOf": duplicate_of,
                          "duplicates": [], "retryOf": retry, "newReason": new_reason.strip() if retry else ""},
-               "cited": 0, "createdAt": at, "updatedAt": at, "by": self.by, **(extra or {})}
+               "cited": 0, "createdAt": at, "updatedAt": at, "by": self.by, "project": self._project_for(plan), **(extra or {})}
         if duplicate_of:
             doc["status"] = "duplicate"
         self.store.put_many({f"records/{rid}": doc})
@@ -222,6 +228,16 @@ class Records:
             self.store.update(f"records/{s}", {"status": "superseded", "updatedAt": at,
                                                "links": {**old["links"], "supersededBy": old["links"].get("supersededBy", []) + [rid]}})
         return rid
+
+    def _project_for(self, plan: str) -> str:
+        """A new record's project: its plan's project; with no plan, this reader's project or the default one."""
+        from .projects import default_project, of_plan
+        return of_plan(self.store, plan) if plan else (self.project or default_project(self.store))
+
+    def visible(self, r: dict | None) -> dict | None:
+        """The record when this reader may see it (its project, or every project for a reader with none)."""
+        from .projects import of_record
+        return r if r and (not self.project or of_record(r) == self.project) else None
 
     def edit(self, rid: str, text: str = "", words_: str = "", note: str = "", outcome: str = "", why: str = "") -> int:
         """A new version v(n+1). A rule or a decision needs the owner's words for it (the owner's words are the
@@ -279,7 +295,9 @@ class Records:
     def gate_for_run(self, text: str, plan: str = "", step: str = "", cite: str = "In your step_update reply, cite each id") -> dict:
         """The records a run gets before it starts: every record that applies to its plan step, then the strongest
         matches of its message (cosine >= MATCH, at most GIVE in all). {"ids", "how", "block"}; no ids, no block."""
-        rows = [r for r in self.all() if r.get("status") not in ("duplicate", "superseded")]
+        from .projects import default_project, of_plan, of_record
+        scope = of_plan(self.store, plan) if plan else (self.project or default_project(self.store))
+        rows = [r for r in self.all() if r.get("status") not in ("duplicate", "superseded") and of_record(r) == scope]
         pinned = [r for r in rows if plan and r.get("plan") == plan and (not r.get("step") or r.get("step") == step)]
         got = self.search(text, k=GIVE * 3, only=[r for r in rows if r not in pinned])
         strong = [r for r in got["results"] if r.get("meaning") is not None and r["meaning"] >= MATCH]
