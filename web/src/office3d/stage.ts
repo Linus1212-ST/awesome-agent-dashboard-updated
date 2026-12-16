@@ -29,6 +29,26 @@ export type Stage = {
   stop: () => void;
 };
 
+// Each stage gets its own GPU device from the engine, and the engine never destroys it: eng.free() drops only the wasm
+// side, so every zoom step kept one more device alive until a garbage collection that seldom came (live check
+// 2026-12-16: 88 adapters and 45 GPU contexts after 12 round trips; the owner: "Frozen, no response", "c first then a").
+// The device each canvas is configured with is kept here and destroyed when its stage stops.
+type Dev = { destroy: () => void };
+type GpuCtx = { canvas: HTMLCanvasElement | OffscreenCanvas; configure: (c: { device: Dev }) => void };
+const devOf = new WeakMap<object, Dev>();
+const CtxProto = (globalThis as unknown as { GPUCanvasContext?: { prototype: GpuCtx & { __kept?: boolean } } }).GPUCanvasContext?.prototype;
+if (CtxProto && !CtxProto.__kept) {
+  const configure = CtxProto.configure;
+  CtxProto.configure = function (this: GpuCtx, c: { device: Dev }) { devOf.set(this.canvas, c.device); return configure.call(this, c); };
+  CtxProto.__kept = true;
+}
+/** Free the canvas's GPU now: destroy its WebGPU device, or lose its WebGL2 context, and drop its pixels. */
+const freeGpu = (canvas: HTMLCanvasElement) => {
+  const dev = devOf.get(canvas);
+  if (dev) { try { dev.destroy(); } catch { /* gone */ } devOf.delete(canvas); }
+  else { try { (canvas.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* not webgl */ } }
+};
+
 export async function openStage(canvas: HTMLCanvasElement): Promise<Stage> {
   ready ??= init({ module_or_path: wasmUrl });
   await ready;
@@ -49,6 +69,6 @@ export async function openStage(canvas: HTMLCanvasElement): Promise<Stage> {
   return {
     eng, backend: eng.backend(), tex, solid, glow,
     draw: (sprites, now) => { if (!live) return; eng.set_sprites(new Float32Array(sprites)); eng.frame(now, canvas.width, canvas.height); },
-    stop: () => { live = false; try { eng.free(); } catch { /* already gone */ } },
+    stop: () => { if (!live) return; live = false; try { eng.free(); } catch { /* already gone */ } freeGpu(canvas); },
   };
 }
