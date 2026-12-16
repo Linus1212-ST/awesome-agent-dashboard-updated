@@ -19,7 +19,8 @@ import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
-const VIEW_W = 1280, VIEW_H = 720; // the engine view (office3d/stage.ts), loaded only when the Office opens
+const VIEW_W = 1280, VIEW_H = 720;
+const LEAVE_MS = 300; // the dive out of a level, before the next level zooms in (office-warm.css ow-leave-*) // the engine view (office3d/stage.ts), loaded only when the Office opens
 import "./office-warm.css";
 
 type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
@@ -97,17 +98,30 @@ function GameBar({ items }: { items: [string, string][] }) {
 export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpenItem?: (id: string) => void }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns();
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
-  const go = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
+  const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
   const plans = all ?? [];
   // zoom (the owner, 2026-12-16: "I want the zoom in animation goes from building view to floor view then to office view, and
-  // the zoom out animation in each transition"): a step down grows from the tapped point, a step back shrinks into it
-  const depth = w.at === "town" ? 0 : w.at === "building" ? 1 : 2;
-  const prevDepth = useRef(depth), origin = useRef("50% 40%");
+  // the zoom out animation in each transition"; then "I'll need the animation from town to inside building to inside floor"):
+  // a step down first dives the camera into the tapped tower or floor (the view grows past the screen and fades), then the
+  // inside grows in from that point; a step back shrinks the view into the point it came from, then the outside comes back
+  const depthOf = (x: Where) => (x.at === "town" ? 0 : x.at === "building" ? 1 : 2);
+  const depth = depthOf(w);
+  const prevDepth = useRef(depth), origin = useRef("50% 40%"), entry = useRef<string[]>(["50% 40%", "50% 40%", "50% 40%"]);
+  const [leave, setLeave] = useState<"" | "in" | "out">("");
   const dir = depth > prevDepth.current ? "in" : depth < prevDepth.current ? "out" : "";
   useEffect(() => { prevDepth.current = depth; }, [depth]);
+  const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const go = (x: Where) => {
+    const d = depthOf(x);
+    if (d === depth || still()) { if (d > depth) entry.current[d] = origin.current; goNow(x); return; }
+    if (leave) return; // one move at a time
+    if (d > depth) entry.current[d] = origin.current; else origin.current = entry.current[depth];
+    setLeave(d > depth ? "in" : "out");
+    setTimeout(() => { setLeave(""); goNow(x); }, LEAVE_MS);
+  };
   const zoom = (node: React.ReactNode) => (
-    <div className="ow-zoomwrap" onClickCapture={(e) => { const r = e.currentTarget.getBoundingClientRect(); origin.current = `${Math.round((e.clientX - r.left) / r.width * 100)}% ${Math.round((e.clientY - r.top) / r.height * 100)}%`; }}>
-      <div key={depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "")} className={"ow-zoom " + dir} data-zoom={dir || "none"} style={{ transformOrigin: origin.current }}>{node}</div>
+    <div className="ow-zoomwrap" onClickCapture={(e) => { if (leave) { e.stopPropagation(); return; } const r = e.currentTarget.getBoundingClientRect(); origin.current = `${Math.round((e.clientX - r.left) / r.width * 100)}% ${Math.round((e.clientY - r.top) / r.height * 100)}%`; }}>
+      <div key={depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "")} className={"ow-zoom " + (leave ? "leave-" + leave : dir)} data-zoom={leave ? "leave-" + leave : dir || "none"} style={{ transformOrigin: origin.current }}>{node}</div>
     </div>
   );
   const open = useMemo(() => (inbox ?? []).filter(isOpen), [inbox]);
@@ -142,20 +156,20 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     const pxp = sumXp(tower.plans);
     return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
-        {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Project level", String(level(pxp))], ["XP", String(pxp)], ["Ship streak", `${streak(daysOf(tower.plans), now)} days`], ["Floors", String(tower.plans.length)]])}
+        {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Level", `${level(pxp)} · ${pxp} XP`], ["Floors", String(tower.plans.length)]])}
         <ol className="ow-floors" data-floors={tower.plans.length}>
           {tower.plans.map((p, i) => {
             const f = tower.floors.find((x) => x.id === p.id)!, x = xp?.[p.id]?.xp ?? 0;
             return (
               <li key={p.id}>
                 <button className="ow-floor" data-plan={p.id} onClick={() => go({ at: "floor", project: tower.id, plan: p.id, view: "office" })}>
-                  <span className="ow-fl-n">Floor {tower.plans.length - i}</span>
+                  <span className="ow-fl-n" title={`Floor ${tower.plans.length - i}`}>{tower.plans.length - i}</span>
                   <span className="ow-fl-title">{p.title}</span>
-                  <span className="ow-fl-tags">
+                  <span className="ow-fl-tags" title={`level ${level(x)}`}>
                     <span className="ow-tag">{p.status === "open" ? (p.phase ?? "explore") : "closed"}</span>
-                    <span className="ow-tag">level {level(x)} · {x} XP</span>
-                    {f.working > 0 && <span className="ow-tag ow-now">{f.working} at work</span>}
-                    {f.waits > 0 && <span className="ow-tag ow-waitt">{f.waits} wait{f.waits === 1 ? "s" : ""} for you</span>}
+                    <span className="ow-tag">{x} XP</span>
+                    {f.working > 0 && <span className="ow-tag ow-now" title={`${f.working} at work`}>▶{f.working}</span>}
+                    {f.waits > 0 && <span className="ow-tag ow-waitt">{f.waits} waiting</span>}
                   </span>
                 </button>
               </li>

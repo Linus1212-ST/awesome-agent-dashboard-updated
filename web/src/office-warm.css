@@ -69,7 +69,13 @@
 .ow-zoom.out { animation: ow-zoom-out 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes ow-zoom-in { from { transform: scale(0.3); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
 @keyframes ow-zoom-out { from { transform: scale(2.4); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .ow-zoom.in, .ow-zoom.out { animation: none; } }
+/* the dive out of a level (the owner, 2026-12-16: "the animation from town to inside building to inside floor"): leave-in = the
+   camera goes on into the tapped point, leave-out = the view shrinks back into the point it came from; 300 ms = LEAVE_MS */
+.ow-zoom.leave-in { animation: ow-leave-in 300ms cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
+.ow-zoom.leave-out { animation: ow-leave-out 300ms cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
+@keyframes ow-leave-in { to { transform: scale(3); opacity: 0; filter: blur(3px); } }
+@keyframes ow-leave-out { to { transform: scale(0.3); opacity: 0; filter: blur(3px); } }
+@media (prefers-reduced-motion: reduce) { .ow-zoom.in, .ow-zoom.out, .ow-zoom.leave-in, .ow-zoom.leave-out { animation: none; } }
 .ow-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: 0.85rem; }
 .ow-lead button { font-size: 0.85rem; border-radius: 14px; padding: 0.15rem 0.8rem; min-height: 44px; }
 .ow-role { flex-direction: row; align-items: center; gap: 0.4rem; }
