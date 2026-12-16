@@ -18,6 +18,7 @@ import { StepChain } from "./StepChain";
 import { needsOf } from "./needs";
 import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
+import { isStaleChunk, reloadForNewDeploy } from "./reload";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 const VIEW_W = 1280, VIEW_H = 720;
@@ -59,7 +60,11 @@ function EngineView({ run, label, children, onTap }: { run: (st: Stage) => Promi
         setBackend(st.backend);
         scene = await run(st);
         if (gone) scene?.stop();
-      } catch (e) { setErr(String(e)); }
+      } catch (e) {
+        // a page from before a deploy cannot load the new drawing parts: load the new page once (main.tsx)
+        if (isStaleChunk(e) && reloadForNewDeploy()) return;
+        setErr(String(e));
+      }
     })();
     return () => { gone = true; scene?.stop(); st?.stop(); };
   }, [run]);

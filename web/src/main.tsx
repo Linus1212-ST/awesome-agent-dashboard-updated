@@ -7,8 +7,15 @@ import { Dashboard } from "./Dashboard";
 import { Guest } from "./Guest";
 import { Crash } from "./Crash";
 import { watchPhoneBoxes } from "./phoneBox";
+import { reloadForNewDeploy } from "./reload";
 import "./styles.css";
 import "./ui.css";
+
+// A page opened before a deploy still asks for the old file names of its lazy parts; the site answers those with the
+// page itself (text/html), so the part cannot load (the owner, 2026-12-16: "The drawing could not start: TypeError:
+// 'text/html' is not a valid JavaScript MIME type."). Load the new page once instead; a second miss within a minute
+// is a real error and stays shown.
+window.addEventListener("vite:preloadError", (e) => { if (reloadForNewDeploy()) e.preventDefault(); });
 
 type State = { kind: "loading" } | { kind: "out"; refused: boolean; error?: string } | { kind: "in"; user: User };
 
