@@ -1,7 +1,7 @@
 import { useSource } from "./fs";
 import { PersonalTag } from "./ViewSwitch";
 import { PlanReading } from "./PlanReading";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hit } from "./keyMap";
 import { closeOnLeave, focusInto } from "./keyNav";
 import { planLink } from "./planName";
@@ -259,6 +259,27 @@ function PhaseChip({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
     window.addEventListener("keydown", esc);
     window.addEventListener("mousedown", out);
     return () => (window.removeEventListener("keydown", esc), window.removeEventListener("mousedown", out));
+  }, [open]);
+  // the owner, 2026-12-16: "the change phase panel in plan view need to shift to the left, so it won't open overlap in the
+  // right and need side scroll to see it": the popup stays inside the middle column (main.main); when its right edge passes
+  // the column it shifts left, and it never grows wider than the column. Phones (900 px and under) keep the fixed sheet.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    const fit = () => {
+      el.style.left = "";
+      el.style.maxWidth = "";
+      if (window.matchMedia("(max-width: 900px)").matches) return;
+      const col = (el.closest("main.main") ?? document.documentElement).getBoundingClientRect();
+      const pad = 8;
+      el.style.maxWidth = `${Math.max(0, col.width - 2 * pad)}px`;
+      const r = el.getBoundingClientRect();
+      const over = r.right - (Math.min(col.right, window.innerWidth) - pad);
+      if (over > 0) el.style.left = `${-Math.max(0, Math.min(over, r.left - (col.left + pad)))}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
   }, [open]);
   return (
     // keyboard only (the owner, 2026-12-15): the popup takes the focus when it opens; Escape gives it back to the chip; focus
