@@ -106,7 +106,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const towers = useMemo(() => towersOf(projects ?? [], plans, live ?? [], open, now), [projects, plans, live, open, now]);
   const xp = useMemo(() => (results && steps && checks ? xpOfPlans(plans, steps, checks, results, now) : null), [plans, steps, checks, results, now]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
-  if (w.at !== "town" && !towers.some((t) => t.id === w.project)) { go({ at: "town" }); return null; }
+  // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
+  const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back to the town</button></div>;
+  if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
   const header = (waits: InboxItem[], game: [string, string][]) => (
@@ -153,7 +155,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     );
   }
   const plan = plans.find((p) => p.id === w.plan);
-  if (!plan) { go({ at: "building", project: w.project }); return null; }
+  if (!plan) return gap("the plan");
   return <Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />;
 }
 
