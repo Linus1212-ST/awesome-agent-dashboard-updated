@@ -75,3 +75,15 @@
 .ow-role { flex-direction: row; align-items: center; gap: 0.4rem; }
 .ow-role-marks u { text-decoration: none; border-radius: 8px; padding: 0 0.35em; color: #fff; font-size: 0.8rem; margin-left: 0.15rem; }
 .ow-role-marks u.n { background: #1d5fa8; } .ow-role-marks u.f { background: #b3261e; }
+/* one screen high (the owner, 2026-12-16: "fit and do scroll." / "all the view must fit the screen high"): the zoom box gets
+   its height from OfficeWarm.tsx (top of the Office to the bottom of its pane); the drawing fits the room left, 16 : 9;
+   the floor list and the run list scroll inside their own box */
+.ow-zoom { height: 100%; }
+.ow-zoom.old { height: 100%; }
+.ow-zoom > .ow { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+.ow-zoom > .ow > * { flex: none; }
+.ow-zoom > .ow > .ow-body, .ow-zoom > .ow > .ow-fill, .ow-zoom > .ow > .ow-stagebox { flex: 1 1 0; min-height: 0; }
+.ow-body { overflow: auto; overscroll-behavior: contain; }
+.ow-fill { display: flex; flex-direction: column; }
+.ow-fill > .ow-stagebox { flex: 1 1 0; min-height: 0; }
+.ow-stagebox { display: flex; justify-content: center; align-items: flex-start; }

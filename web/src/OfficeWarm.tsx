@@ -21,10 +21,12 @@ import { dur, type OAsk } from "./office";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 const VIEW_W = 1280, VIEW_H = 720;
-const ZOOM_MS = 750; // one camera move between two levels
+const ZOOM_MS = 750;
+/** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
+const MIN_FIT = 460; // one camera move between two levels
 type Box = { x: number; y: number; w: number; h: number };
-type Entry = { box: Box; above: number };
-type Trans = { dir: "in" | "out"; from: { key: string; node: React.ReactNode }; R: Box; W: number; H: number; shiftOld: number; shiftNew: number; sc: HTMLElement | null };
+type Entry = { box: Box; above: number; list: number };
+type Trans = { dir: "in" | "out"; from: { key: string; node: React.ReactNode }; R: Box; W: number; H: number; shiftOld: number; shiftNew: number; sc: HTMLElement | null; list: number };
 /** The box that scrolls the Office: the Split pane, or the page itself (null). */
 const scrollerOf = (el: HTMLElement): HTMLElement | null => {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const y = getComputedStyle(p).overflowY; if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p; }
@@ -61,12 +63,24 @@ function EngineView({ run, label, children, onTap }: { run: (st: Stage) => Promi
     })();
     return () => { gone = true; scene?.stop(); st?.stop(); };
   }, [run]);
+  // the drawing fits the room the view leaves on the screen, 16 : 9 kept (the owner, 2026-12-16: "all the view must fit
+  // the screen high"); a box with no height (the guest page) takes the full width
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const b = box.current; if (!b) return;
+    const inZoom = !!b.closest(".ow-zoom");
+    const fit = () => { const W = b.clientWidth, H = b.clientHeight; const w = inZoom ? Math.min(W, Math.max(80, H) * VIEW_W / VIEW_H) : W; setSize({ w: Math.floor(w), h: Math.floor(w * VIEW_H / VIEW_W) }); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(b); return () => ro.disconnect();
+  }, []);
   return (
-    <div className="ow-stage" data-backend={backend} aria-label={label}
+    <div className="ow-stagebox" ref={box}>
+    <div className="ow-stage" data-backend={backend} aria-label={label} style={size ? { width: size.w, height: size.h } : undefined}
       onClick={(e) => { if (!onTap) return; const r = cv.current!.getBoundingClientRect(); onTap((e.clientX - r.left) * VIEW_W / r.width, (e.clientY - r.top) * VIEW_H / r.height); }}>
       <canvas ref={cv} width={VIEW_W} height={VIEW_H} />
       {children}
       {err && <p className="bad small ow-err">The drawing could not start: {err}</p>}
+    </div>
     </div>
   );
 }
@@ -136,20 +150,21 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     let R: Box, shiftNew = 0;
     if (d > depth) {
       R = tap.current ?? { x: W * 0.35, y: above + H * 0.35, w: W * 0.3, h: H * 0.3 };
-      entry.current[d] = { box: R, above };
+      entry.current[d] = { box: R, above, list: wrap.querySelector<HTMLElement>(".ow-zoom .ow-body")?.scrollTop ?? 0 };
       R = { ...R, y: R.y - above };
     } else {
       const e = entry.current[d + 1];
       R = e ? { ...e.box, y: e.box.y - e.above } : { x: W * 0.35, y: H * 0.35, w: W * 0.3, h: H * 0.3 };
       shiftNew = e?.above ?? 0;
     }
-    setTrans({ dir: d > depth ? "in" : "out", from: last.current, R, W, H, shiftOld: above, shiftNew, sc });
+    setTrans({ dir: d > depth ? "in" : "out", from: last.current, R, W, H, shiftOld: above, shiftNew, sc, list: d < depth ? entry.current[d + 1]?.list ?? 0 : 0 });
     goNow(x);
   };
   useLayoutEffect(() => {
     if (!trans) return;
     const o = oldRef.current, n = newRef.current;
     if (!o || !n) { setTrans(null); return; }
+    if (trans.list) { const b = n.querySelector<HTMLElement>(".ow-body"); if (b) b.scrollTop = trans.list; } // back out: the floor list is where you left it
     scrollBy(trans.sc, -trans.shiftOld); // the level top now sits at the view top; the old level is shifted up the same, so nothing jumps
     const { R, W, H } = trans;
     // one camera: the scale grows by the same factor every moment (k ** p), and the tapped spot slides to the middle of the
@@ -178,11 +193,28 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     }, () => undefined);
     return () => { gone = true; };
   }, [trans]);
+  // one screen high (the owner, 2026-12-16: "fit and do scroll." / "all the view must fit the screen high"): the Office
+  // reaches from its top to the bottom of the pane or window it sits in; inside, a long list scrolls in its own box
+  const [fitH, setFitH] = useState(0);
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current; if (!wrap) return;
+    let pane: HTMLElement | null = null;
+    for (let p = wrap.parentElement; p && p !== document.body; p = p.parentElement) { const y = getComputedStyle(p).overflowY; if (y === "auto" || y === "scroll") { pane = p; break; } }
+    const fit = () => {
+      const r = wrap.getBoundingClientRect();
+      const h = pane
+        ? pane.clientHeight - (r.top - pane.getBoundingClientRect().top - pane.clientTop + pane.scrollTop) - parseFloat(getComputedStyle(pane).paddingBottom || "0")
+        : window.innerHeight - 8; // the page scrolls (a phone): the Office is one screen high, under what sits above it
+      setFitH(Math.max(MIN_FIT, Math.floor(h)));
+    };
+    fit(); const ro = new ResizeObserver(fit); if (pane) ro.observe(pane); ro.observe(document.documentElement); window.addEventListener("resize", fit);
+    return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
+  }, [!!projects && !!all]);
   const zoom = (node: React.ReactNode) => {
     const key = depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "");
     if (!trans) last.current = { key, node };
     return (
-      <div ref={wrapRef} className="ow-zoomwrap" data-zoom={trans?.dir ?? "none"} onClickCapture={(e) => {
+      <div ref={wrapRef} className="ow-zoomwrap" data-zoom={trans?.dir ?? "none"} style={fitH ? { height: fitH } : undefined} onClickCapture={(e) => {
         if (trans) { e.stopPropagation(); e.preventDefault(); return; }
         const wr = e.currentTarget.getBoundingClientRect(), t = e.target as HTMLElement;
         const hit = t.closest("button, a, [role=button]");
@@ -228,7 +260,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
         {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Level", `${level(pxp)} · ${pxp} XP`], ["Floors", String(tower.plans.length)]])}
-        <ol className="ow-floors" data-floors={tower.plans.length}>
+        <ol className="ow-floors ow-body" data-scroll="floors" data-floors={tower.plans.length}>
           {tower.plans.map((p, i) => {
             const f = tower.floors.find((x) => x.id === p.id)!, x = xp?.[p.id]?.xp ?? 0;
             return (
@@ -270,7 +302,7 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
   return (
-    <div ref={box}><EngineView run={run} label="Town: one tower per project" onTap={(x, y) => { const id = scene.current?.hit(x, y); if (id) pick(id); }}>
+    <div ref={box} className="ow-fill"><EngineView run={run} label="Town: one tower per project" onTap={(x, y) => { const id = scene.current?.hit(x, y); if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
@@ -320,6 +352,7 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
               ))}
             </div>
             {role === "Leader" && <LeadSwitch plan={plan} />}
+            <div className="ow-body" data-scroll="runs">
             {role === "PO"
               ? (waits.length ? waits.map((q) => <TurnRow key={q.id} x={oask(q)} T={now} turn={{ items: items ?? [], plan, onOpen: onOpenItem, acts: ACTS }} />) : <p className="muted">Nothing waits.</p>)
               : row.runs.length === 0 ? <p className="muted">No runs yet.</p>
@@ -336,6 +369,7 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
                   ))}
                 </ul>
               )}
+            </div>
             {pick && <div className="ow-shade" onClick={() => setPick(null)} />}
             {pick && <RunWindow plan={plan} run={pick} steps={stepList} runs={runs ?? []} role={role} sv={stepRows?.find((r) => r.stepId === (pick.stepId || pick.answerStep))} onClose={() => setPick(null)} />}
           </>

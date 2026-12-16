@@ -56,7 +56,6 @@
    frame around the Office, the cream reaches every edge; the Leave button floats on the cream at the top right */
 .app.split.full > .split-office { padding: 0; background: #fbf1e1; }
 .app.split.full > .split-office .ow-zoomwrap, .app.split.full > .split-office .ow { border-radius: 0; }
-.app.split.full > .split-office .ow { min-height: 100dvh; box-sizing: border-box; }
 .app.split.full .split-leave { margin: 0.5rem 0.75rem 0 0.5rem; }
 /* the Leave chip takes no room in Full (the owner, 2026-12-16: "the black area caused by the chip leave"): it lies on the
    Office's own top bar, in the Office's cream colours, and the bar keeps space for it on the right */
