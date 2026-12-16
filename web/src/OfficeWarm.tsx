@@ -62,10 +62,10 @@ function EngineView({ run, label, children, onTap }: { run: (st: Stage) => Promi
 /** Wait for you: every open item, with big Answer / Approve. */
 function Waits({ items, plans }: { items: InboxItem[]; plans: Plan[] }) {
   const [open, setOpen] = useState(false);
-  if (!items.length) return <span className="ow-chip ow-calm" data-waits="0">Nothing waits for you</span>;
+  if (!items.length) return <span className="ow-chip ow-calm" data-waits="0">Nothing waits</span>;
   return (
     <>
-      <button className="ow-chip ow-wait" data-waits={items.length} onClick={() => setOpen(!open)}>Waits for you: {items.length}</button>
+      <button className="ow-chip ow-wait" data-waits={items.length} onClick={() => setOpen(!open)}>{items.length} waiting for you</button>
       {open && (
         <div className="ow-panel" role="dialog" aria-label="What waits for you">
           <div className="ow-panel-head"><b>What waits for you</b><button onClick={() => setOpen(false)}>Close</button></div>
@@ -99,6 +99,17 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
   const go = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
   const plans = all ?? [];
+  // zoom (the owner, 2026-12-16: "I want the zoom in animation goes from building view to floor view then to office view, and
+  // the zoom out animation in each transition"): a step down grows from the tapped point, a step back shrinks into it
+  const depth = w.at === "town" ? 0 : w.at === "building" ? 1 : 2;
+  const prevDepth = useRef(depth), origin = useRef("50% 40%");
+  const dir = depth > prevDepth.current ? "in" : depth < prevDepth.current ? "out" : "";
+  useEffect(() => { prevDepth.current = depth; }, [depth]);
+  const zoom = (node: React.ReactNode) => (
+    <div className="ow-zoomwrap" onClickCapture={(e) => { const r = e.currentTarget.getBoundingClientRect(); origin.current = `${Math.round((e.clientX - r.left) / r.width * 100)}% ${Math.round((e.clientY - r.top) / r.height * 100)}%`; }}>
+      <div key={depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "")} className={"ow-zoom " + dir} data-zoom={dir || "none"} style={{ transformOrigin: origin.current }}>{node}</div>
+    </div>
+  );
   const open = useMemo(() => (inbox ?? []).filter(isOpen), [inbox]);
   const [tick, setTick] = useState(0);
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30000); return () => clearInterval(i); }, []);
@@ -117,7 +128,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   if (w.at === "town") {
     const total = sumXp(plans);
     const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
-    return (
+    return zoom(
       <div className="ow" data-office="town">
         {header(open, xp ? [["Company level", String(level(total))], ["XP", `${total} (next level at ${level(total) * XP_LEVEL})`], ["Ship streak", `${streak(daysOf(plans), now)} days`],
           ["Team of the week", best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"]] : [["XP", "reading"]])}
@@ -129,7 +140,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const tower = towers.find((t) => t.id === w.project)!;
   if (w.at === "building") {
     const pxp = sumXp(tower.plans);
-    return (
+    return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
         {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Project level", String(level(pxp))], ["XP", String(pxp)], ["Ship streak", `${streak(daysOf(tower.plans), now)} days`], ["Floors", String(tower.plans.length)]])}
         <ol className="ow-floors" data-floors={tower.plans.length}>
@@ -137,7 +148,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
             const f = tower.floors.find((x) => x.id === p.id)!, x = xp?.[p.id]?.xp ?? 0;
             return (
               <li key={p.id}>
-                <button className="ow-floor" data-plan={p.id} onClick={() => go({ at: "floor", project: tower.id, plan: p.id, view: "list" })}>
+                <button className="ow-floor" data-plan={p.id} onClick={() => go({ at: "floor", project: tower.id, plan: p.id, view: "office" })}>
                   <span className="ow-fl-n">Floor {tower.plans.length - i}</span>
                   <span className="ow-fl-title">{p.title}</span>
                   <span className="ow-fl-tags">
@@ -156,7 +167,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   }
   const plan = plans.find((p) => p.id === w.plan);
   if (!plan) return gap("the plan");
-  return <Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />;
+  return zoom(<Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
 }
 
 function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id: string) => void; sample?: boolean }) {
@@ -196,7 +207,7 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
   const [pick, setPick] = useState<Run | null>(null);
   const done = stepList.filter((s) => stepRows?.find((r) => r.stepId === s.id)?.state === "done").length;
   const x = xp?.xp ?? 0;
-  const game: [string, string][] = [["Plan level", String(level(x))], ["XP", String(x)], ["Streak", `${streak(xp?.days ?? [], now)} days`], ["Steps done", `${done} of ${stepList.length}`]];
+  const game: [string, string][] = [["Level", `${level(x)} · ${x} XP`], ["Steps", `${done} of ${stepList.length}`]];
   const view = w.view;
   const sw = (v: "list" | "office") => go({ ...w, view: v });
   const row = roles.find((r) => r.role === role)!;
@@ -213,17 +224,16 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
           <>
             <div className="ow-roles" role="tablist" aria-label="Roles">
               {roles.map((r) => (
-                <button key={r.role} role="tab" aria-selected={r.role === role} className={"ow-role" + (r.role === role ? " on" : "")} data-role={r.role} onClick={() => { setRole(r.role); setPick(null); }}>
-                  <i style={{ background: ROLE_COLOUR[r.role] }} /><b>{r.role}</b>
-                  <span className="small">{r.role === "PO" ? `${r.wait} wait${r.wait === 1 ? "s" : ""}` : `${r.runs.length} run${r.runs.length === 1 ? "" : "s"}`}{r.now ? ` · ${r.now} at work` : ""}{r.failed ? ` · ${r.failed} failed` : ""}</span>
+                <button key={r.role} role="tab" title={ROLE_NAME[r.role]} aria-selected={r.role === role} className={"ow-role" + (r.role === role ? " on" : "")} data-role={r.role} onClick={() => { setRole(r.role); setPick(null); }}>
+                  <span><i style={{ background: ROLE_COLOUR[r.role] }} /><b>{r.role}</b> {r.role === "PO" ? r.wait : r.runs.length}</span>
+                  <span className="ow-role-marks">{r.now > 0 && <u className="n">▶{r.now}</u>}{r.failed > 0 && <u className="f">✕{r.failed}</u>}</span>
                 </button>
               ))}
             </div>
-            <h3 className="ow-role-name">{ROLE_NAME[role]}</h3>
             {role === "Leader" && <LeadSwitch plan={plan} />}
             {role === "PO"
-              ? (waits.length ? waits.map((q) => <TurnRow key={q.id} x={oask(q)} T={now} turn={{ items: items ?? [], plan, onOpen: onOpenItem, acts: ACTS }} />) : <p className="muted">Nothing waits for you on this floor.</p>)
-              : row.runs.length === 0 ? <p className="muted">No run of this role on this floor yet.</p>
+              ? (waits.length ? waits.map((q) => <TurnRow key={q.id} x={oask(q)} T={now} turn={{ items: items ?? [], plan, onOpen: onOpenItem, acts: ACTS }} />) : <p className="muted">Nothing waits.</p>)
+              : row.runs.length === 0 ? <p className="muted">No runs yet.</p>
               : (
                 <ul className="ow-runs" data-runs={row.runs.length}>
                   {row.runs.map((r) => (
@@ -231,7 +241,7 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
                       <button className={"ow-run " + r.status} data-run={r.id} data-kind={runKind(r)} onClick={() => setPick(r)}>
                         <b>{runName(r)}</b> <span className={"ow-tag st-" + r.status}>{STATE_WORD[r.status] ?? r.status}</span>
                         <span className="ow-run-head">{r.headline?.now || (r.ownerText || r.prompt || "").split("\n")[0] || r.action}</span>
-                        <span className="muted small">{working(r, now) ? "since " : ""}{ago(r.startedAt ?? r.createdAt)} · session {(r.sessionId ?? "").slice(0, 8)}</span>
+                        <span className="muted small">{ago(r.startedAt ?? r.createdAt)}</span>
                       </button>
                     </li>
                   ))}
@@ -301,10 +311,9 @@ const LIVE_STATES = new Set(["new", "waiting", "running", "paused", "stopping"])
 function LeadSwitch({ plan }: { plan: Plan }) {
   const on = !!useLeads()[plan.id];
   return (
-    <div className="of-pick" data-lead={String(on)}>
-      <b>Who picks the next step: {on ? "the Leader (the plan's own session)" : "the rules"}</b>
-      <div className="muted small">Off: Run all steps starts the steps in the plan's order. On: when two or more steps may start, the plan's own session picks one and says why.</div>
-      <div className="of-acts"><button data-act="lead" onClick={() => setLead(plan.id, !on)}>{on ? "Switch off: the rules decide" : "Switch on: the Leader decides"}</button></div>
+    <div className="ow-lead" data-lead={String(on)} title="Off: steps start in the plan's order. On: when two or more steps may start, the plan's own session picks one and says why.">
+      <span>Next step: {on ? "the Leader picks" : "plan order"}</span>
+      <button data-act="lead" onClick={() => setLead(plan.id, !on)}>{on ? "Use plan order" : "Let the Leader pick"}</button>
     </div>
   );
 }
@@ -329,7 +338,7 @@ function FloorOffice({ plan, roles, steps, done, onRole }: { plan: Plan; roles: 
           {r.role === "PO" ? (r.wait ? <u className="w">{r.wait} wait</u> : null) : <>{r.now > 0 && <u className="n">▶{r.now}</u>}{r.failed > 0 && <u className="f">✕{r.failed}</u>}</>}
         </button>
       ))}
-      <p className="ow-legend">White line: a robot rides it now · grey: no robot · desks are shared · tap a robot for its runs</p>
+      <p className="ow-legend">White: a robot moving · grey: free</p>
     </EngineView>
   );
 }

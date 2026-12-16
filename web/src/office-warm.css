@@ -62,3 +62,16 @@
   .ow { padding: 0.3rem 0.4rem 0.5rem; border-radius: 10px; }
   .ow-label { padding: 0 0.3rem; }
 }
+
+/* zoom between levels (the owner, 2026-12-16): in = grow from the tapped point, out = shrink back into it */
+.ow-zoomwrap { overflow: hidden; border-radius: 16px; }
+.ow-zoom.in { animation: ow-zoom-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ow-zoom.out { animation: ow-zoom-out 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes ow-zoom-in { from { transform: scale(0.3); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
+@keyframes ow-zoom-out { from { transform: scale(2.4); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ow-zoom.in, .ow-zoom.out { animation: none; } }
+.ow-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: 0.85rem; }
+.ow-lead button { font-size: 0.85rem; border-radius: 14px; padding: 0.15rem 0.8rem; min-height: 44px; }
+.ow-role { flex-direction: row; align-items: center; gap: 0.4rem; }
+.ow-role-marks u { text-decoration: none; border-radius: 8px; padding: 0 0.35em; color: #fff; font-size: 0.8rem; margin-left: 0.15rem; }
+.ow-role-marks u.n { background: #1d5fa8; } .ow-role-marks u.f { background: #b3261e; }
