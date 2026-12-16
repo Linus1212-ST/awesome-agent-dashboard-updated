@@ -145,6 +145,7 @@ export type Example =
 export type Plan = {
   id: string; title: string; sessionId: string; machine: string; cwd: string; workType: string;
   firstTitle?: string; // the name the session gave, kept once the owner renames the plan (planName.ts)
+  project?: string; // its project (bridge projects.py); none: the Settings default
   status: "open" | "done" | "closed"; current: number; createdAt: string; updatedAt: string; closeNote?: string; // "done": the old word for closed
   format?: number; // plan format number (bridge inbox.py PLAN_FORMAT); none: 1 with parts, else 0
   upgradedTo?: string; // the plan in the latest format this older plan moved to (bridge runs.py _upgrade_first)
@@ -680,13 +681,41 @@ const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 // Commands the bridge on that machine carries out: start claude in a registered folder, or stop a run it started.
 // keep=false: a one-off job, its session never saved (the owner's words, 2026-11-10: "A "don't keep the session" tick").
 // personal: started from Personal (s5, the owner's pick dec:736: work "Started from Personal" is personal)
-export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true, personal = false) => {
+// on: Present's Start a session (Present.tsx): the plan the session works on (the bridge's KB gate pins that plan's
+// records), its project, and the owner's own words when the prompt carries a plan line first. Resolves to the run's id.
+export type StartOn = { planId?: string; project?: string; ownerText?: string };
+export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true, personal = false, on?: StartOn) => {
   const id = newId();
   return setDoc(doc(db, "commands", id), {
     id, action: "start", machine, folder, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(keep ? {} : { noSession: true }),
     ...(personal ? { personal: true } : {}),
-  });
+    ...(on?.planId ? { planId: on.planId } : {}), ...(on?.project ? { project: on.project } : {}), ...(on?.ownerText ? { ownerText: on.ownerText } : {}),
+  }).then(() => id);
 };
+// Projects above plans (bridge projects.py, plan 54825b10): every project and the Settings default (settings/projects).
+export type Project = { id: string; name: string };
+export const useProjects = () => useCollection<Project>("projects");
+export function useProjectSettings(): { defaultProject?: string } | null | undefined {
+  const [got, setGot] = useState<{ defaultProject?: string } | null | undefined>(undefined);
+  const active = useActive();
+  useEffect(() => {
+    if (!active) return;
+    return onSnapshot(doc(db, "settings", "projects"), (s) => setGot((s.data() as { defaultProject?: string }) ?? null));
+  }, [active]);
+  return got;
+}
+// The open plans, all of them (Present's plan pick names any open plan, not only the newest ten)
+export const useOpenPlans = () => useCollection<Plan>("plans@open", where("status", "==", "open"));
+// One run, live (Present's replies follow each message it sent)
+export function useRunDoc(id: string): Run | null | undefined {
+  const [got, setGot] = useState<{ id: string; run: Run | null } | null>(null);
+  const active = useActive();
+  useEffect(() => {
+    if (!id || !active) return;
+    return onSnapshot(doc(db, "commands", id), (s) => setGot({ id, run: (s.data() as Run) ?? null }));
+  }, [id, active]);
+  return got && got.id === id ? got.run : undefined;
+}
 // s9 (plan c5cb9485; the owner's words, 2026-11-14: "Search box go to both send box and dashboard and count as a run"):
 // a question to Gemini Flash with Google Search, run by that machine's bridge with the key in its .env; a run like the
 // others. Returns the run's id so the box can show it.
@@ -731,7 +760,7 @@ export const sendMessage = (machine: string, sessionId: string, cwd: string, pro
   const id = newId();
   return setDoc(doc(db, "commands", id), {
     id, action: "message", machine, sessionId, cwd, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(mark ?? {}),
-  });
+  }).then(() => id);
 };
 // s5 Personal: the personal tasks (bridge personal.py), their runs and their sessions; read only while Home is open
 export const usePersonalMarks = () => useCollection<PersonalMark>("personal@on", where("personal", "==", true), limit(100));
