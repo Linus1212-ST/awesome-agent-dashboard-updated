@@ -254,16 +254,18 @@ class Approver:
         self.inbox, self.push, self.run_id, self.model = inbox, push, run_id, model
         self.seconds, self.poll, self.ids = seconds, poll, []
 
-    def ask(self, tool: str, text: str, stopped: threading.Event) -> tuple[bool, str]:
+    def ask(self, tool: str, text: str, stopped: threading.Event, call: dict | None = None) -> tuple[bool, str]:
+        from .approvaltitle import purpose
         from .inbox import now_iso
 
-        item_id = self.inbox.post("approval", f"Allow {tool}? (local run, {self.model})", text,
+        title = purpose(tool, call)  # the call's purpose, never "Allow write_file?" (the owner, 2026-12-16)
+        item_id = self.inbox.post("approval", f"{title} (local run, {self.model})", text,
                                   [{"label": "Allow", "detail": "do this call"},
                                    {"label": "Deny", "detail": "the local model is told it was denied"}],
-                                  extra={"runId": self.run_id, "engine": "ollama"})
+                                  extra={"runId": self.run_id, "engine": "ollama", "tool": tool})
         self.ids.append(item_id)
         if self.push is not None:
-            self.push.notify(f"Approval needed: {tool}", f"local run, {self.model}", f"/?item={item_id}", item_id)
+            self.push.notify(f"Approval needed: {title}", f"{tool}, local run, {self.model}", f"/?item={item_id}", item_id)
         path, end = f"inbox/{item_id}", time.monotonic() + self.seconds
         while time.monotonic() < end and not stopped.is_set():
             item = self.inbox.store.get(path)
@@ -306,7 +308,7 @@ class AgentRun(lr.LocalRun):
                 raise Refused(f"no tool {name}")
             call = (check_write(self.guard, args.get("path", ""), args.get("content")) if name == "write_file"
                     else check_run(self.guard, args.get("program", ""), args.get("folder", ""), args.get("args")))
-            ok, why = self.approver.ask(name, shown(call), self.stopped)
+            ok, why = self.approver.ask(name, shown(call), self.stopped, call)
             if not ok:
                 return "denied", f"Not done: {why}."
             return "allowed", (do_write(self.guard, call) if name == "write_file" else do_run(self.guard, call, self.stopped))

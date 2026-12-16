@@ -100,7 +100,7 @@ def test_write_waits_for_allow_and_writes_what_was_shown(go):
     f = root / "n.md"
 
     def seen(item):
-        assert not f.exists() and item["kind"] == "approval" and item["title"].startswith("Allow write_file?")
+        assert not f.exists() and item["kind"] == "approval" and item["title"].startswith("Write ") and "(local run," in item["title"]
         shown = json.loads(item["text"])
         assert shown == {"path": str(f.resolve()), "file": "a new file", "content": "one\ntwo\n"} and item["runId"] == "a1"
 

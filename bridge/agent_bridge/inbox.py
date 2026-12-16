@@ -2379,13 +2379,16 @@ def server(slog=None):
         """Permission prompt for runs started from the dashboard: the owner allows or denies the call in the inbox."""
         import json
 
+        from .approvaltitle import purpose
+
+        title = purpose(tool_name, input)  # the call's purpose, never "Allow Bash?" (the owner, 2026-12-16)
         item_id = await asyncio.to_thread(
-            inbox.post, "approval", f"Allow {tool_name}?", json.dumps(input, indent=1, ensure_ascii=False)[:3500],
+            inbox.post, "approval", title, json.dumps(input, indent=1, ensure_ascii=False)[:3500],
             [{"label": "Allow", "detail": "run this call"}, {"label": "Deny", "detail": "the session is told it was denied"}],
-            None, None, None, json.dumps(input, indent=1, ensure_ascii=False),
+            None, None, {"tool": tool_name}, json.dumps(input, indent=1, ensure_ascii=False),
         )
-        what = input.get("command") or input.get("description") or input.get("file_path") or json.dumps(input, ensure_ascii=False)
-        await asyncio.to_thread(push.notify, f"Approval needed: {tool_name}", str(what)[:160], f"/?item={item_id}", item_id)
+        what = input.get("command") or input.get("file_path") or json.dumps(input, ensure_ascii=False)
+        await asyncio.to_thread(push.notify, f"Approval needed: {title}", f"{tool_name}: {str(what)[:150]}", f"/?item={item_id}", item_id)
         end = time.time() + MAX_WAIT_MINUTES * 60
         while time.time() < end:
             item = await asyncio.to_thread(inbox.store.get, f"inbox/{item_id}")
