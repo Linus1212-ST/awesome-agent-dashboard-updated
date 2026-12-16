@@ -2,7 +2,8 @@
 // mode, one is the office view, one is the working view to do demo and presentation first, then can do the tracking
 // progress later"; pick dec:741: "Split 50/50 + Present mode").
 // Split: the Office field on the left, the open tab's body on the right, 50/50, the top kept, the right panel hidden.
-// Present: the top hidden too, Office 60% + work 40%; Escape goes back to Split.
+// Present: the top hidden too, Office 70% + work 30% with a handle between (PresentHandle; the owner, 2026-12-16);
+// the work side is Start a session (Present.tsx); Escape goes back to Split.
 // Full (the owner, 2026-12-15: "add the office fullscreen"): the Office field alone on the whole screen, the browser in
 // fullscreen too; Escape or the corner button goes back to the mode it came from.
 // The mode is kept in this browser (localStorage "aad.split"), like the folded top and the panels; Full is not kept,
@@ -77,6 +78,8 @@ export const splitClass = (m: SplitMode) => (m === "off" ? "" : m === "split" ? 
 export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMode; onMode: (m: SplitMode) => void; onFull: () => void; children: ReactNode }) {
   if (mode === "off") return null;
   return (
+    <>
+    {mode === "present" && <PresentHandle />}
     <section className="split-office" aria-label="Office" data-split={mode}>
       {mode === "present" && (
         <button className="chip split-leave" title="Back to Split (Escape)" onClick={() => onMode("split")}>Leave Present (Esc)</button>
@@ -88,6 +91,70 @@ export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMod
       )}
       {children}
     </section>
+    </>
+  );
+}
+
+// Present 70/30 (the owner, 2026-12-16: "office at 70% view port, work area at 30% view port. the two window can resize
+// and has responsive to the window"): the Office share of the width (or, 900 px and narrower, of the height), kept in
+// this browser. Wide: 40 to 85 %, the work side never under 320 px. Narrow: 20 to 70 % of the height.
+export const PRESENT_KEY = "aad.present.office";
+export const PRESENT_WIDE = 70;
+export const PRESENT_NARROW = 45;
+export const NARROW_PX = 900;
+const HANDLE_PX = 12;
+export function clampShare(p: number, narrow: boolean, width: number): number {
+  if (narrow) return Math.round(Math.min(Math.max(p, 20), 70));
+  return Math.round(Math.min(Math.max(p, 40), 85, Math.max(40, 100 - ((320 + HANDLE_PX) / Math.max(width, 1)) * 100)));
+}
+const readShare = (narrow: boolean) => {
+  try { const v = Number(localStorage.getItem(PRESENT_KEY + (narrow ? ".v" : ""))); return v > 0 ? v : narrow ? PRESENT_NARROW : PRESENT_WIDE; }
+  catch { return narrow ? PRESENT_NARROW : PRESENT_WIDE; }
+};
+
+/** The handle between the Office and the work side: drag, double click for 70/30 (45 % high when narrow), arrow keys
+ *  2 %, Home back to the start. Window resizes keep the share and the 320 px floor. */
+export function PresentHandle() {
+  const narrowNow = () => window.matchMedia(`(max-width: ${NARROW_PX}px)`).matches;
+  const [narrow, setNarrow] = useState(narrowNow);
+  const [share, setShare] = useState(() => clampShare(readShare(narrowNow()), narrowNow(), window.innerWidth));
+  const [tip, setTip] = useState(false);
+  const tipT = useRef<ReturnType<typeof setTimeout>>();
+  const put = (p: number, show = false) => {
+    const n = narrowNow(), v = clampShare(p, n, window.innerWidth);
+    setNarrow(n); setShare(v);
+    try { localStorage.setItem(PRESENT_KEY + (n ? ".v" : ""), String(v)); } catch { /* blocked storage: this page view only */ }
+    if (show) { setTip(true); clearTimeout(tipT.current); tipT.current = setTimeout(() => setTip(false), 900); }
+  };
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty(narrow ? "--present-office-v" : "--present-office", String(share));
+  }, [share, narrow]);
+  useEffect(() => {
+    const re = () => { const n = narrowNow(); setNarrow(n); setShare(clampShare(readShare(n), n, window.innerWidth)); };
+    window.addEventListener("resize", re);
+    return () => { window.removeEventListener("resize", re); document.documentElement.style.removeProperty("--present-office"); document.documentElement.style.removeProperty("--present-office-v"); };
+  }, []);
+  const start = narrow ? PRESENT_NARROW : PRESENT_WIDE;
+  return (
+    <>
+      <div className="present-handle" role="separator" tabIndex={0} aria-orientation={narrow ? "horizontal" : "vertical"}
+        aria-label="Resize the Office and the work side" aria-valuemin={narrow ? 20 : 40} aria-valuemax={narrow ? 70 : 85} aria-valuenow={share}
+        title={`Drag to resize · double click: back to ${start}% · arrow keys: 2%`}
+        onPointerDown={(e) => {
+          const h = e.currentTarget; h.setPointerCapture(e.pointerId); h.classList.add("drag");
+          const move = (ev: PointerEvent) => put(narrowNow() ? (ev.clientY / window.innerHeight) * 100 : (ev.clientX / window.innerWidth) * 100, true);
+          const up = () => { h.classList.remove("drag"); h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); };
+          h.addEventListener("pointermove", move); h.addEventListener("pointerup", up);
+        }}
+        onDoubleClick={() => put(start, true)}
+        onKeyDown={(e) => {
+          const d = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -2 : e.key === "ArrowRight" || e.key === "ArrowDown" ? 2 : 0;
+          if (d) put(share + d, true); else if (e.key === "Home") put(start, true); else return;
+          e.preventDefault();
+        }} />
+      {tip && <div className="present-ratio" role="status">{narrow ? `Office ${share}% of the height` : `Office ${share}% · work ${100 - share}%`}</div>}
+    </>
   );
 }
 

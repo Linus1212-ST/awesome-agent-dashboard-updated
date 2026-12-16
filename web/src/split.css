@@ -8,8 +8,19 @@
 .split-chip { white-space: nowrap; }
 /* Q1 (the owner, 2026-12-15: "yes"): the field starts at the top of the pane; the number chips above it are not drawn */
 .split-office .of-hud { display: none; }
-/* Present: the top is hidden too, Office 60% + work 40%; Escape or the corner button goes back to Split */
-.app.split.present { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) !important; grid-template-rows: minmax(0, 1fr); grid-template-areas: "office main"; }
+/* Present (the owner, 2026-12-16: "office at 70% view port, work area at 30% view port. the two window can resize"): the
+   top is hidden too; Office --present-office % (70 to start, PresentHandle), the handle, the work side the rest */
+.app.split.present { grid-template-columns: minmax(0, calc(var(--present-office, 70) * 1%)) 12px minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr); grid-template-areas: "office handle main"; }
+.app.split.present > .split-office { border-right: none; }
+.app.split.present > .main { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.present-handle { grid-area: handle; cursor: col-resize; background: var(--card); border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line); display: flex; align-items: center; justify-content: center; touch-action: none; }
+.present-handle::before { content: ""; width: 4px; height: 3rem; border-radius: 4px; background: #5a6570; }
+.present-handle:hover::before, .present-handle:focus-visible::before, .present-handle.drag::before { background: var(--accent); height: 5rem; }
+.present-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.present-ratio { position: fixed; top: 0.5rem; left: 50%; transform: translateX(-50%); z-index: 50; background: var(--card);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 0 0.7rem; font-size: 0.6rem; }
 .app.split.present > .top { display: none; }
 /* Q2 (the owner, 2026-12-15: "yes" to "make the work side's text bigger"): the work side reads 1.2 times bigger in Present,
    36 px body at the 30 px default; the page sizes in rem, so the side zooms as one */
@@ -24,7 +35,16 @@
    sideways scroll; the list panel keeps its place above the body as on the normal phone page */
 @media (max-width: 900px) {
   .app.split, .app.split.present { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none; grid-template-areas: "top" "office" "side" "main"; height: auto; }
-  .app.split.present { grid-template-areas: "office" "side" "main"; }
+  /* Present narrow: one screen high, Office on top (--present-office-v % of the height), the handle, the work below */
+  .app.split.present { grid-template-columns: minmax(0, 1fr) !important; height: 100dvh;
+    grid-template-rows: calc(var(--present-office-v, 45) * 1dvh) 12px minmax(0, 1fr); grid-template-areas: "office" "handle" "main"; }
+  .app.split.present > .side:not(.items-pop) { display: none; }
+  .app.split.present > .split-office { overflow: auto; border-bottom: none; }
+  .present-handle { cursor: row-resize; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .present-handle::before { width: 3rem; height: 4px; }
+  /* the corner buttons sit on their own row, so the Office header keeps its width on a phone */
+  .app.split.present .split-leave { float: none; position: static; margin: 0 0.5rem 0.5rem 0; }
+  .present-handle:hover::before, .present-handle:focus-visible::before, .present-handle.drag::before { width: 5rem; height: 4px; }
   .app.split > .side:not(.items-pop) { display: block; }
   .app.split > .side[hidden] { display: none; }
   .split-office { overflow: visible; border-right: none; border-bottom: 3px solid var(--accent); padding: 0.75rem; }

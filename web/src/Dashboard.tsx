@@ -34,6 +34,7 @@ import type { Row as MenuRow } from "./TabMenu";
 import { TabHold } from "./TabHold";
 import { STACK_AT } from "./layout";
 import { pageAddress } from "./planName";
+import { PresentWork } from "./Present";
 import { SplitChip, SplitOffice, splitClass, togglePresent, toggleSplit, useSplit } from "./Split";
 
 // A tap on a push opens /?item=<inbox id>, /?run=<command id> or /?plan=<plan id> (bridge/agent_bridge/push.py).
@@ -571,7 +572,9 @@ export function Dashboard() {
         )}
         <SelectAsk root={mainRef} />
         <BackToTop main={mainRef} />
-        {tab === "home" ? (
+        {split.mode === "present" ? (
+          <PresentWork />
+        ) : tab === "home" ? (
           <section data-home>
             <PersonalHome />
           </section>

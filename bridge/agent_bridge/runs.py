@@ -1394,7 +1394,9 @@ class Runs:
 
         rec = Records(self.store, lambda t, k="document": ollama_embed(t, k, timeout=30), by="bridge")
         try:
-            rules = rec.sync_rules(claude_md or RULES_MD)
+            rules = rec.sync_rules(claude_md or RULES_MD)  # rule records are synced across every project
+            # a start from Present names its project (Present.tsx): with no plan, its records come from that project
+            rec.project = str(c.get("project") or "")
             got = rec.gate_for_run(text, str(c.get("planId") or ""), str(c.get("stepId") or ""))
         except Exception as e:  # noqa: BLE001: the run goes on, the row says why it got no records
             return text, {"kb": {"given": [], "error": f"{type(e).__name__}: {str(e)[:200]}", "at": now_iso()}}
