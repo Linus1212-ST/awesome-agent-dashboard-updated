@@ -95,6 +95,8 @@ export async function runTown(st: Stage, towers: TownTower[], tags: Record<strin
     /** new working / waiting numbers: windows and tags follow on the next frame (floor counts change: open the town again) */
     set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id && x.floors.length === T[i].floors.length)) T = next; },
     hit: (vx: number, vy: number) => { for (let i = T.length - 1; i >= 0; i--) { const d = draws[i]; if (vx >= d.x0 && vx <= d.x0 + d.w && vy >= d.y0 && vy <= d.y0 + d.h) return T[i].id; } return null; },
+    /** the tower's door, in view units (1280 x 720): a step into the building zooms through it */
+    door: (id: string) => { const i = T.findIndex((x) => x.id === id); if (i < 0) return null; const sp = L.spots[i], [a, b] = L.P(sp.x + L.foot * 0.5, sp.y + L.foot, 0); return { x: a - L.T * 0.22, y: b - L.T * 0.55, w: L.T * 0.44, h: L.T * 0.5 }; },
     stop: () => { alive = false; cancelAnimationFrame(raf); },
   };
 }

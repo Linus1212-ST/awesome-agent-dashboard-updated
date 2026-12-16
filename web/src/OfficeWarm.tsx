@@ -21,7 +21,7 @@ import { dur, type OAsk } from "./office";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 const VIEW_W = 1280, VIEW_H = 720;
-const ZOOM_MS = 560; // one camera move between two levels
+const ZOOM_MS = 750; // one camera move between two levels
 type Box = { x: number; y: number; w: number; h: number };
 type Entry = { box: Box; above: number };
 type Trans = { dir: "in" | "out"; from: { key: string; node: React.ReactNode }; R: Box; W: number; H: number; shiftOld: number; shiftNew: number; sc: HTMLElement | null };
@@ -125,9 +125,10 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const last = useRef<{ key: string; node: React.ReactNode } | null>(null);
   const [trans, setTrans] = useState<Trans | null>(null);
   const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const go = (x: Where) => {
+  const go = (x: Where, target?: DOMRect) => {
     const d = depthOf(x), wrap = wrapRef.current;
     if (trans) return; // one move at a time
+    if (target && wrap) { const wr = wrap.getBoundingClientRect(); tap.current = { x: target.left - wr.left, y: target.top - wr.top, w: target.width, h: target.height }; } // the exact spot to go through (the tower door)
     if (d === depth || still() || !wrap || !last.current) { if (d > depth) entry.current[d] = null; goNow(x); return; }
     const sc = scrollerOf(wrap), wr = wrap.getBoundingClientRect(), vr = viewOf(sc);
     const above = Math.max(0, vr.top - wr.top); // how far the level is scrolled past the top of the view
@@ -151,18 +152,23 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     if (!o || !n) { setTrans(null); return; }
     scrollBy(trans.sc, -trans.shiftOld); // the level top now sits at the view top; the old level is shifted up the same, so nothing jumps
     const { R, W, H } = trans;
-    const k = Math.min(6, Math.max(1.6, Math.max(W / R.w, H / R.h)));
+    // one camera: the scale grows by the same factor every moment (k ** p), and the tapped spot slides to the middle of the
+    // view; the inside is the same camera seen one level down (scale / k), so it stays inside the spot the whole move
+    const k = Math.min(60, Math.max(1.6, Math.max(W / R.w, H / R.h)));
     const rx = R.x + R.w / 2, ry = R.y + R.h / 2, vx = W / 2, vy = H / 2;
-    const big = `translate(${vx - k * rx}px, ${vy - k * ry}px) scale(${k})`; // the tapped spot fills the view
-    const small = `translate(${rx - vx / k}px, ${ry - vy / k}px) scale(${1 / k})`; // the whole view sits in the tapped spot
-    const none = "translate(0px, 0px) scale(1)";
-    const opt: KeyframeAnimationOptions = { duration: ZOOM_MS, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "both" };
+    // a layer drawn shifted up by sh (its scroll place) is moved in its own coordinates: a view point y is its point y + sh
+    const shO = trans.dir === "in" ? trans.shiftOld : trans.shiftNew, shI = trans.dir === "in" ? trans.shiftNew : trans.shiftOld;
+    const cam = (p: number) => { const s = k ** p, cx = rx + (vx - rx) * p, cy = ry + (vy - ry) * p;
+      return { outer: `translate(${cx - s * rx}px, ${cy + shO - s * (ry + shO)}px) scale(${s})`, inner: `translate(${cx - (s / k) * vx}px, ${cy + shI - (s / k) * (vy + shI)}px) scale(${s / k})` }; };
+    const N = 12, ps = Array.from({ length: N + 1 }, (_, i) => i / N);
+    const fade = (p: number, a: number, b: number) => Math.min(1, Math.max(0, (p - a) / (b - a)));
+    // inside shows once the spot has grown big (from 45 % of the move), the outside goes when the inside fills the view
+    const innerK = ps.map((p) => ({ offset: p, transform: cam(p).inner, opacity: fade(p, 0.45, 0.75) }));
+    const outerK = ps.map((p) => ({ offset: p, transform: cam(p).outer, opacity: 1 - fade(p, 0.7, 0.95) }));
+    const back = (f: Keyframe[]) => f.map((x) => ({ ...x, offset: 1 - (x.offset as number) })).reverse();
+    const opt: KeyframeAnimationOptions = { duration: ZOOM_MS, easing: "cubic-bezier(0.45, 0, 0.25, 1)", fill: "both" };
     const inner = trans.dir === "in" ? n : o, outer = trans.dir === "in" ? o : n;
-    const [ia, oa] = trans.dir === "in"
-      ? [inner.animate([{ transform: small, opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: none, opacity: 1 }], opt),
-         outer.animate([{ transform: none, opacity: 1 }, { opacity: 1, offset: 0.45 }, { transform: big, opacity: 0 }], opt)]
-      : [inner.animate([{ transform: none, opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: small, opacity: 0 }], opt),
-         outer.animate([{ transform: big, opacity: 0 }, { opacity: 1, offset: 0.65 }, { transform: none, opacity: 1 }], opt)];
+    const ia = inner.animate(trans.dir === "in" ? innerK : back(innerK), opt), oa = outer.animate(trans.dir === "in" ? outerK : back(outerK), opt);
     let gone = false;
     oa.finished.then(() => {
       if (gone) return;
@@ -211,7 +217,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
       <div className="ow" data-office="town">
         {header(open, xp ? [["Company level", String(level(total))], ["XP", `${total} (next level at ${level(total) * XP_LEVEL})`], ["Ship streak", `${streak(daysOf(plans), now)} days`],
           ["Team of the week", best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"]] : [["XP", "reading"]])}
-        <Town towers={towers} onPick={(id) => go({ at: "building", project: id })} />
+        <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} />
         <p className="muted small ow-note">A tower is a project, a floor is a plan (newest on top), a lit window is a session at work now. Tap a tower to walk in.</p>
       </div>
     );
@@ -249,7 +255,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   return zoom(<Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
 }
 
-function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id: string) => void; sample?: boolean }) {
+function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
+  const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
+  const pick = (id: string) => { if (!sample) onPick(id, doorOf(id)); };
   const tags = useRef<Record<string, HTMLElement | null>>({});
   const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town").runTown>> | null>(null);
   const shape = towers.map((t) => t.id + ":" + t.floors.length).join(",");
@@ -260,17 +270,17 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
   return (
-    <EngineView run={run} label="Town: one tower per project" onTap={(x, y) => { const id = scene.current?.hit(x, y); if (id && !sample) onPick(id); }}>
+    <div ref={box}><EngineView run={run} label="Town: one tower per project" onTap={(x, y) => { const id = scene.current?.hit(x, y); if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
-          <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} onClick={(e) => { e.stopPropagation(); if (!sample) onPick(t.id); }}>
+          <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} onClick={(e) => { e.stopPropagation(); pick(t.id); }}>
             <i style={{ background: t.colour }} />{t.name} · {t.floors.length} floor{t.floors.length === 1 ? "" : "s"}
             {at > 0 && <u className="n">{at} at work</u>}{waits > 0 && <u className="w">{waits} wait{waits === 1 ? "s" : ""}</u>}
           </button>
         );
       })}
-    </EngineView>
+    </EngineView></div>
   );
 }
 

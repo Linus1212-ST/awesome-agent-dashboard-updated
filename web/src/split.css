@@ -58,3 +58,9 @@
 .app.split.full > .split-office .ow-zoomwrap, .app.split.full > .split-office .ow { border-radius: 0; }
 .app.split.full > .split-office .ow { min-height: 100dvh; box-sizing: border-box; }
 .app.split.full .split-leave { margin: 0.5rem 0.75rem 0 0.5rem; }
+/* the Leave chip takes no room in Full (the owner, 2026-12-16: "the black area caused by the chip leave"): it lies on the
+   Office's own top bar, in the Office's cream colours, and the bar keeps space for it on the right */
+.app.split.full .split-leave { position: fixed; top: 0.5rem; right: 0.75rem; float: none; margin: 0; z-index: 60;
+  background: #fffaf2; color: #2b1d14; border: 2px solid #e3c9a6; }
+.app.split.full .split-leave:hover, .app.split.full .split-leave:focus-visible { border-color: #2b1d14; }
+.app.split.full .ow-head { padding-right: var(--leave-w, 10.5rem); }
