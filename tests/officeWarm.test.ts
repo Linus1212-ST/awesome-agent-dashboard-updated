@@ -18,6 +18,10 @@ describe("roles", () => {
     expect(roleOf(run("d", "p1", { role: "DBA" }), p, {})).toBe("DBA");
     expect(roleOf(run("e", "p1", { role: "DBA" }), p, tapsOf([{ id: "s-e", role: "QA", at: "" }]))).toBe("QA");
   });
+  it("a later run of a part's session keeps the role its lead gave", () => {
+    const rows = floorRoles(p, [run("start", "p1", { role: "DBA", sessionId: "part" }), run("msg", "p1", { sessionId: "part" })], 0, {}, now);
+    expect(rows.find((r) => r.role === "DBA")!.runs.map((r) => r.id).sort()).toEqual(["msg", "start"]);
+  });
   it("each run is an attempt or a step", () => {
     expect(runKind(run("a", "p1", { stepId: "s3" }))).toBe("step");
     expect(runKind(run("b", "p1", { answerStep: "s2" }))).toBe("step");

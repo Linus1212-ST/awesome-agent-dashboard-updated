@@ -21,10 +21,11 @@ export const STALE_SEC = 6 * 3600; // a run marked running for longer has no ses
 
 const isRole = (x: unknown): x is Role => typeof x === "string" && (ROLE_LIST as string[]).includes(x);
 /** The run's role: a tap on the floor, else the role its lead gave (big job part), else from its job. */
-export function roleOf(run: Run, plan: Plan, taps: Record<string, Role>): Role {
+export function roleOf(run: Run, plan: Plan, taps: Record<string, Role>, given: Record<string, Role> = {}): Role {
   const s = run.sessionId ?? "";
   if (s && taps[s]) return taps[s];
   if (isRole(run.role)) return run.role;
+  if (s && given[s]) return given[s]; // a later run of a part's session (a message, a continue) keeps the role its lead gave
   if (CHECKS.has(run.action)) return "QA";
   if (s && s === plan.sessionId) return "Leader";
   return "Dev";
@@ -43,9 +44,11 @@ export type RoleRow = { role: Role; runs: Run[]; now: number; failed: number; wa
 export function floorRoles(plan: Plan, runs: Run[], waits: number, taps: Record<string, Role>, now: number): RoleRow[] {
   const rows = ROLE_LIST.map((role) => ({ role, runs: [] as Run[], now: 0, failed: 0, wait: role === "PO" ? waits : 0 }));
   const by = Object.fromEntries(rows.map((r) => [r.role, r]));
+  const given: Record<string, Role> = {};
+  for (const r of runs) if (r.sessionId && isRole(r.role)) given[r.sessionId] = r.role;
   for (const r of runs) {
     if (r.planId !== plan.id || !r.sessionId) continue;
-    const row = by[roleOf(r, plan, taps)];
+    const row = by[roleOf(r, plan, taps, given)];
     row.runs.push(r);
     if (working(r, now)) row.now++;
     if (r.status === "failed" && (now - (secs(r.endedAt ?? r.createdAt) ?? 0)) < 86400) row.failed++;
