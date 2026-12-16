@@ -156,7 +156,6 @@ export type Plan = {
   activeStep?: string | null;
   phase?: Phase; // where the plan is (phases.ts); none = Explore
   reviseDue?: Record<string, { round: number; stepV: number; at: string }>; // B: steps whose revise is not posted yet
-  project?: string; // the project the plan belongs to (bridge projects.py, plan 54825b10 s2; none: the default project)
 };
 // The six parts, in the owner's order (2026-11-03): goal, summary, rules, lessons and how each was applied, leftover, steps.
 export type Parts = {
@@ -470,8 +469,6 @@ export const usePlans = () => useCollection<Plan>("plans", orderBy("updatedAt", 
 // The Office (plan 0fc31c73): projects are the town's buildings, every plan a floor (the owner, 2026-12-16: "each building
 // is a project, each floor is a plan"); the town reads all plans, the approved results, every step's states and the check
 // runs once, so its XP follows the Office XP rules (office.ts xpAt) on every floor.
-export type Project = { id: string; name: string; createdAt?: string };
-export const useProjects = () => useCollection<Project>("projects");
 export const useAllPlans = () => useCollection<Plan>("plans@all");
 export const useResultItems = () => useCollection<InboxItem>("inbox@results", where("kind", "==", "result"));
 export const useAllSteps = () => useCollection<PlanStep>("planSteps@all");
