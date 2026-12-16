@@ -52,3 +52,9 @@
   .app.split.full > .side:not(.items-pop) { display: none; }
   .app.split.full > .split-office { border-bottom: none; }
 }
+/* Full fills the whole screen (the owner, 2026-12-16: "the fullscreen is not full when a black is in the right side"): no dark
+   frame around the Office, the cream reaches every edge; the Leave button floats on the cream at the top right */
+.app.split.full > .split-office { padding: 0; background: #fbf1e1; }
+.app.split.full > .split-office .ow-zoomwrap, .app.split.full > .split-office .ow { border-radius: 0; }
+.app.split.full > .split-office .ow { min-height: 100dvh; box-sizing: border-box; }
+.app.split.full .split-leave { margin: 0.5rem 0.75rem 0 0.5rem; }

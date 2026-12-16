@@ -7,7 +7,8 @@
 // detailed results and use pagination as current run to show multiple rounds of run's result". Office: the approved v5
 // floor (office3d/floorSim.ts). What waits for you opens with big Answer / Approve on every level ("least complex on
 // the screen"). XP only from results you approved (office.ts).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
   usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, type InboxItem, type Plan, type PlanStep, type Run, type RunWith } from "./data";
 import { RunWithPicker } from "./Runs";
@@ -20,7 +21,17 @@ import { dur, type OAsk } from "./office";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 const VIEW_W = 1280, VIEW_H = 720;
-const LEAVE_MS = 300; // the dive out of a level, before the next level zooms in (office-warm.css ow-leave-*) // the engine view (office3d/stage.ts), loaded only when the Office opens
+const ZOOM_MS = 560; // one camera move between two levels
+type Box = { x: number; y: number; w: number; h: number };
+type Entry = { box: Box; above: number };
+type Trans = { dir: "in" | "out"; from: { key: string; node: React.ReactNode }; R: Box; W: number; H: number; shiftOld: number; shiftNew: number; sc: HTMLElement | null };
+/** The box that scrolls the Office: the Split pane, or the page itself (null). */
+const scrollerOf = (el: HTMLElement): HTMLElement | null => {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const y = getComputedStyle(p).overflowY; if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p; }
+  return null;
+};
+const viewOf = (sc: HTMLElement | null) => (sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight });
+const scrollBy = (sc: HTMLElement | null, dy: number) => { if (!dy) return; if (sc) sc.scrollTop += dy; else window.scrollBy(0, dy); };
 import "./office-warm.css";
 
 type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
@@ -101,29 +112,83 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
   const plans = all ?? [];
   // zoom (the owner, 2026-12-16: "I want the zoom in animation goes from building view to floor view then to office view, and
-  // the zoom out animation in each transition"; then "I'll need the animation from town to inside building to inside floor"):
-  // a step down first dives the camera into the tapped tower or floor (the view grows past the screen and fades), then the
-  // inside grows in from that point; a step back shrinks the view into the point it came from, then the outside comes back
+  // the zoom out animation in each transition"; "I'll need the animation from town to inside building to inside floor"; then
+  // "the animation will be zoom in when goes inside and zoom out when goes outside, so a click will zoom inside not reload
+  // animation like current"): one camera move, never a fade to blank and a new start. In: the level you are on stays and
+  // grows around the tapped tower or floor while the inside grows out of that same spot to fill the view. Out: the inside
+  // shrinks back into the spot it came from while the outside comes back around it. Both levels are on screen the whole move.
   const depthOf = (x: Where) => (x.at === "town" ? 0 : x.at === "building" ? 1 : 2);
   const depth = depthOf(w);
-  const prevDepth = useRef(depth), origin = useRef("50% 40%"), entry = useRef<string[]>(["50% 40%", "50% 40%", "50% 40%"]);
-  const [leave, setLeave] = useState<"" | "in" | "out">("");
-  const dir = depth > prevDepth.current ? "in" : depth < prevDepth.current ? "out" : "";
-  useEffect(() => { prevDepth.current = depth; }, [depth]);
+  const wrapRef = useRef<HTMLDivElement>(null), oldRef = useRef<HTMLDivElement>(null), newRef = useRef<HTMLDivElement>(null);
+  const tap = useRef<Box | null>(null); // the tapped thing, in the level's own coordinates
+  const entry = useRef<(Entry | null)[]>([null, null, null]); // where each level was entered from (in the level above)
+  const last = useRef<{ key: string; node: React.ReactNode } | null>(null);
+  const [trans, setTrans] = useState<Trans | null>(null);
   const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const go = (x: Where) => {
-    const d = depthOf(x);
-    if (d === depth || still()) { if (d > depth) entry.current[d] = origin.current; goNow(x); return; }
-    if (leave) return; // one move at a time
-    if (d > depth) entry.current[d] = origin.current; else origin.current = entry.current[depth];
-    setLeave(d > depth ? "in" : "out");
-    setTimeout(() => { setLeave(""); goNow(x); }, LEAVE_MS);
+    const d = depthOf(x), wrap = wrapRef.current;
+    if (trans) return; // one move at a time
+    if (d === depth || still() || !wrap || !last.current) { if (d > depth) entry.current[d] = null; goNow(x); return; }
+    const sc = scrollerOf(wrap), wr = wrap.getBoundingClientRect(), vr = viewOf(sc);
+    const above = Math.max(0, vr.top - wr.top); // how far the level is scrolled past the top of the view
+    const W = wr.width, H = Math.max(160, Math.min(vr.bottom, wr.bottom) - Math.max(vr.top, wr.top));
+    let R: Box, shiftNew = 0;
+    if (d > depth) {
+      R = tap.current ?? { x: W * 0.35, y: above + H * 0.35, w: W * 0.3, h: H * 0.3 };
+      entry.current[d] = { box: R, above };
+      R = { ...R, y: R.y - above };
+    } else {
+      const e = entry.current[d + 1];
+      R = e ? { ...e.box, y: e.box.y - e.above } : { x: W * 0.35, y: H * 0.35, w: W * 0.3, h: H * 0.3 };
+      shiftNew = e?.above ?? 0;
+    }
+    setTrans({ dir: d > depth ? "in" : "out", from: last.current, R, W, H, shiftOld: above, shiftNew, sc });
+    goNow(x);
   };
-  const zoom = (node: React.ReactNode) => (
-    <div className="ow-zoomwrap" onClickCapture={(e) => { if (leave) { e.stopPropagation(); return; } const r = e.currentTarget.getBoundingClientRect(); origin.current = `${Math.round((e.clientX - r.left) / r.width * 100)}% ${Math.round((e.clientY - r.top) / r.height * 100)}%`; }}>
-      <div key={depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "")} className={"ow-zoom " + (leave ? "leave-" + leave : dir)} data-zoom={leave ? "leave-" + leave : dir || "none"} style={{ transformOrigin: origin.current }}>{node}</div>
-    </div>
-  );
+  useLayoutEffect(() => {
+    if (!trans) return;
+    const o = oldRef.current, n = newRef.current;
+    if (!o || !n) { setTrans(null); return; }
+    scrollBy(trans.sc, -trans.shiftOld); // the level top now sits at the view top; the old level is shifted up the same, so nothing jumps
+    const { R, W, H } = trans;
+    const k = Math.min(6, Math.max(1.6, Math.max(W / R.w, H / R.h)));
+    const rx = R.x + R.w / 2, ry = R.y + R.h / 2, vx = W / 2, vy = H / 2;
+    const big = `translate(${vx - k * rx}px, ${vy - k * ry}px) scale(${k})`; // the tapped spot fills the view
+    const small = `translate(${rx - vx / k}px, ${ry - vy / k}px) scale(${1 / k})`; // the whole view sits in the tapped spot
+    const none = "translate(0px, 0px) scale(1)";
+    const opt: KeyframeAnimationOptions = { duration: ZOOM_MS, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "both" };
+    const inner = trans.dir === "in" ? n : o, outer = trans.dir === "in" ? o : n;
+    const [ia, oa] = trans.dir === "in"
+      ? [inner.animate([{ transform: small, opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: none, opacity: 1 }], opt),
+         outer.animate([{ transform: none, opacity: 1 }, { opacity: 1, offset: 0.45 }, { transform: big, opacity: 0 }], opt)]
+      : [inner.animate([{ transform: none, opacity: 1 }, { opacity: 1, offset: 0.55 }, { transform: small, opacity: 0 }], opt),
+         outer.animate([{ transform: big, opacity: 0 }, { opacity: 1, offset: 0.65 }, { transform: none, opacity: 1 }], opt)];
+    let gone = false;
+    oa.finished.then(() => {
+      if (gone) return;
+      flushSync(() => setTrans(null));
+      ia.cancel(); oa.cancel();
+      scrollBy(trans.sc, trans.shiftNew); // back out: the level above comes back where you left it
+    }, () => undefined);
+    return () => { gone = true; };
+  }, [trans]);
+  const zoom = (node: React.ReactNode) => {
+    const key = depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "");
+    if (!trans) last.current = { key, node };
+    return (
+      <div ref={wrapRef} className="ow-zoomwrap" data-zoom={trans?.dir ?? "none"} onClickCapture={(e) => {
+        if (trans) { e.stopPropagation(); e.preventDefault(); return; }
+        const wr = e.currentTarget.getBoundingClientRect(), t = e.target as HTMLElement;
+        const hit = t.closest("button, a, [role=button]");
+        const b = hit && !(hit instanceof HTMLCanvasElement) ? hit.getBoundingClientRect() : new DOMRect(e.clientX - 60, e.clientY - 60, 120, 120);
+        const cw = Math.max(120, b.width), ch = Math.max(120, b.height); // a small label still zooms around its own spot
+        tap.current = { x: b.left + b.width / 2 - cw / 2 - wr.left, y: b.top + b.height / 2 - ch / 2 - wr.top, w: cw, h: ch };
+      }}>
+        {trans && trans.from.key !== key && <div key={trans.from.key} ref={oldRef} className="ow-zoom old" aria-hidden="true" style={{ top: -trans.shiftOld, zIndex: trans.dir === "in" ? 1 : 2 }}>{trans.from.node}</div>}
+        <div key={key} ref={newRef} className="ow-zoom" style={trans ? { top: -trans.shiftNew, zIndex: trans.dir === "in" ? 2 : 1 } : undefined}>{node}</div>
+      </div>
+    );
+  };
   const open = useMemo(() => (inbox ?? []).filter(isOpen), [inbox]);
   const [tick, setTick] = useState(0);
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30000); return () => clearInterval(i); }, []);

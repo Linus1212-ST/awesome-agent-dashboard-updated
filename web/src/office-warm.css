@@ -63,19 +63,13 @@
   .ow-label { padding: 0 0.3rem; }
 }
 
-/* zoom between levels (the owner, 2026-12-16): in = grow from the tapped point, out = shrink back into it */
-.ow-zoomwrap { overflow: hidden; border-radius: 16px; }
-.ow-zoom.in { animation: ow-zoom-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.ow-zoom.out { animation: ow-zoom-out 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes ow-zoom-in { from { transform: scale(0.3); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
-@keyframes ow-zoom-out { from { transform: scale(2.4); opacity: 0; filter: blur(4px); } 60% { opacity: 1; filter: none; } to { transform: none; opacity: 1; } }
-/* the dive out of a level (the owner, 2026-12-16: "the animation from town to inside building to inside floor"): leave-in = the
-   camera goes on into the tapped point, leave-out = the view shrinks back into the point it came from; 300 ms = LEAVE_MS */
-.ow-zoom.leave-in { animation: ow-leave-in 300ms cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
-.ow-zoom.leave-out { animation: ow-leave-out 300ms cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
-@keyframes ow-leave-in { to { transform: scale(3); opacity: 0; filter: blur(3px); } }
-@keyframes ow-leave-out { to { transform: scale(0.3); opacity: 0; filter: blur(3px); } }
-@media (prefers-reduced-motion: reduce) { .ow-zoom.in, .ow-zoom.out, .ow-zoom.leave-in, .ow-zoom.leave-out { animation: none; } }
+/* zoom between levels (the owner, 2026-12-16: "zoom in when goes inside and zoom out when goes outside"): both levels are
+   on screen during the move (OfficeWarm.tsx, Web Animations); the old one lies on top of the new, clipped to the Office.
+   clip, not hidden: hidden makes a box that steps aside for the floating Fullscreen button and left a black strip */
+.ow-zoomwrap { position: relative; overflow: clip; border-radius: 16px; }
+.ow-zoom { position: relative; transform-origin: 0 0; }
+.ow-zoom.old { position: absolute; left: 0; right: 0; pointer-events: none; }
+.ow-zoomwrap[data-zoom="in"], .ow-zoomwrap[data-zoom="out"] { pointer-events: none; }
 .ow-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: 0.85rem; }
 .ow-lead button { font-size: 0.85rem; border-radius: 14px; padding: 0.15rem 0.8rem; min-height: 44px; }
 .ow-role { flex-direction: row; align-items: center; gap: 0.4rem; }
