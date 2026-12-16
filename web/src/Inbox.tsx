@@ -419,6 +419,21 @@ function ApprovalWork({ item }: { item: InboxItem }) {
   return <Section id="inbox.approval.call" title="The call"><Md text={call} cwd={item.cwd} /></Section>;
 }
 
+// An answer as sent or saved: the pick in bold, then the owner's own text. A one-line text stays in the line; a text of
+// several lines keeps its lines, lists and tables (the owner, 2026-12-16: "it snap the markdown format and give me a
+// block of text instead of a list of bullet points").
+function Picked({ choice, text, cwd, empty }: { choice?: string | null; text?: string | null; cwd: string; empty?: string }) {
+  const t = text?.trim() ?? "";
+  if (!choice && !t) return <>{empty ?? ""}</>;
+  return (
+    <>
+      {choice && <b>{choice}</b>}
+      {choice && t && !t.includes("\n") && " · "}
+      {t && (t.includes("\n") ? <Md lines text={t} cwd={cwd} /> : <Md line text={t} cwd={cwd} />)}
+    </>
+  );
+}
+
 // One question of a batch (the owner's words, 2026-11-07): options drawn or with their difference, a text box for your
 // own answer or a question instead of a pick (like "Other"), your saved answers kept as a thread, and ask back.
 // phone (step i7): a tap on an option saves it at once and onSaved moves to the next question; the batch is sent only
@@ -517,7 +532,7 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
       {!open && q.status === "closed" && q.closedWhy && <p className="small muted" data-closed-why>closed: {q.closedWhy}</p>}
       {isTemp(q) && <p className="small wait-fg" data-temp>temp: kept for later, not counted; Bring back to answer</p>}
       {!open && !isTemp(q) && !(q.status === "closed" && q.closedWhy) && (
-        <p className="small ok-fg">sent: {[q.answer?.choice, q.answer?.text].filter(Boolean).join(" · ") || "no answer"}</p>
+        <div className="small ok-fg" data-sent>sent: <Picked choice={q.answer?.choice} text={q.answer?.text} cwd={q.cwd} empty="no answer" /></div>
       )}
       {(q.thread ?? []).length > 0 && (
         <Section id="inbox.thread" title="Thread" extra={(q.thread ?? []).length} open={open}>
@@ -526,7 +541,7 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
               <li key={n} className={t.who}>
                 <span className="small muted">{t.who === "owner" ? (t.kind === "ask" ? "you asked" : "you saved") : t.kind === "redraw" ? "session redrew" : "session"} · {ago(t.at)}</span>{" "}
                 {t.kind === "answer" ? (
-                  <b>{[t.choice, t.text].filter(Boolean).join(" · ")}</b>
+                  <Picked choice={t.choice} text={t.text} cwd={q.cwd} />
                 ) : t.who === "session" && t.text == null && q.sessionId ? (
                   <PcText reply={{ session: q.sessionId, item: q.id, k: (q.thread ?? []).slice(0, n).filter((x) => x.who === "session" && x.kind !== "redraw").length }} cwd={q.cwd} />
                 ) : (
@@ -812,7 +827,7 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
           title="Your answer"
           extra={item.deliveredVia ? (item.deliveredVia === "live" ? "delivered to the open session" : "delivered by resume") : ""}
         >
-          <Md text={[item.answer?.choice && `**${item.answer.choice}**`, item.answer?.text, item.answer?.note && `Note before Cancel, not sent:\n\n${item.answer.note}`].filter(Boolean).join("\n\n") || "Reviewed, no note"} />
+          <Md lines text={[item.answer?.choice && `**${item.answer.choice}**`, item.answer?.text, item.answer?.note && `Note before Cancel, not sent:\n\n${item.answer.note}`].filter(Boolean).join("\n\n") || "Reviewed, no note"} />
         </Section>
       )}
       {item.deliveredVia === "resume" && item.commandId && (

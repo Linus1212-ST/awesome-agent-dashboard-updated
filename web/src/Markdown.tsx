@@ -3,7 +3,7 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { SANITIZE, splitDrawings, svgSrc } from "./richText";
+import { keepLines, SANITIZE, splitDrawings, svgSrc } from "./richText";
 import { rehypeKeepWords } from "./keepWords";
 import { fileName, isLocal, LocalImg, looksLikeFile, openFile } from "./FileView";
 
@@ -26,10 +26,12 @@ export const slashPaths = (t: string) =>
 
 // line: a short text inside a line (an option's detail, a note): rendered the same, its paragraphs as spans, so it sits
 // in the line and shows nothing when empty.
+// lines: typed text (a draft, the owner's answer) keeps its lines, numbered lines and tables (keepLines, richText.ts).
 // memo: a text is parsed again only when its text, folder or form changes. Without it every live update of the page
 // (inbox, runs, jobs, bridge pings) parsed every shown text again: a 271 KB file in the viewer took ~400 ms each time.
-export const Md = memo(function Md({ text, className = "", cwd, line }: { text?: string | null; className?: string; cwd?: string; line?: boolean }) {
+export const Md = memo(function Md({ text, className = "", cwd, line, lines }: { text?: string | null; className?: string; cwd?: string; line?: boolean; lines?: boolean }) {
   if (!text) return line ? null : <p className="muted small">none</p>;
+  if (lines) text = keepLines(text);
   const Box = line ? "span" : "div";
   return (
     <Box className={(line ? "md md-line " : "md ") + className}>

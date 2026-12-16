@@ -61,7 +61,7 @@ export function Example({ e, cwd }: { e: Ex; cwd: string }) {
           </table>
         </>
       )}
-      {e.type === "text" && <Md className="ex-draft" text={e.draft} cwd={cwd} />}
+      {e.type === "text" && <Md lines className="ex-draft" text={e.draft} cwd={cwd} />}
       {e.note && <Md className="small muted" text={e.note} cwd={cwd} />}
     </div>
   );
