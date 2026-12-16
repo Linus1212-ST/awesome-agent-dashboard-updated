@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteRecords, inTrash, linkedRecords, stopRunning, type Linked } from "./links";
 import { planFolder } from "./storeData";
-import { closeOnLeave, focusInto } from "./keyNav";
+import { closeOnLeave, focusInto, isPlainTab } from "./keyNav";
 
 // The "..." button on every record the page stores in Firestore (the owner's words, 2026-11-03: "every item that store
 // in firestore will have a "..." button, inside it will have the first button is delete record from firestore").
@@ -21,6 +21,18 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   useEffect(() => { if (open) focusInto(menu.current); }, [open]);
   useEffect(() => { if (list) focusInto(modal.current); }, [list]);
   const back = () => btn.current?.focus({ preventScroll: true });
+  // the owner, 2026-12-16: "undo it and do "Tab = pick"" (2026-12-15: "in all menu popup kind, tab hotkey mean select
+  // (like enter)"): in the … menu Tab presses the focused item as Enter does; Down and Up move between the items, Shift +
+  // Tab moves up; Escape closes and gives the focus back to the … button
+  function menuKeys(e: import("react").KeyboardEvent<HTMLElement>) {
+    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const go = (by: number) => { e.preventDefault(); items[(Math.max(i, 0) + by + items.length) % items.length]?.focus(); };
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); back(); }
+    else if (isPlainTab(e) && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); (items[i] ?? items[0])?.click(); }
+    else if (e.key === "ArrowDown") go(1);
+    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) go(-1);
+  }
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
@@ -62,7 +74,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
       <button ref={btn} className="more-btn" aria-label="More" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>…</button>
       {open && (
         <span ref={menu} className="more-menu" role="menu" onBlur={closeOnLeave(() => setOpen(false))}
-          onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setOpen(false), back())}>
+          onKeyDown={(e) => menuKeys(e)}>
           <button role="menuitem" className="bad" onClick={ask}>Delete record</button>
           {items.map((x) => <button key={x.label} role="menuitem" onClick={() => (setOpen(false), x.onClick())}>{x.label}</button>)}
         </span>

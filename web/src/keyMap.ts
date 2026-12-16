@@ -41,7 +41,8 @@ export const FIXED: { keys: string; does: string }[] = [
   { keys: "Tab / Shift + Tab", does: "Next / back inside the open section" },
   { keys: "Alt (alone)", does: "Leave the text box" },
   { keys: "Up / Down / Enter", does: "Move and pick in a popup list" },
-  { keys: "Tab / Shift + Tab", does: "Next / back row in the menu popup" },
+  { keys: "Tab", does: "Pick the marked row in a popup (as Enter)" },
+  { keys: "Shift + Tab", does: "Row before in a popup" },
   { keys: "Ctrl + Home / End", does: "First / last row in a popup list" },
   { keys: "Esc", does: "Close a popup, leave Present" },
 ];

@@ -71,9 +71,11 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   function keys(e: React.KeyboardEvent) {
     if (e.key === "Escape") { e.preventDefault(); setOpen(false); (btn.current ?? document.querySelector<HTMLElement>("main.main"))?.focus({ preventScroll: true }); }
     else if (markJump(e.nativeEvent, at, shown.length, perScreen()) !== null) { e.preventDefault(); e.stopPropagation(); setAt(markJump(e.nativeEvent, at, shown.length, perScreen())!); }
-    // the owner, 2026-12-15: "tab key still not select in menu popup, I need that tab to select the next target item":
-    // Tab marks the next row as Down does, Shift + Tab the row before as Up does; the focus stays in the search box
-    else if (e.key === "ArrowDown" || (isPlainTab(e) && !e.shiftKey)) { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
+    // the owner, 2026-12-16: "undo it and do "Tab = pick"" (replaces 2026-12-15 "I need that tab to select the next
+    // target item"); first asked 2026-12-15: "in all menu popup kind, tab hotkey mean select (like enter)". Tab picks the
+    // marked row as Enter does; Shift + Tab marks the row before as Up does; Down marks the next row
+    else if (isPlainTab(e) && !e.shiftKey) { e.preventDefault(); if (shown[at]) pick(shown[at]); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
     else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
     else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
   }

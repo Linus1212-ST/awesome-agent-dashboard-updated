@@ -1,6 +1,6 @@
 import { keyName } from "./keyMap";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ROW, markJump, nextAt, rank } from "./keyNav";
+import { ROW, isPlainTab, markJump, nextAt, rank } from "./keyNav";
 
 // s11 item popup head (the owner, 2026-12-14: "the popup to choose item inside tabs is opened to choose which item will
 // comes in"): a search box over the rows of the tab's own list, drawn in the same popup. Typing hides the rows that do
@@ -49,8 +49,9 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     if (e.key === "Escape") { e.preventDefault(); onClose(); }
     else if (markJump(e.nativeEvent, at, n, perScreen()) !== null) { e.preventDefault(); e.stopPropagation(); setAt(markJump(e.nativeEvent, at, n, perScreen())!); }
     else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => nextAt(i, n, 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => nextAt(i, n, -1)); }
-    else if (e.key === "Enter") { const r = shown()[at]; if (r) { e.preventDefault(); r.click(); onClose(); } }
+    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => nextAt(i, n, -1)); }
+    // the owner, 2026-12-16: "undo it and do "Tab = pick"": Tab opens the marked row as Enter does, Shift + Tab marks the row before
+    else if (e.key === "Enter" || (isPlainTab(e) && !e.shiftKey)) { const r = shown()[at]; if (r) { e.preventDefault(); r.click(); onClose(); } }
   }
   // rows that fit in one screen of the popup (under the search head): Ctrl + Up / Down moves the mark by this many
   function perScreen() {
@@ -62,7 +63,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     <div className="item-find" ref={box}>
       <input ref={find} type="search" className="item-find-box" placeholder={`Search ${tab}`} aria-label={`Search ${tab}`}
         value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={keys} />
-      <p className="muted small item-find-keys">Up, Down, Enter · Ctrl + Up / Down one screen · Ctrl + Home / End first, last · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
+      <p className="muted small item-find-keys">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
     </div>
   );
 }
