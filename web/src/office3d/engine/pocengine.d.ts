@@ -25,6 +25,10 @@ export class Engine {
     battle_ready(): boolean;
     events(): string;
     frame(now_ms: number, w: number, h: number): void;
+    /**
+     * free a texture's GPU memory; its index stays and draws nothing (a 1 x 1 clear texel)
+     */
+    free_texture(id: number): void;
     fx_names(): string;
     set_auto(on: boolean): void;
     set_fx(name: string, on: boolean): void;
@@ -39,6 +43,12 @@ export class Engine {
     setup_battle(stills_json: string): void;
     tex_id(name: string): number;
     time(): number;
+    /**
+     * change a texture in place (the town ground, redrawn on each turn, drag or zoom): the old one is dropped, the index
+     * stays; one mip level, so a frequent upload costs only the copy (the owner, 2026-12-16: "B. Our engine, add texture
+     * update to it")
+     */
+    update_texture(id: number, w: number, h: number, data: Uint8Array | number[]): void;
     vertex_count(): number;
 }
 
@@ -57,6 +67,7 @@ export interface InitOutput {
     readonly engine_battle_ready: (a: number) => number;
     readonly engine_events: (a: number) => [number, number];
     readonly engine_frame: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_free_texture: (a: number, b: number) => void;
     readonly engine_fx_names: (a: number) => [number, number];
     readonly engine_set_auto: (a: number, b: number) => void;
     readonly engine_set_fx: (a: number, b: number, c: number, d: number) => void;
@@ -65,13 +76,14 @@ export interface InitOutput {
     readonly engine_setup_battle: (a: number, b: number, c: number) => [number, number];
     readonly engine_tex_id: (a: number, b: number, c: number) => number;
     readonly engine_time: (a: number) => number;
+    readonly engine_update_texture: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly engine_vertex_count: (a: number) => number;
     readonly start: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___JsValue__core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__21: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__22: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__23: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__24: (a: number, b: number, c: any) => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

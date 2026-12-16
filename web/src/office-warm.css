@@ -87,3 +87,11 @@
 .ow-fill { display: flex; flex-direction: column; }
 .ow-fill > .ow-stagebox { flex: 1 1 0; min-height: 0; }
 .ow-stagebox { display: flex; justify-content: center; align-items: flex-start; }
+/* the city town's bar: turn, time of day, weather, fit (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night") */
+.ow-town { touch-action: none; }
+.ow-town-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.4rem; }
+.ow-town-bar .ow-chip { background: #fffaf2; color: var(--ow-ink); border: 2px solid #e3c9a6; cursor: pointer; font: inherit; font-size: 0.9rem; }
+.ow-town-bar button.ow-chip:hover, .ow-town-bar button.ow-chip:focus-visible { border-color: var(--ow-ink); outline: none; }
+.ow-town-bar .ow-chip-still { cursor: default; }
+.ow-town .ow-stage { cursor: grab; }
+.ow-town .ow-stage:active { cursor: grabbing; }

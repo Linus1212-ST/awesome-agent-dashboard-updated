@@ -291,18 +291,64 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
   const box = useRef<HTMLDivElement>(null);
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
-  const pick = (id: string) => { if (!sample) onPick(id, doorOf(id)); };
+  const pick = (id: string) => { if (!sample && !dragged.current) onPick(id, doorOf(id)); };
   const tags = useRef<Record<string, HTMLElement | null>>({});
   const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town").runTown>> | null>(null);
-  const shape = towers.map((t) => t.id + ":" + t.floors.length).join(",");
+  const shape = towers.map((t) => t.id).join(",");
+  const [side, setSide] = useState("North");
+  const [tod, setTod] = useState<"noon" | "night">(() => { const h = new Date().getHours(); return h >= 6 && h < 18 ? "noon" : "night"; });
+  const [wx, setWx] = useState<"clear" | "rain" | "snow">("clear");
   const run = useMemo(() => async (st: Stage) => {
     const { runTown } = await import("./office3d/town");
     scene.current = await runTown(st, towers, tags.current);
+    scene.current.time(tod); scene.current.weather(wx);
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
+  // the city-builder moves (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night"):
+  // Q / E or the chips turn a quarter, T noon or night, W clear, rain or snow, drag pans, wheel or pinch zooms
+  const turn = (d: number) => { const s = scene.current?.turn(d); if (s) setSide(s); };
+  const nextTod = () => setTod((v) => { const n = v === "noon" ? "night" : "noon"; scene.current?.time(n); return n; });
+  const nextWx = () => setWx((v) => { const n = v === "clear" ? "rain" : v === "rain" ? "snow" : "clear"; scene.current?.weather(n); return n; });
+  useEffect(() => {
+    if (sample) return;
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null; if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+      const k = e.key.toLowerCase(); if (k === "q") turn(-1); else if (k === "e") turn(1); else if (k === "t") nextTod(); else if (k === "w") nextWx(); else return;
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
+  }, [sample]);
+  const dragged = useRef(false), pts = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
+  const unit = () => { const r = box.current?.querySelector("canvas")?.getBoundingClientRect(); return r ? { r, k: VIEW_W / r.width } : null; };
+  const down = (e: React.PointerEvent) => { pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const move = (e: React.PointerEvent) => {
+    const was = pts.current.get(e.pointerId), u = unit(); if (!was || !u) return;
+    if (pts.current.size >= 2) { pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.k); pinch.current = d; dragged.current = true; return; }
+    const dx = e.clientX - was[0], dy = e.clientY - was[1]; if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 6) return;
+    if (!dragged.current) { dragged.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
+    scene.current?.pan(dx * u.k, dy * u.k); pts.current.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = 0; setTimeout(() => { if (!pts.current.size) dragged.current = false; }, 0); };
+  useEffect(() => {
+    const el = box.current; if (!el || sample) return;
+    const wheel = (e: WheelEvent) => { const u = unit(); if (!u) return; e.preventDefault(); scene.current?.zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.k); };
+    el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
+  }, [sample]);
   return (
-    <div ref={box} className="ow-fill"><EngineView run={run} label="Town: one tower per project" onTap={(x, y) => { const id = scene.current?.hit(x, y); if (id) pick(id); }}>
+    <div ref={box} className="ow-fill ow-town" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      {!sample && (
+        <div className="ow-town-bar" role="toolbar" aria-label="Town view">
+          <button className="ow-chip" title="Turn left 90° (Q)" onClick={() => turn(-1)}>⟲ Turn</button>
+          <button className="ow-chip" title="Turn right 90° (E)" onClick={() => turn(1)}>Turn ⟳</button>
+          <span className="ow-chip ow-chip-still">{side}</span>
+          <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
+          <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
+          <button className="ow-chip" title="Show the whole town" onClick={() => scene.current?.fit()}>Fit</button>
+        </div>
+      )}
+      <EngineView run={run} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (

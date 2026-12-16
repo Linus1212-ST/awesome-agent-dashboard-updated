@@ -26,6 +26,8 @@ export type Stage = {
   tex: (key: string, c: HTMLCanvasElement) => number; // upload once per key
   solid: (col: string) => number; glow: number;
   draw: (sprites: number[], now: number) => void;
+  /** a texture that changes (the town ground): the first call makes it, later calls replace it in place */
+  put: (id: number | null, c: HTMLCanvasElement) => number;
   stop: () => void;
 };
 
@@ -68,6 +70,11 @@ export async function openStage(canvas: HTMLCanvasElement): Promise<Stage> {
   let live = true;
   return {
     eng, backend: eng.backend(), tex, solid, glow,
+    put: (id, c) => {
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      if (id === null || id < 0) return eng.add_texture(c.width, c.height, new Uint8Array(d.buffer));
+      eng.update_texture(id, c.width, c.height, new Uint8Array(d.buffer)); return id;
+    },
     draw: (sprites, now) => { if (!live) return; eng.set_sprites(new Float32Array(sprites)); eng.frame(now, canvas.width, canvas.height); },
     stop: () => { if (!live) return; live = false; try { eng.free(); } catch { /* already gone */ } freeGpu(canvas); },
   };
