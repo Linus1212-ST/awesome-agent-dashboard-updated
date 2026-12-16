@@ -513,10 +513,10 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
                 : save(choice))}>
               {phone ? "Save, next" : q.draft ? "Change my answer" : "Save my answer"}
             </button>
-            <span className="small muted">
-              {q.draft ? `saved: ${[q.draft.choice, q.draft.text].filter(Boolean).join(" · ")}` : "not saved yet"}
+            <div className="small muted" data-saved>
+              {q.draft ? <>saved: <Picked choice={q.draft.choice} text={q.draft.text} cwd={q.cwd} /></> : "not saved yet"}
               {!phone && left > 0 ? ` · sent when ${left === 1 ? "1 more question is" : `${left} more questions are`} saved` : ""}
-            </span>
+            </div>
           </div>
           {q.via !== "hook" && (
             <div className="actions">
