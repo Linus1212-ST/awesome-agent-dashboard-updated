@@ -121,3 +121,10 @@
 .ow-head-c .ow-cm-t { font-size: 17px; min-height: 36px; }
 .ow-head-c .ow-cm-p { font-size: 15px; line-height: 2.1; width: 260px; }
 .ow-head-c .ow-cm-r b, .ow-head-c .ow-cm-r > span { white-space: nowrap; }
+/* the floor's title is a plan's whole title: it wraps, never cut */
+.ow-head-c .ow-cm-t { white-space: normal; line-height: 1.3; padding-top: 0.25rem; padding-bottom: 0.25rem; max-width: calc(100% - 56px); }
+/* a wrapped title keeps soft corners, not a round bubble; the menu opens under the whole head, never on the title */
+.ow-head-c { position: relative; align-items: flex-start; }
+.ow-head-c .ow-cm { position: static; }
+.ow-head-c .ow-cm-t { border-radius: 18px; }
+.app.split.full .ow-zoom > .ow > .ow-head.ow-head-c { position: relative; }

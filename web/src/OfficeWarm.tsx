@@ -328,7 +328,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
         <div className="ow-head ow-head-c">
           <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
             stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
-          <button className="ow-cm-t" title="Back to the town" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹ </span>{tower.name}</button>
+          <button className="ow-cm-t" title="Back to the town" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>{tower.name}</button>
         </div>
         <House hid={styleOf(tower.id, towers.indexOf(tower))} name={tower.name} steps={steps ?? []} ago={ago}
           floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
@@ -338,7 +338,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   }
   const plan = plans.find((p) => p.id === w.plan);
   if (!plan) return gap("the plan");
-  return zoom(<Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
+  return zoom(<Floor plan={plan} w={w} go={go} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
 }
 
 function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean; onGalaxy?: () => void }) {
@@ -437,8 +437,8 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
   );
 }
 
-function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Extract<Where, { at: "floor" }>; go: (w: Where) => void;
-  header: (waits: InboxItem[], game: [string, string][]) => React.ReactNode; xp?: { xp: number; days: string[] }; now: number; onOpenItem?: (id: string) => void }) {
+function Floor({ plan, w, go, xp, now, onOpenItem }: { plan: Plan; w: Extract<Where, { at: "floor" }>; go: (w: Where) => void;
+  xp?: { xp: number; days: string[] }; now: number; onOpenItem?: (id: string) => void }) {
   const runs = usePlanRuns(plan.id), items = usePlanInbox(plan.id), taps = tapsOf(useOfficeRoles()), stepRows = usePlanSteps(plan.id);
   const versions = usePlanVersions(plan.id);
   const cur = versions?.find((v) => v.n === plan.current) ?? versions?.[0];
@@ -455,7 +455,11 @@ function Floor({ plan, w, go, header, xp, now, onOpenItem }: { plan: Plan; w: Ex
   const row = roles.find((r) => r.role === role)!;
   return (
     <div className="ow" data-office="floor" data-plan={plan.id}>
-      {header(waits, game)}
+      {/* the corner: ≡ and ‹ the plan's title, back to its building (the owner, 2026-12-17: "do it, the floor screen too") */}
+      <div className="ow-head ow-head-c">
+        <OfficeMenu items={waits} plans={[plan]} stats={game} />
+        <button className="ow-cm-t" title="Back to the building" onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>{plan.title}</button>
+      </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>
         <button role="tab" aria-selected={view === "office"} className={view === "office" ? "on" : ""} onClick={() => sw("office")}>Office</button>

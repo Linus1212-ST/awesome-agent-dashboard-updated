@@ -157,3 +157,5 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx[data-wide="false"] .gx-mvhud { top: 52px; left: 16px; }
 .app.split.full .gx[data-wide="false"] .gx-where { right: 196px; line-height: 1.3; }
 .app.split.full .gx[data-wide="false"] .gx-mvhud { top: 72px; }
+/* narrow fullscreen: the title wraps to two lines, so the menu opens under it */
+.app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-cm-p, .app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-panel { top: 66px; }
