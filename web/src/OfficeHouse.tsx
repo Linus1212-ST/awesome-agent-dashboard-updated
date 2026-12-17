@@ -112,7 +112,11 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
       });
       hd.classList.toggle("nosigns", off);
     };
-    fit(); const ro = new ResizeObserver(fit); ro.observe(map); ro.observe(hd);
+    // Office fullscreen: the sky fills the whole screen and the floors scroll under the Office's head; the first floor and
+    // the key start below the head (--ow-top: the head's bottom inside the Office)
+    const head = box.current?.closest(".ow")?.querySelector<HTMLElement>(":scope > .ow-head");
+    const top = () => map.style.setProperty("--ow-top", head ? head.offsetTop + head.offsetHeight + "px" : "0px");
+    fit(); top(); const ro = new ResizeObserver(() => { fit(); top(); }); ro.observe(map); ro.observe(hd); if (head) ro.observe(head);
     return () => ro.disconnect();
   }, [hid, floors.length, h]);
   const storeys = (fs: HouseFloor[], from: number) => fs.map((f, i) => <Storey key={f.plan.id} f={f} i={i + from} steps={stepsOf(f.plan.id)} ago={ago} onPick={onPick} />);

@@ -63,3 +63,28 @@
   background: #fffaf2; color: #2b1d14; border: 2px solid #e3c9a6; }
 .app.split.full .split-leave:hover, .app.split.full .split-leave:focus-visible { border-color: #2b1d14; }
 .app.split.full .ow-head { padding-right: var(--leave-w, 10.5rem); }
+/* Full: the drawing is the whole screen (the owner, 2026-12-17: "in the full office view I want the full background apply to
+   the full screen, for now the top and bottom still has different color so the zoom effect is not so good"). The town's
+   canvas and the house's sky lie under the whole Office; the head, the town bar and the note float on it, each in its own
+   chip, so no band of another colour is left at the top or the bottom. The floor keeps its cream, the same as its drawing. */
+.app.split.full .ow-zoom > .ow { position: relative; }
+.app.split.full .ow-zoom > .ow > .ow-head, .app.split.full .ow-town-bar, .app.split.full .ow-zoom > .ow > .ow-note { position: relative; z-index: 2; pointer-events: none; }
+.app.split.full .ow-head > *, .app.split.full .ow-head .ow-game > *, .app.split.full .ow-town-bar > * { pointer-events: auto; }
+.app.split.full .ow-head .ow-game { pointer-events: none; }
+.app.split.full .ow-path { background: rgba(255, 250, 242, 0.92); border-radius: 14px; padding: 0.1rem 0.4rem; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.app.split.full .ow-town-bar { align-self: flex-start; }
+.app.split.full .ow-town-bar .ow-chip, .app.split.full .ow-head .ow-stat { box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.app.split.full .ow-zoom > .ow > .ow-note { align-self: flex-start; margin: 0; background: rgba(255, 250, 242, 0.92); border-radius: 14px; padding: 0.1rem 0.7rem;
+  box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+/* the town: its stage box covers the whole Office, under the head (drag and wheel still reach the town: the box is inside it) */
+.app.split.full .ow-town .ow-stagebox { position: absolute; inset: 0; z-index: 1; overflow: hidden; align-items: center;
+  background: radial-gradient(ellipse at 50% 50%, #fff4dd 30%, #ead8bd 100%); }
+.app.split.full .ow-town[data-tod="night"] .ow-stagebox { background: radial-gradient(ellipse at 50% 50%, #161d33 30%, #0b0f1b 100%); }
+.app.split.full .ow-town .ow-stage { border-radius: 0; }
+/* a tall phone: the whole town across the width, in the room between the town bar and the note */
+.app.split.full .ow-town .ow-stagebox[data-fit="contain"] { padding: var(--ow-top, 0px) 0 var(--ow-bot, 0px); box-sizing: border-box; }
+/* the house: the sky and the floors cover the whole Office; the floors start under the head and the key sticks under it */
+.app.split.full .ow-zoom > .ow > .ow-hdbox { position: static; border-radius: 0; }
+.app.split.full .ow-hdbox .ow-hdsky, .app.split.full .ow-hdbox .ow-hdmap { z-index: 1; }
+.app.split.full .ow-hdbox .ow-hdmap { padding-top: var(--ow-top, 0px); }
+.app.split.full .ow-hdbox .key { top: var(--ow-top, 0px); width: fit-content; margin: 0 auto; border-radius: 14px; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }

@@ -48,7 +48,7 @@ const ago = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Nu
 const STATE_WORD: Record<string, string> = { new: "starting", waiting: "waiting", running: "at work", paused: "paused", stopping: "stopping", done: "done", stopped: "stopped", failed: "failed", lost: "lost", cancelled: "cancelled" };
 
 /** A canvas with our engine on it; the scene runs while it is shown. */
-function EngineView({ run, label, children, onTap }: { run: (st: Stage) => Promise<{ stop: () => void } | void>; label: string; children?: React.ReactNode; onTap?: (vx: number, vy: number) => void }) {
+function EngineView({ run, label, children, onTap, fill = false }: { run: (st: Stage) => Promise<{ stop: () => void } | void>; label: string; children?: React.ReactNode; onTap?: (vx: number, vy: number) => void; fill?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const [err, setErr] = useState("");
   const [backend, setBackend] = useState("");
@@ -71,17 +71,25 @@ function EngineView({ run, label, children, onTap }: { run: (st: Stage) => Promi
     return () => { gone = true; scene?.stop(); st?.stop(); };
   }, [run]);
   // the drawing fits the room the view leaves on the screen, 16 : 9 kept (the owner, 2026-12-16: "all the view must fit
-  // the screen high"); a box with no height (the guest page) takes the full width
+  // the screen high"); a box with no height (the guest page) takes the full width.
+  // Office fullscreen (the owner, 2026-12-17: "in the full office view I want the full background apply to the full screen"):
+  // a drawing that can grow (fill: the town) covers the whole screen, 16 : 9 kept, centred: a 16 : 9 screen shows all of
+  // it, a 16 : 10 laptop loses 5 % at each side. Our engine draws a fixed 1280 x 720 view (engine lib.rs VIEW), so a tall
+  // phone screen (narrower than 1.2 : 1) keeps the whole town across its width instead of losing most of it
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number; cover?: boolean } | null>(null);
   useLayoutEffect(() => {
     const b = box.current; if (!b) return;
     const inZoom = !!b.closest(".ow-zoom");
-    const fit = () => { const W = b.clientWidth, H = b.clientHeight; const w = inZoom ? Math.min(W, Math.max(80, H) * VIEW_W / VIEW_H) : W; setSize({ w: Math.floor(w), h: Math.floor(w * VIEW_H / VIEW_W) }); };
+    const fit = () => {
+      const W = b.clientWidth, H = b.clientHeight;
+      if (fill && W > 0 && H > 0 && W / H >= 1.2 && b.closest(".app.split.full")) { const k = Math.max(W / VIEW_W, H / VIEW_H); setSize({ w: Math.ceil(VIEW_W * k), h: Math.ceil(VIEW_H * k), cover: true }); return; }
+      const w = inZoom ? Math.min(W, Math.max(80, H) * VIEW_W / VIEW_H) : W; setSize({ w: Math.floor(w), h: Math.floor(w * VIEW_H / VIEW_W) });
+    };
     fit(); const ro = new ResizeObserver(fit); ro.observe(b); return () => ro.disconnect();
-  }, []);
+  }, [fill]);
   return (
-    <div className="ow-stagebox" ref={box}>
+    <div className="ow-stagebox" ref={box} data-fit={size?.cover ? "cover" : "contain"}>
     <div className="ow-stage" data-backend={backend} aria-label={label} style={size ? { width: size.w, height: size.h } : undefined}
       onClick={(e) => { if (!onTap) return; const r = cv.current!.getBoundingClientRect(); onTap((e.clientX - r.left) * VIEW_W / r.width, (e.clientY - r.top) * VIEW_H / r.height); }}>
       <canvas ref={cv} width={VIEW_W} height={VIEW_H} />
@@ -211,7 +219,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
       const r = wrap.getBoundingClientRect();
       const h = pane
         ? pane.clientHeight - (r.top - pane.getBoundingClientRect().top - pane.clientTop + pane.scrollTop) - parseFloat(getComputedStyle(pane).paddingBottom || "0")
-        : window.innerHeight - 8; // the page scrolls (a phone): the Office is one screen high, under what sits above it
+        : window.innerHeight - (wrap.closest(".app.split.full") ? 0 : 8); // the page scrolls (a phone): the Office is one screen high, under what sits above it; Office fullscreen: to the very bottom
       setFitH(Math.max(MIN_FIT, Math.floor(h)));
     };
     fit(); const ro = new ResizeObserver(fit); if (pane) ro.observe(pane); ro.observe(document.documentElement); window.addEventListener("resize", fit);
@@ -294,9 +302,37 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
     const { runTown } = await import("./office3d/town");
     scene.current = await runTown(st, towers, tags.current);
     scene.current.time(tod); scene.current.weather(wx);
+    requestAnimationFrame(fitTown);
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
+  // Office fullscreen: the drawing lies under the head, the town bar and the note, so the whole town is fitted into the
+  // free room between them (--ow-top, --ow-bot: the room they take, in px from the Office's top and bottom)
+  const roomOf = () => {
+    const b = box.current, ow = b?.closest<HTMLElement>(".ow"); if (!b || !ow || !b.closest(".app.split.full")) return null;
+    const bar = b.querySelector<HTMLElement>(".ow-town-bar"), note = ow.querySelector<HTMLElement>(":scope > .ow-note"), r = ow.getBoundingClientRect();
+    const top = bar ? bar.getBoundingClientRect().bottom - r.top + 8 : 0, bot = note ? r.bottom - note.getBoundingClientRect().top + 8 : 0;
+    b.style.setProperty("--ow-top", top + "px"); b.style.setProperty("--ow-bot", bot + "px");
+    return { top: r.top + top, bottom: r.bottom - bot, left: r.left, right: r.right };
+  };
+  const fitTown = () => {
+    const s = scene.current; if (!s) return; s.fit();
+    const room = roomOf(), cv = box.current?.querySelector("canvas"); if (!room || !cv) return;
+    const c = cv.getBoundingClientRect(), k = VIEW_W / c.width;
+    const x0 = (Math.max(c.left, room.left) - c.left) * k, x1 = (Math.min(c.right, room.right) - c.left) * k;
+    const y0 = (Math.max(c.top, room.top) - c.top) * k, y1 = (Math.min(c.bottom, room.bottom) - c.top) * k;
+    if (x1 <= x0 || y1 <= y0) return;
+    const f = Math.min(1, (x1 - x0) / VIEW_W, (y1 - y0) / VIEW_H);
+    if (f < 0.999) s.zoomAt(f, VIEW_W / 2, VIEW_H / 2);
+    s.pan((x0 + x1) / 2 - VIEW_W / 2, (y0 + y1) / 2 - VIEW_H / 2);
+  };
+  useLayoutEffect(() => {
+    const b = box.current; if (!b || sample) return;
+    let last = "";
+    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; roomOf(); requestAnimationFrame(fitTown); } });
+    ro.observe(b); const head = b.closest(".ow")?.querySelector(":scope > .ow-head"); if (head) ro.observe(head);
+    return () => ro.disconnect();
+  }, [sample]);
   // the city-builder moves (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night"):
   // Q / E or the chips turn a quarter, T noon or night, W clear, rain or snow, drag pans, wheel or pinch zooms
   const turn = (d: number) => { const s = scene.current?.turn(d); if (s) setSide(s); };
@@ -329,7 +365,7 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, [sample]);
   return (
-    <div ref={box} className="ow-fill ow-town" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {!sample && (
         <div className="ow-town-bar" role="toolbar" aria-label="Town view">
           <button className="ow-chip" title="Turn left 90° (Q)" onClick={() => turn(-1)}>⟲ Turn</button>
@@ -337,10 +373,10 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
           <span className="ow-chip ow-chip-still">{side}</span>
           <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
           <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
-          <button className="ow-chip" title="Show the whole town" onClick={() => scene.current?.fit()}>Fit</button>
+          <button className="ow-chip" title="Show the whole town" onClick={fitTown}>Fit</button>
         </div>
       )}
-      <EngineView run={run} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>
+      <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
