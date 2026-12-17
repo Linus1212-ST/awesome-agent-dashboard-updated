@@ -22,10 +22,13 @@
 .ow-hdbox.night .ow-hdsky::after { display: none; }
 @keyframes ow-twinkle { from { opacity: .55; } to { opacity: 1; } }
 .ow-hdbox .ow-hdmap { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
-.ow-hdbox .key { display: flex; flex-wrap: wrap; gap: calc(.4 * var(--r)) calc(1.6 * var(--r)); justify-content: center; padding: calc(.5 * var(--r)) var(--r);
-  font-size: calc(1.25 * var(--r)); background: rgba(255, 250, 240, .88); color: #1a1a1a; position: sticky; top: 0; z-index: 5; }
-.ow-hdbox.night .key { background: rgba(10, 15, 30, .86); color: #f0f0f0; }
-.ow-hdbox .key i { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.15em; margin-right: .4em; border: 1px solid rgba(0, 0, 0, .3); }
+.ow-hdbox .ow-keychips { position: absolute; right: 14px; bottom: 14px; z-index: 6; display: flex; gap: .5rem; align-items: flex-end; font-size: calc(1.1 * var(--r)); }
+.ow-hdbox .ow-keychips .ow-tod { background: rgba(255, 250, 240, .92); color: #1a1a1a; box-shadow: 0 4px 12px rgba(60, 40, 20, .18); }
+.ow-hdbox.night .ow-keychips .ow-tod { background: rgba(10, 15, 30, .88); color: #f0f0f0; }
+.ow-hdbox .ow-keypop { position: absolute; right: 0; bottom: calc(100% + .5rem); width: max-content; max-width: min(30rem, calc(100vw - 28px)); display: flex; flex-direction: column; gap: .35rem;
+  padding: .6rem .9rem; border-radius: 14px; background: rgba(255, 250, 240, .96); color: #1a1a1a; box-shadow: 0 6px 18px rgba(60, 40, 20, .25); }
+.ow-hdbox.night .ow-keypop { background: rgba(10, 15, 30, .94); color: #f0f0f0; }
+.ow-hdbox .ow-keypop i { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.15em; margin-right: .4em; border: 1px solid rgba(0, 0, 0, .3); }
 .ow-hdbox .ow-tod { font: inherit; font-weight: bold; border: 2px solid currentColor; border-radius: 999px; background: none; color: inherit; padding: 0 calc(.7 * var(--r)); cursor: pointer; min-height: 32px; }
 .ow-hdbox .hd { --u: 100px; padding: calc(1.2 * var(--r)) 0 0; display: flex; flex-direction: column; align-items: center; }
 .ow-hdbox .blk { position: relative; margin: 0 auto; }
@@ -51,8 +54,6 @@
 .ow-hdbox .fl .fr { display: flex; flex-direction: column; align-items: flex-end; gap: calc(.35 * var(--r)); min-width: calc(13 * var(--r)); }
 .ow-hdbox .fl .fbar { width: calc(13 * var(--r)); height: 14px; border-radius: 7px; background: rgba(0, 0, 0, .16); overflow: hidden; }
 .ow-hdbox .fl .fbar i { display: block; height: 100%; background: #2e8b57; }
-.ow-hdbox .fl .fsteps { font-size: calc(1.3 * var(--r)); }
-.ow-hdbox .fl .fph { font-size: calc(1.25 * var(--r)); font-weight: bold; padding: calc(.05 * var(--r)) calc(.7 * var(--r)); border-radius: 999px; border: 2px solid currentColor; }
 .ow-hdbox .fl .fwt { font-size: calc(1.25 * var(--r)); font-weight: bold; padding: calc(.05 * var(--r)) calc(.7 * var(--r)); border-radius: 999px; background: #c2410c; color: #fff; }
 .ow-hdbox.night .fl { background: rgba(12, 20, 40, .84); color: #eef2fa; border-color: rgba(160, 180, 220, .35); }
 .ow-hdbox.night .fl .fbar { background: rgba(255, 255, 255, .22); }
@@ -95,7 +96,7 @@
   .ow-hdbox .fl .s { font-size: var(--r); }
   .ow-hdbox .fl .fr { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: calc(.3 * var(--r)) calc(.6 * var(--r)); min-width: 0; }
   .ow-hdbox .fl .fbar { width: calc(6 * var(--r)); }
-  .ow-hdbox .fl .fph, .ow-hdbox .fl .fsteps, .ow-hdbox .fl .fwt { font-size: calc(.95 * var(--r)); }
-  .ow-hdbox .key { font-size: calc(.95 * var(--r)); gap: calc(.2 * var(--r)) calc(.8 * var(--r)); }
+  .ow-hdbox .fl .fwt { font-size: calc(.95 * var(--r)); }
+  .ow-hdbox .ow-keychips { font-size: var(--r); right: 10px; bottom: 10px; }
   .ow-hdbox .st > .m { padding: calc(.13 * var(--u)) 4px; }
 }

@@ -30,12 +30,13 @@ function Storey({ f, i, steps, ago, onPick }: { f: HouseFloor; i: number; steps:
   const done = list.filter((s) => state(s.id) === "done").length, total = list.length;
   const nowStep = list.find((s) => state(s.id) === "now")?.title, next = list.find((s) => state(s.id) !== "done")?.title;
   const closed = p.status !== "open", lit = f.working > 0, phase = closed ? "closed" : (p.phase ?? "explore");
-  const st = lit ? "work" : closed ? "closed" : "idle", upd = ago(p.updatedAt), pc = total ? Math.round((100 * done) / total) : 0;
-  // one status line: at work + step / closed / all done, waits for your check / idle + last change + next step
-  const status = lit ? <><b>● At work now</b> · step: {nowStep || next || "—"}</>
-    : closed ? <>Closed · last change {upd}</>
-    : total && done === total ? <>All steps done · waits for your check · {upd}</>
-    : <>Idle · last change {upd}{next ? <> · next: {next}</> : null}</>;
+  const st = lit ? "work" : closed ? "closed" : "idle", pc = total ? Math.round((100 * done) / total) : 0;
+  // one short line: state + next step (the owner, 2026-12-17: "the status is too many which need to reduce what will show
+  // on the screen", picked "C: short line"); phase, XP, steps count and last change live in the floor itself
+  const status = lit ? <><b>● At work</b> · {nowStep || next || "—"}</>
+    : closed ? <>Closed</>
+    : total && done === total ? <>All done · waits for your check</>
+    : <>Idle{next ? <> · next: {next}</> : null}</>;
   return (
     <div className={"st " + st} style={{ ["--i" as string]: i }}>
       <i className="tl" /><i className="t" /><i className="tr" /><i className="l" />
@@ -43,9 +44,7 @@ function Storey({ f, i, steps, ago, onPick }: { f: HouseFloor; i: number; steps:
         <button className="fl" data-plan={p.id} data-n={f.n} title={`Floor ${f.n}`} onClick={(e) => onPick(f, e.currentTarget)}>
           <span className="n">{f.n}</span>
           <span><span className="t" style={{ display: "block" }}>{p.title}</span><span className="s" style={{ display: "block" }}>{status}</span></span>
-          <span className="fr">
-            <span className="fph">{PH[phase] ?? phase} · {f.xp} XP</span>
-            <span className="fsteps">{done} of {total} steps</span>
+          <span className="fr" title={`${PH[phase] ?? phase} · ${f.xp} XP · ${done} of ${total} steps · last change ${ago(p.updatedAt)}`}>
             <span className="fbar"><i style={{ width: pc + "%" }} /></span>
             {f.waits > 0 && <span className="fwt">{f.waits} wait{f.waits === 1 ? "s" : ""} for you</span>}
           </span>
@@ -95,6 +94,9 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
   const lvl = level(floors.reduce((a, f) => a + f.xp, 0)), title = `${name} · ${floors.length} floor${floors.length === 1 ? "" : "s"}`;
   const atWork = floors.filter((f) => f.working > 0).length, waits = floors.reduce((a, f) => a + f.waits, 0);
   const box = useRef<HTMLDivElement>(null);
+  // the key is hidden at first; Noon and ? Key sit at the bottom right (the owner, 2026-12-17: "no legend show as default,
+  // the noon and ? show at bottom right")
+  const [keyOpen, setKeyOpen] = useState(false);
   // sizes: --u = CSS px per model unit (at most 135); each storey's bay width follows its own height (no stretch);
   // the sign text shrinks to fit its plate, and when a sign gets under 13 px the name shows under the house instead
   useLayoutEffect(() => {
@@ -125,13 +127,6 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
     <div ref={box} className={"ow-fill ow-hdbox" + (tod === "night" ? " night" : "")} data-house={id} data-tod={tod}>
       <div className="ow-hdsky" />
       <div className="ow-hdmap ow-body" data-scroll="floors" data-floors={floors.length}>
-        <div className="key">
-          <span><i style={{ background: "#ffd27a" }} />Light on: a session works there</span>
-          <span><i style={{ background: tod === "night" ? "#1f2b48" : "#cfe3f2" }} />Glass: idle</span>
-          <span><i style={{ background: "#efe6d6" }} />Blinds: closed</span>
-          <span>Now: {atWork} at work · {waits} wait for you</span>
-          <button className="ow-tod" title="Noon or night (T)" onClick={() => setTod(tod === "noon" ? "night" : "noon")}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
-        </div>
         <div className={`hd h-${id} ${tod}`} style={{ ["--P" as string]: h.P }}>
           {id === "core" ? (
             <>
@@ -142,6 +137,18 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
             <div className="blk" style={{ width: `calc(${h.W} * var(--u))` }}><PicBlock kind="crown" c={h.crown} />{storeys(low, 0)}<Base h={h} hid={id} name={title} lvl={lvl} /></div>
           )}
         </div>
+      </div>
+      <div className="ow-keychips">
+        {keyOpen && (
+          <div className="ow-keypop" role="dialog" aria-label="Key">
+            <span><i style={{ background: "#ffd27a" }} />Light on: a session works there</span>
+            <span><i style={{ background: tod === "night" ? "#1f2b48" : "#cfe3f2" }} />Glass: idle</span>
+            <span><i style={{ background: "#efe6d6" }} />Blinds: closed</span>
+            <span>Now: {atWork} at work · {waits} wait for you</span>
+          </div>
+        )}
+        <button className="ow-tod" title="Noon or night (T)" onClick={() => setTod(tod === "noon" ? "night" : "noon")}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
+        <button className="ow-tod" aria-expanded={keyOpen} title="What the colours mean" onClick={() => setKeyOpen(!keyOpen)}>? Key</button>
       </div>
     </div>
   );

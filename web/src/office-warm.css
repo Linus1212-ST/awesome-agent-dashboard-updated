@@ -11,6 +11,9 @@
 .ow-path .ow-back { background: var(--ow-ink); color: #fff; text-decoration: none; font-weight: bold; padding: 0.2rem 0.7rem; }
 .ow-crumb.on { font-weight: bold; }
 .ow-game { display: flex; flex-wrap: wrap; gap: 0.4rem; width: 100%; }
+/* building view: one short stat on the path's row (the owner, 2026-12-17: "the main status board display on top left need a reduce too") */
+.ow[data-office="building"] > .ow-head .ow-game { width: auto; order: 1; }
+.ow[data-office="building"] > .ow-head .ow-head-right { order: 2; }
 .ow-stat { background: var(--ow-card); border: 2px solid var(--ow-line); border-radius: 14px; padding: 0 0.5rem; font-size: 0.72rem; }
 .ow-chip { border-radius: 30px; padding: 0.2rem 0.9rem; font-size: 0.9rem; font-weight: bold; border: 0; }
 .ow-calm { background: #dff1e4; color: #145c33; }

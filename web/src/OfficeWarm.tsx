@@ -288,7 +288,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     const pxp = sumXp(tower.plans);
     return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
-        {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Level", `${level(pxp)} · ${pxp} XP`], ["Floors", String(tower.plans.length)]])}
+        {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Lv", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]])}
         <House hid={styleOf(tower.id, towers.indexOf(tower))} name={tower.name} steps={steps ?? []} ago={ago}
           floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
           onPick={(f) => go({ at: "floor", project: tower.id, plan: f.plan.id, view: "office" })} />

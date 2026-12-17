@@ -87,4 +87,3 @@
 .app.split.full .ow-zoom > .ow > .ow-hdbox { position: static; border-radius: 0; }
 .app.split.full .ow-hdbox .ow-hdsky, .app.split.full .ow-hdbox .ow-hdmap { z-index: 1; }
 .app.split.full .ow-hdbox .ow-hdmap { padding-top: var(--ow-top, 0px); }
-.app.split.full .ow-hdbox .key { top: var(--ow-top, 0px); width: fit-content; margin: 0 auto; border-radius: 14px; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
