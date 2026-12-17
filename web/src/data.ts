@@ -522,6 +522,19 @@ export function usePlanVersions(planId: string | undefined): PlanVersion[] | nul
   }, [planId, active]);
   return rows;
 }
+// The steps of a plan's current version only (the building view: one row per floor, its step titles), not every version.
+export function useVersionSteps(planId: string | undefined, n: number | undefined): { id: string; title: string }[] | null {
+  const [got, setGot] = useState<{ key: string; rows: { id: string; title: string }[] } | null>(null);
+  const active = useActive(), key = `${planId}:${n}`;
+  useEffect(() => {
+    if (!planId || n === undefined || !active) return;
+    return onSnapshot(query(collection(db, "planVersions"), where("planId", "==", planId), where("n", "==", n)), (s) => {
+      const v = s.docs[0]?.data() as PlanVersion | undefined;
+      setGot({ key, rows: (v?.parts?.steps ?? []).map((x) => ({ id: x.id, title: x.title })) });
+    });
+  }, [planId, n, active]);
+  return got && got.key === key ? got.rows : null;
+}
 // A version written with only some parts (the SIM office plans hold only steps, 2026-12-10) gets the missing lists and
 // texts as empty, so no part view reads an undefined list.
 export function withFullParts(v: PlanVersion): PlanVersion {

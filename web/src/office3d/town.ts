@@ -7,17 +7,14 @@
 // is a session at work. Drawn on our engine: the ground (roads, plazas, shadows) is one texture redrawn when the view
 // changes (update_texture); houses, trees, lamps, robots and weather are sprites.
 import type { Stage } from "./stage";
+import { styleOf, type Tod } from "./styles";
+export type { Tod };
 
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
-export type Tod = "noon" | "night";
 export type Wx = "clear" | "rain" | "snow";
 const W = 1280, H = 720;
 
-/** The house style of each project (our own designs, picked from what each project is). */
-const STYLE: Record<string, string> = { kai: "core", core: "core", "hayaku-desktop-avatar": "hayaku", choinao: "choinao", "ph-th-tactics": "phetho",
-  "o-n-t-u-train-story": "doantau", toangtown: "toangtown", "falling-block-puzzle": "falling", "kpi-pwa": "kpi", ivss: "ivss" };
-const styleOf = (id: string, i: number) => STYLE[id] ?? ["core", "kpi", "falling", "hayaku"][i % 4];
 
 // ---- the map: lots in a grid, a road in every gap ----
 const FOOT = 2.4, SPAN = FOOT + 1.8, PAD = 0.5, ROAD = 0.8, T0 = 40, SUN = [0.55, -0.35];

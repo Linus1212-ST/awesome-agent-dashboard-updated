@@ -21,6 +21,8 @@ import { dur, type OAsk } from "./office";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
+import { onTod, setTod, styleOf, todNow, type Tod } from "./office3d/styles";
+import { House } from "./OfficeHouse";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -255,7 +257,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
         {header(open, xp ? [["Company level", String(level(total))], ["XP", `${total} (next level at ${level(total) * XP_LEVEL})`], ["Ship streak", `${streak(daysOf(plans), now)} days`],
           ["Team of the week", best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"]] : [["XP", "reading"]])}
         <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} />
-        <p className="muted small ow-note">A tower is a project, a floor is a plan (newest on top), a lit window is a session at work now. Tap a tower to walk in.</p>
+        <p className="muted small ow-note">A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.</p>
       </div>
     );
   }
@@ -265,25 +267,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
         {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Level", `${level(pxp)} · ${pxp} XP`], ["Floors", String(tower.plans.length)]])}
-        <ol className="ow-floors ow-body" data-scroll="floors" data-floors={tower.plans.length}>
-          {tower.plans.map((p, i) => {
-            const f = tower.floors.find((x) => x.id === p.id)!, x = xp?.[p.id]?.xp ?? 0;
-            return (
-              <li key={p.id}>
-                <button className="ow-floor" data-plan={p.id} onClick={() => go({ at: "floor", project: tower.id, plan: p.id, view: "office" })}>
-                  <span className="ow-fl-n" title={`Floor ${tower.plans.length - i}`}>{tower.plans.length - i}</span>
-                  <span className="ow-fl-title">{p.title}</span>
-                  <span className="ow-fl-tags" title={`level ${level(x)}`}>
-                    <span className="ow-tag">{p.status === "open" ? (p.phase ?? "explore") : "closed"}</span>
-                    <span className="ow-tag">{x} XP</span>
-                    {f.working > 0 && <span className="ow-tag ow-now" title={`${f.working} at work`}>▶{f.working}</span>}
-                    {f.waits > 0 && <span className="ow-tag ow-waitt">{f.waits} waiting</span>}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+        <House hid={styleOf(tower.id, towers.indexOf(tower))} name={tower.name} steps={steps ?? []} ago={ago}
+          floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
+          onPick={(f) => go({ at: "floor", project: tower.id, plan: f.plan.id, view: "office" })} />
       </div>
     );
   }
@@ -301,7 +287,8 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
   const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town").runTown>> | null>(null);
   const shape = towers.map((t) => t.id).join(",");
   const [side, setSide] = useState("North");
-  const [tod, setTod] = useState<"noon" | "night">(() => { const h = new Date().getHours(); return h >= 6 && h < 18 ? "noon" : "night"; });
+  const [tod, setTodHere] = useState<Tod>(todNow); // the same hour in the town and in the houses (office3d/styles.ts)
+  useEffect(() => onTod((t) => { setTodHere(t); scene.current?.time(t); }), []);
   const [wx, setWx] = useState<"clear" | "rain" | "snow">("clear");
   const run = useMemo(() => async (st: Stage) => {
     const { runTown } = await import("./office3d/town");
@@ -313,7 +300,7 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
   // the city-builder moves (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night"):
   // Q / E or the chips turn a quarter, T noon or night, W clear, rain or snow, drag pans, wheel or pinch zooms
   const turn = (d: number) => { const s = scene.current?.turn(d); if (s) setSide(s); };
-  const nextTod = () => setTod((v) => { const n = v === "noon" ? "night" : "noon"; scene.current?.time(n); return n; });
+  const nextTod = () => setTod(todNow() === "noon" ? "night" : "noon");
   const nextWx = () => setWx((v) => { const n = v === "clear" ? "rain" : v === "rain" ? "snow" : "clear"; scene.current?.weather(n); return n; });
   useEffect(() => {
     if (sample) return;
