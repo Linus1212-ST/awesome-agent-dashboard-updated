@@ -24,12 +24,14 @@ describe("s11 keys", () => {
     expect(isItemKey(k({ key: "Backspace", target: el("MAIN") }))).toBe(false);
     expect(isTextBox(null)).toBe(false);
   });
-  it("search holds every word in any order; arrows go around the ends", () => {
+  it("search holds every word in any order; arrows stop at the ends", () => {
     expect(matches("UI/UX agent for the dashboard", "dash agent")).toBe(true);
     expect(matches("UI/UX agent for the dashboard", "dash plan")).toBe(false);
     expect(matches("anything", "  ")).toBe(true);
-    expect(nextAt(2, 3, 1)).toBe(0);
-    expect(nextAt(0, 3, -1)).toBe(2);
+    expect(nextAt(2, 3, 1)).toBe(2); // stops at the last row
+    expect(nextAt(0, 3, -1)).toBe(0); // stops at the top, never goes to the end
+    expect(nextAt(1, 3, -1)).toBe(0);
+    expect(nextAt(1, 3, 1)).toBe(2);
     expect(nextAt(0, 0, 1)).toBe(0);
   });
 });

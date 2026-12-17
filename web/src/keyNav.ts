@@ -62,8 +62,9 @@ export function markJump(e: Key, at: number, n: number, per: number): number | n
   return by ? Math.max(0, Math.min(n - 1, at + by * Math.max(1, per))) : null;
 }
 
-// the next row index after an arrow, around the ends
-export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? (at + by + n) % n : 0);
+// the next row index after an arrow; it stops at the first and the last row, never goes round (the owner, 2026-12-17:
+// "keep all menu or selection popup stay at the top and the cursor won't move back to the end of the loop anymore")
+export const nextAt = (at: number, n: number, by: 1 | -1) => (n ? Math.max(0, Math.min(n - 1, at + by)) : 0);
 
 // The owner (2026-12-14): "I want the Ctrl + Up is to scroll up by 1 screen and Ctrl + Down is scroll down by one
 // screen". -1 up, 1 down, 0 not this key. Pick "One-line boxes scroll" (2026-12-14): a one-line box (the popup search
@@ -253,7 +254,7 @@ export function digitKey(e: Key): string {
   return /^(?:Digit|Numpad)([0-9])$/.exec(e.code ?? "")?.[1] ?? "";
 }
 // Right goes to the next page and Left to the one before; past the last page it goes round to the first, and back
-export const pageStep = (page: number, n: number, by: 1 | -1) => nextAt(page, pages(n), by);
+export const pageStep = (page: number, n: number, by: 1 | -1) => { const p = pages(n); return p ? (page + by + p) % p : 0; };
 // the arrow pressed while the popup shows: Right 1, Left -1, else 0 (no Ctrl, Alt or Cmd)
 export const arrowPage = (e: Key): -1 | 0 | 1 =>
   e.ctrlKey || e.altKey || e.metaKey ? 0 : e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;

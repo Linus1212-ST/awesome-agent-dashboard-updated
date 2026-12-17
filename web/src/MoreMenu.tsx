@@ -27,7 +27,7 @@ export function MoreMenu({ path, onDeleted, items = [] }: { path: string; onDele
   function menuKeys(e: import("react").KeyboardEvent<HTMLElement>) {
     const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const go = (by: number) => { e.preventDefault(); items[(Math.max(i, 0) + by + items.length) % items.length]?.focus(); };
+    const go = (by: number) => { e.preventDefault(); items[i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + by))]?.focus(); };
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); back(); }
     else if (isPlainTab(e) && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); (items[i] ?? items[0])?.click(); }
     else if (e.key === "ArrowDown") go(1);

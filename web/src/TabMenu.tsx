@@ -1,7 +1,7 @@
 import { keyName } from "./keyMap";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
-import { closeOnLeave, isPlainTab, isSearchKey, markJump, otherPopupOpen, ranked } from "./keyNav";
+import { closeOnLeave, isPlainTab, isSearchKey, markJump, nextAt, otherPopupOpen, ranked } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
 // pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
@@ -75,8 +75,8 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
     // target item"); first asked 2026-12-15: "in all menu popup kind, tab hotkey mean select (like enter)". Tab picks the
     // marked row as Enter does; Shift + Tab marks the row before as Up does; Down marks the next row
     else if (isPlainTab(e) && !e.shiftKey) { e.preventDefault(); if (shown[at]) pick(shown[at]); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (shown.length ? (i + 1) % shown.length : 0)); }
-    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => (shown.length ? (i - 1 + shown.length) % shown.length : 0)); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => nextAt(i, shown.length, 1)); }
+    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => nextAt(i, shown.length, -1)); }
     else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
   }
   // rows that fit in one screen of the list: Ctrl + Up / Down moves the mark by this many (the owner, 2026-12-15:
