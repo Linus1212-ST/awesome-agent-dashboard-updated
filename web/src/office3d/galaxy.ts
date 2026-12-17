@@ -1,0 +1,433 @@
+// The Office galaxy theme (the owner, 2026-12-17: "look good, now create this theme into my office to use as galaxy theme,
+// and I want the free movement camera"). The approved preview mission-control-v6.html, as a scene the Office opens in
+// place of the town. The owner's map of the Office (2026-12-17): "Project -> Building -> the control unit", "Plan -> Floor
+// -> the groups of sub item that need to work on", "Session -> Agent -> the working unit", "Run -> Agent attempts -> the
+// step of working unit"; "two ways to display: first is by status ... second is by project". Here: a plan is a planet, an
+// agent (session) a moon of its planet, a run a spark round its planet; By status: one star system per status, done is
+// the black hole at the galaxy centre; By project: one system per project round the black hole (the dashboard).
+// Drawn with plain WebGL: our engine (stage.ts) draws sprites only and has no shader of its own for the ray-traced hole.
+// Free camera: drag looks round, W A S D or the arrows move, R and F go up and down, the wheel or a pinch flies forward
+// and back, Shift goes fast; a tap on a system flies to it. Tags follow the owner's tag rule (lessons/CORE.md): at most
+// 6 words, in two columns outside the scene with leader lines, each a button; all, alerts or off; search, hide, pin.
+import { BGFS, NOISE as _N, PFS, PHFS, QVS } from "./galaxyShaders";
+void _N;
+
+export type GAgent = { t: string; runs: number; live: boolean; m: number };
+export type GPlan = { id: string; t: string; proj: string; projId: string; state: string; open: boolean; v: string; m: number; n: number;
+  agents: GAgent[]; nAgents: number; runs: number; r1h: number; r24: number; sdone: number; held: { t: string; ago: string }[] };
+export type GData = { plans: GPlan[]; projects: { id: string; name: string }[]; window: string };
+export type GHooks = { openFloor: (projectId: string, planId: string) => void; openBuilding: (projectId: string) => void };
+
+const STATES = ["explore", "build", "verify", "remove", "optimize", "done", "closed"];
+const STC: Record<string, string> = { explore: "#9fd4ff", remove: "#ff8a7a", build: "#ffa14a", verify: "#6dffa6", optimize: "#d7b8ff", done: "#ffe08a", closed: "#9aa6b6" };
+const SK: Record<string, number> = { explore: 0, build: 1, verify: 2, remove: 9, optimize: 3, done: 4, closed: 5 };
+const KINDS = [2, 1, 0, 8, 4, 5, 7, 9, 10, 6, 3]; // a world kind per project, in project order (11 kinds)
+const CNS: Record<number, string> = { 0: "White star", 1: "Pulsar", 2: "Nebula", 3: "Remnant", 4: "Binary", 5: "White dwarf", 6: "Yellow star", 9: "Black hole" };
+const CN: Record<number, string> = { 0: "White star", 1: "Pulsar", 2: "Star nursery nebula", 3: "Supernova remnant", 4: "Binary stars", 5: "White dwarf, ring nebula", 6: "Yellow star", 9: "Black hole" };
+const BYSTATUS: Record<string, [number, string]> = { explore: [2, "new ideas are born in a nebula"], build: [0, "a blazing white star: work burns here"], verify: [1, "a pulsar: its beams sweep and check"],
+  remove: [3, "a supernova remnant: what is torn down"], optimize: [4, "binary stars: two pull each other into tune"], done: [9, "the black hole at the galaxy centre: done work falls in"], closed: [5, "a white dwarf in its ring: parked work cools"] };
+const STOP = new Set("the a an and or for of to in on with then from by is its as at into each every this that".split(" "));
+const short = (t: string) => t.replace(/\([^)]*\)|["“”]/g, " ").replace(/[:,+.;/]/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w.toLowerCase())).slice(0, 4).join(" ");
+const PC = (i: number) => `hsl(${(i * 53 + 190) % 360} 90% 66%)`;
+const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const plu = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+type V3 = [number, number, number];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k], dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const nrm = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const crs = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const shortest = (a: number, b: number) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d; };
+
+type GL = WebGLRenderingContext;
+function prog(gl: GL, vs: string, fs: string) {
+  const sh = (t: number, s: string) => { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) ?? "shader"); return o; };
+  const p = gl.createProgram()!; gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link");
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(p, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0); gl.useProgram(p);
+  const U: Record<string, WebGLUniformLocation | null> = {};
+  return { u: (n: string) => (n in U ? U[n] : (U[n] = gl.getUniformLocation(p, n))) };
+}
+type Body = { sx: number; sy: number; sr: number; z: number; kind: number; seed: number; L: V3; glow: number; fade: number; x?: number; y?: number; moon?: GAgent };
+function planetGL(cv: HTMLCanvasElement) {
+  const gl = cv.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false })!; const P = prog(gl, QVS, PFS);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  return { gl, draw(list: Body[], t: number) {
+    gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform2f(P.u("R"), cv.width, cv.height); gl.uniform1f(P.u("T"), t);
+    for (const p of list) { const Q = p.kind === 3 ? 2.2 : 1.35; gl.uniform2f(P.u("P"), p.sx, cv.height - p.sy); gl.uniform1f(P.u("S"), p.sr * Q); gl.uniform1f(P.u("Q"), Q); gl.uniform3f(P.u("L"), p.L[0], p.L[1], p.L[2]);
+      gl.uniform1f(P.u("K"), p.kind); gl.uniform1f(P.u("SEED"), p.seed); gl.uniform1f(P.u("GLOW"), p.glow); gl.uniform1f(P.u("FADE"), p.fade); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  } };
+}
+
+type Sys = { key: string; label: string; ty: number; base: V3; pos: V3; size: number; list: P[]; rings: { k: string; r: number; n: number }[]; col: string; R: number; r0: number;
+  agents: number; liveN: number; held: number; runs1h: number; projId?: string; x: number; y: number; z: number; k: number; pr: number };
+type P = GPlan & { pi: number; cs: string; sh: string; seed: number; rad: number; live: boolean; kind: number; sys: Sys | null; orb: number; a0: number;
+  wp: V3; x: number; y: number; z: number; r: number; sx: number; sy: number; sr: number; L: V3; glow: number; fade: number };
+type Tag = { el: HTMLButtonElement; sys?: Sys; plan?: P; side: number; ly: number | null; ty?: number; lx?: number; x: number; y: number; rr: number; vis: boolean; want: boolean; lv: number; h: number; hf: number; hc: number };
+
+const HTML = `
+<canvas class="gx-c" data-l="bg"></canvas><canvas class="gx-c" data-l="orb"></canvas><canvas class="gx-c" data-l="ph"></canvas>
+<canvas class="gx-c gx-pl" data-l="pl" aria-label="The galaxy of your work: drag to look round, W A S D to fly, tap a system to fly to it, tap a planet to read it"></canvas>
+<canvas class="gx-c" data-l="fx" style="pointer-events:none"></canvas>
+<div class="gx-labels"></div>
+<div class="gx-where"></div>
+<div class="gx-card" hidden></div>
+<div class="gx-readout" aria-live="polite" hidden></div>
+<div class="gx-hint">Drag to look · W A S D or arrows fly · R F up and down · wheel or pinch forward · Shift fast · tap a system to fly there · Esc back to the galaxy</div>
+<div class="gx-ctl" role="toolbar" aria-label="Galaxy view">
+ <button data-b="status">By status</button><button data-b="project">By project</button><button data-b="galaxy">Galaxy</button>
+ <button data-b="top">Top</button><button data-b="side">Side</button><button data-b="bottom">Bottom</button><button data-b="pause">Pause</button><button data-b="tags">Tags: all</button><button data-b="panels">Panels</button>
+</div>
+<div class="gx-chips" aria-label="Every item in view"></div>
+<div class="gx-hud gx-l" hidden>
+ <details open class="gx-pan gx-grow"><summary><h3>Tag manager<span class="gx-tcount"></span></h3></summary>
+  <div class="gx-seg"><button data-m="all">All</button><button data-m="alerts">Alerts</button><button data-m="off">Off</button></div>
+  <input class="gx-q" type="search" placeholder="Search plans, agents, projects" aria-label="Search the galaxy"><div class="gx-mlist"></div></details>
+ <details class="gx-pan"><summary><h3>Your office in space<span>open</span></h3></summary><table class="gx-map"></table></details>
+</div>
+<div class="gx-hud gx-r" hidden>
+ <details open class="gx-pan gx-grow"><summary><h3>Go or no-go, waiting on you<span class="gx-hc"></span></h3></summary><ul class="gx-poll"></ul></details>
+ <details class="gx-pan"><summary><h3>Star key<span>open</span></h3></summary><div class="gx-skey gx-note"></div></details>
+</div>`;
+
+export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
+  root.innerHTML = HTML;
+  const q = <T extends Element>(s: string) => root.querySelector(s) as T;
+  const cvs = (l: string) => q<HTMLCanvasElement>(`canvas[data-l="${l}"]`);
+  const bg = cvs("bg"), orb = cvs("orb"), phc = cvs("ph"), pl = cvs("pl"), fx = cvs("fx");
+  const ox = orb.getContext("2d")!, fxc = fx.getContext("2d")!;
+  const bgl = bg.getContext("webgl", { antialias: false })!; const B = prog(bgl, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}", BGFS);
+  const pgl = phc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false })!; const PH = prog(pgl, QVS, PHFS); pgl.enable(pgl.BLEND); pgl.blendFunc(pgl.ONE, pgl.ONE_MINUS_SRC_ALPHA);
+  const PG = planetGL(pl);
+  const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const FOV = 0.42, BS = 3.2, LW = 250;
+  let W = 0, H = 0, DPR = 1, wide = true, panels = false;
+  // ---------- free camera: a position and a look direction (yaw, pitch), turning all the way round ----------
+  const C = { p: [260, 210, 380] as V3, yaw: 0, pitch: 0, goal: null as null | { p: V3; yaw: number; pitch: number } };
+  { const d = nrm(sub([0, 0, 0], C.p)); C.yaw = Math.atan2(d[0], d[2]); C.pitch = Math.asin(d[1]); }
+  let fw: V3 = [0, 0, -1], rt: V3 = [1, 0, 0], up: V3 = [0, 1, 0];
+  const setCam = () => {
+    const cp = Math.cos(C.pitch), sp = Math.sin(C.pitch);
+    fw = [cp * Math.sin(C.yaw), sp, cp * Math.cos(C.yaw)];
+    const u0: V3 = [-sp * Math.sin(C.yaw), cp, -sp * Math.cos(C.yaw)];
+    rt = nrm(crs(fw, u0)); up = crs(rt, fw);
+    bgl.uniform3f(B.u("C"), ...C.p); bgl.uniform3f(B.u("F"), ...fw); bgl.uniform3f(B.u("RT"), ...rt); bgl.uniform3f(B.u("UP"), ...up);
+  };
+  const freeL = () => (wide && panels ? 372 : 0), freeR = () => (wide && (panels || cardOpen()) ? W - 372 : W);
+  const cardOpen = () => !root.querySelector<HTMLElement>(".gx-card")?.hidden;
+  const cx = () => (freeL() + freeR()) / 2;
+  const proj = (P0: V3): [number, number, number, number] => { const v = sub(P0, C.p); const z = dot(v, fw); const k = H / 2 / (Math.max(z, 0.01) * FOV); return [cx() + dot(v, rt) * k, H / 2 - dot(v, up) * k, z, k]; };
+  const resize = () => {
+    const r = root.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); DPR = Math.min(devicePixelRatio || 1, 2); wide = W > 1100;
+    const qd = DPR > 1 ? 0.55 : 0.8; bg.width = Math.round(W * DPR * qd); bg.height = Math.round(H * DPR * qd);
+    for (const c of [orb, phc, pl, fx]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+    bgl.viewport(0, 0, bg.width, bg.height); bgl.uniform2f(B.u("R"), bg.width, bg.height); bgl.uniform1f(B.u("FOV"), FOV); bgl.uniform1f(B.u("BS"), BS);
+    root.dataset.wide = String(wide); measure();
+  };
+  // ---------- data ----------
+  let data = data0, plans: P[] = [], projNames: string[] = [], view: "status" | "project" = (localStorage.getItem("aad.galaxy.view") as "project") || "status";
+  let systems: Sys[] = [], focus: Sys | null = null, sel: P | null = null, simT = 40, GA = 0;
+  const SPD = (r: number, r0: number) => 0.35 * Math.pow(r0 / r, 2.5);
+  const CODE = (name: string) => name.replace(/\(.*?\)/g, "").trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 4).padEnd(2, "X");
+  const codeOf: Record<string, string> = {};
+  function load(d: GData) {
+    data = d;
+    projNames = [...new Set(d.plans.map((p) => p.proj))].sort((a, b) => d.plans.filter((p) => p.proj === b).length - d.plans.filter((p) => p.proj === a).length);
+    const used = new Set<string>();
+    for (const n of projNames) { let c = n.length <= 5 && !/\s/.test(n) ? n.toUpperCase() : CODE(n); while (used.has(c)) c += "X"; used.add(c); codeOf[n] = c; }
+    const old = new Map(plans.map((p) => [p.id, p]));
+    plans = d.plans.map((g) => { const pi = projNames.indexOf(g.proj); const o = old.get(g.id);
+      return { ...g, pi, cs: codeOf[g.proj] + "-" + String(g.n).padStart(2, "0"), sh: short(g.t), seed: (g.n * 7.13 + pi * 1.71) % 10, rad: Math.min(1.7, 0.55 + 0.16 * Math.sqrt(+g.v || 1)),
+        live: g.agents.some((a) => a.live), kind: 0, sys: null, orb: 0, a0: o?.a0 ?? 0, wp: [0, 0, 0], x: 0, y: 0, z: 0, r: 0, sx: 0, sy: 0, sr: 0, L: [0, 0, 1], glow: 0, fade: 1 } as P; });
+    if (sel) sel = plans.find((p) => p.id === sel!.id) ?? null;
+    panelsFill(); build();
+  }
+  function build() {
+    const fk = focus?.key; systems = []; plans.forEach((p) => (p.sys = null));
+    const mk = (key: string, label: string, ty: number, pos: V3, size: number, list: P[], ringKey: (p: P) => string, order: string[], col: string, projId?: string) => {
+      const keys = order.filter((k) => list.some((p) => ringKey(p) === k)); const r0 = ty === 9 ? BS * 11 : size * 2.4 + 5;
+      const rings = keys.map((k, i) => ({ k, r: r0 + i * 5.2, n: list.filter((p) => ringKey(p) === k).length }));
+      const s: Sys = { key, label, ty, base: pos, pos, size, list, rings, col, R: (rings.length ? rings[rings.length - 1].r : r0) + 4, r0: rings.length ? rings[0].r : r0,
+        agents: list.reduce((a, p) => a + p.nAgents, 0), liveN: list.filter((p) => p.live).length, held: list.reduce((a, p) => a + p.held.length, 0), runs1h: list.reduce((a, p) => a + p.r1h, 0), projId, x: 0, y: 0, z: 0, k: 0, pr: 0 };
+      rings.forEach((rg) => { const on = list.filter((p) => ringKey(p) === rg.k); on.forEach((p, i) => { p.sys = s; p.orb = rg.r; p.a0 = i / on.length * Math.PI * 2 + rg.r * 0.37; }); });
+      systems.push(s);
+    };
+    if (view === "status") {
+      ["done", "optimize", "remove", "verify", "build", "explore"].forEach((st, k) => { const list = plans.filter((p) => p.state === st); const ang = k * 1.05 + 0.4, rad = k ? 78 + k * 30 : 0;
+        mk(st, st, BYSTATUS[st][0], k ? [Math.cos(ang) * rad, Math.sin(k * 1.7) * 6, Math.sin(ang) * rad] : [0, 0, 0], k ? 2.4 + Math.sqrt(list.length) * 0.6 : BS, list, (p) => p.proj, projNames, STC[st]); });
+      mk("closed", "closed", 5, [-160, 70, -105], 3, plans.filter((p) => p.state === "closed"), (p) => p.proj, projNames, STC.closed);
+      plans.forEach((p) => (p.kind = KINDS[p.pi % KINDS.length]));
+    } else {
+      projNames.forEach((pn, i) => { const list = plans.filter((p) => p.proj === pn); const ang = i / Math.max(1, projNames.length) * Math.PI * 2 + 0.3, rad = 100 + (i % 3) * 42;
+        const ty = list.some((p) => p.held.length) ? 1 : list.some((p) => p.live || p.r1h) ? 0 : list.every((p) => !p.open) ? 5 : 6;
+        mk(pn, codeOf[pn], ty, [Math.cos(ang) * rad, Math.sin(i * 2.3) * 8, Math.sin(ang) * rad], 2 + Math.sqrt(list.length) * 0.55, list, (p) => p.state, ["done", "optimize", "remove", "verify", "build", "explore", "closed"], PC(i), list[0]?.projId); });
+      plans.forEach((p) => (p.kind = SK[p.state] ?? 0));
+    }
+    focus = systems.find((s) => s.key === fk) ?? null;
+    buildTags(); refresh();
+  }
+  // ---------- panels ----------
+  function panelsFill() {
+    const held = plans.flatMap((p) => p.held.map((h) => ({ p, h })));
+    q<HTMLElement>(".gx-hc").textContent = String(held.length);
+    q<HTMLElement>(".gx-poll").innerHTML = held.map(({ p, h }) => `<li data-id="${p.id}"><span>${esc(h.t)}</span><span class="gx-st">HOLD</span><em>asked ${esc(h.ago)}, on ${p.cs} ${esc(p.t)}</em></li>`).join("") || "<li><em>Nothing waits.</em></li>";
+    q<HTMLElement>(".gx-map").innerHTML = [["Office", "Space"], ["Project, the building", "a star system in By project"], ["Plan, the floor", "a planet"], ["Session, the agent", "a moon of its planet; green ring: at work now"],
+      ["Run, an agent attempt", "a spark round its planet; bright: the last hour"], ["Plan status", "a star system in By status"]].map((r, i) => `<tr>${r.map((c) => (i ? `<td>${c}</td>` : `<td><b>${c}</b></td>`)).join("")}</tr>`).join("") + `<tr><td colspan="2">Moons and sparks count the ${esc(data.window)}.</td></tr>`;
+    q<HTMLElement>(".gx-skey").innerHTML = STATES.map((s) => `<p><b style="color:${STC[s]}">${s.toUpperCase()}</b>: ${CN[BYSTATUS[s][0]]}, ${BYSTATUS[s][1]}</p>`).join("") +
+      "<p><b>By project</b>: the star shows the project now: pulsar, it waits on you; white star, agents ran in the last hour; yellow star, quiet; white dwarf, all closed. The black hole in the middle is your dashboard.</p>";
+  }
+  q<HTMLElement>(".gx-poll").onclick = (e) => { const li = (e.target as HTMLElement).closest("li"); const p = li && plans.find((x) => x.id === li.dataset.id); if (p) goPlan(p); };
+  // ---------- tags ----------
+  const labels = q<HTMLElement>(".gx-labels"), chips = q<HTMLElement>(".gx-chips");
+  let tags: Tag[] = [], hl: P | Sys | null = null, hover = false;
+  let mode: "all" | "alerts" | "off" = "all", query = "";
+  const hiddenT = new Set<string>(), pinned = new Set<string>();
+  const readout = (o: { plan?: P; sys?: Sys } | null) => {
+    const r = q<HTMLElement>(".gx-readout"); if (!o) { r.hidden = true; return; }
+    if (o.plan) { const p = o.plan; r.style.setProperty("--pc", PC(p.pi)); r.innerHTML = `<small>${p.cs} · ${p.state} · v${esc(p.v)} · ${plu(p.nAgents, "agent")} · ${plu(p.runs, "run")}${p.held.length ? " · hold " + p.held.length : ""}</small>${esc(p.t)}`; }
+    else { const s = o.sys!; r.style.setProperty("--pc", s.col); r.innerHTML = `<small>${esc(s.label)} · ${CN[s.ty]} · ${plu(s.list.length, "plan")} · ${plu(s.agents, "agent")} · ${s.liveN} at work${s.held ? " · hold " + s.held : ""}</small>${view === "status" ? esc(BYSTATUS[s.key][1]) : "Tap to fly to this project"}`; }
+    r.hidden = false;
+  };
+  const hook = (b: HTMLElement, o: { plan?: P; sys?: Sys }) => {
+    b.onmouseenter = b.onfocus = () => { hl = o.plan ?? o.sys ?? null; hover = true; readout(o); };
+    b.onmouseleave = b.onblur = () => { hl = null; hover = false; readout(null); };
+  };
+  function buildTags() {
+    labels.innerHTML = ""; chips.innerHTML = ""; tags = [];
+    const tag = (): Tag => ({ el: document.createElement("button"), side: 0, ly: null, x: 0, y: 0, rr: 0, vis: false, want: false, lv: 0, h: 0, hf: 0, hc: 0 });
+    for (const s of systems) {
+      const t = tag(); t.sys = s; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", s.col); const k = CNS[s.ty];
+      b.innerHTML = `<span class="h"><span class="cs" style="color:${s.col}">${esc(s.label)}</span><span class="ps">${k}</span>${s.held ? `<span class="al">HOLD ${s.held}</span>` : s.liveN ? '<span class="lv">LIVE</span>' : ""}<span class="vv">${s.list.length}</span></span><span class="tt">${plu(s.list.length, "plan")}, ${plu(s.agents, "agent")}</span>`;
+      b.setAttribute("aria-label", `${s.label} system, ${CN[s.ty]}, ${plu(s.list.length, "plan")}`); b.onclick = () => fly(s); hook(b, { sys: s }); labels.appendChild(b); tags.push(t);
+      const c = document.createElement("button"); c.style.setProperty("--pc", s.col); c.dataset.sys = s.key;
+      c.innerHTML = `<b>${esc(s.label.toUpperCase())}</b> ${k}${s.held ? ' <span class="al">HOLD ' + s.held + "</span>" : ""}<br>${plu(s.list.length, "plan")}, ${plu(s.agents, "agent")}`; c.onclick = () => fly(s); chips.appendChild(c);
+    }
+    for (const p of plans) {
+      if (!p.sys) continue; const t = tag(); t.plan = p; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", PC(p.pi));
+      b.innerHTML = `<span class="h"><span class="cs">${p.cs}</span><span class="ps" style="color:${STC[p.state]}">${p.state}</span>${p.held.length ? `<span class="al">HOLD ${p.held.length}</span>` : p.live ? '<span class="lv">LIVE</span>' : ""}<span class="vv">v${esc(p.v)}</span></span><span class="tt">${esc(p.sh)}</span>`;
+      b.setAttribute("aria-label", `${p.cs}, ${p.state}, ${p.t}`); b.onclick = () => select(p); hook(b, { plan: p }); labels.appendChild(b); tags.push(t);
+      const c = document.createElement("button"); c.style.setProperty("--pc", PC(p.pi)); c.dataset.id = p.id;
+      c.innerHTML = `<b>${p.cs}</b> ${p.state.toUpperCase()}${p.held.length ? ' <span class="al">HOLD ' + p.held.length + "</span>" : ""}<br>${esc(p.sh)}`; c.onclick = () => select(p); chips.appendChild(c);
+    }
+    measure();
+  }
+  function measure() { for (const t of tags) { t.el.classList.remove("s", "off"); t.hf = t.el.offsetHeight; t.el.classList.add("s"); t.hc = t.el.offsetHeight; t.el.classList.remove("s"); } }
+  const match = (p: P) => !query || (p.t + " " + p.cs + " " + p.proj + " " + p.state + " " + p.agents.map((a) => a.t).join(" ")).toLowerCase().includes(query);
+  const prio = (t: { plan?: P; sys?: Sys }) => { const p = t.plan; if (!p) return 1e7 + (t.sys!.held ? 1e4 : 0) + t.sys!.list.length;
+    return (p === sel ? 1e6 : 0) + (pinned.has(p.id) ? 1e5 : 0) + (p.held.length ? 1e4 : 0) + (p.live ? 1e3 : 0) + (p.open ? 100 : 0) - Math.min(99, p.m / 1440); };
+  const wanted = (t: Tag) => { if (t.sys) return !focus && mode !== "off"; const p = t.plan!; if (!focus) return p === sel || pinned.has(p.id); if (p.sys !== focus) return p === sel;
+    return p === sel || pinned.has(p.id) || (mode !== "off" && match(p) && !hiddenT.has(p.id) && (mode === "all" || p.held.length > 0 || p.live)); };
+  const MODES = { all: "Tags: all", alerts: "Tags: alerts", off: "Tags: off" };
+  const btn = (k: string) => q<HTMLButtonElement>(`.gx-ctl [data-b="${k}"]`);
+  function setMode(m: typeof mode) { mode = m; btn("tags").textContent = MODES[m]; btn("tags").setAttribute("aria-pressed", String(m !== "all")); root.querySelectorAll<HTMLButtonElement>(".gx-seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === m))); refresh(); }
+  function refresh() {
+    const ml = q<HTMLElement>(".gx-mlist"); ml.innerHTML = "";
+    for (const p of (focus ? focus.list : plans).filter((p) => match(p) || p === sel || pinned.has(p.id)).sort((a, b) => prio({ plan: b }) - prio({ plan: a }))) {
+      const r = document.createElement("div"); r.className = "gx-mrow" + (hiddenT.has(p.id) ? " hid" : "");
+      r.innerHTML = `<button class="ey" aria-pressed="${!hiddenT.has(p.id)}">${hiddenT.has(p.id) ? "Show" : "Hide"}</button><span class="nm"><small>${p.cs} ${p.state}${p.held.length ? " · hold " + p.held.length : ""} · ${plu(p.nAgents, "agent")}</small>${esc(p.t)}</span><button class="pn" aria-pressed="${pinned.has(p.id)}">${pinned.has(p.id) ? "Pinned" : "Pin"}</button>`;
+      (r.querySelector(".ey") as HTMLElement).onclick = () => { hiddenT.has(p.id) ? hiddenT.delete(p.id) : hiddenT.add(p.id); refresh(); };
+      (r.querySelector(".pn") as HTMLElement).onclick = () => { pinned.has(p.id) ? pinned.delete(p.id) : pinned.add(p.id); refresh(); };
+      (r.querySelector(".nm") as HTMLElement).onclick = () => goPlan(p); ml.appendChild(r);
+    }
+    for (const t of tags) t.want = wanted(t);
+    for (const c of Array.from(chips.children) as HTMLElement[]) { let on: boolean; if (c.dataset.sys) on = !focus; else { const p = plans.find((x) => x.id === c.dataset.id)!; on = !!focus && p.sys === focus && match(p); } c.style.display = on && mode !== "off" ? "" : "none"; }
+    q<HTMLElement>(".gx-where").innerHTML = focus ? `${esc(focus.label.toUpperCase())} <span>· ${CN[focus.ty]}</span>` : `GALAXY <span>· by ${view}</span>`;
+    btn("status").setAttribute("aria-pressed", String(view === "status")); btn("project").setAttribute("aria-pressed", String(view === "project"));
+  }
+  root.querySelectorAll<HTMLButtonElement>(".gx-seg button").forEach((b) => (b.onclick = () => setMode(b.dataset.m as typeof mode)));
+  q<HTMLInputElement>(".gx-q").oninput = (e) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); refresh(); };
+  let shown = 0, shortN = 0;
+  function placeColumn(list: Tag[], x0: number, top: number, bot: number) {
+    list.sort((a, b) => a.y - b.y); const gap = 6; const need = list.reduce((s, t) => s + t.h + gap, 0);
+    let y = Math.max(top, Math.min((top + bot) / 2 - need / 2, bot - need)); for (const t of list) { t.ty = y; y += t.h + gap; }
+    let prev: Tag | null = null;
+    for (const t of list) { t.ly = t.ly == null ? t.ty! : t.ly + (t.ty! - t.ly) * 0.25; if (prev && t.ly < prev.ly! + prev.h + gap) t.ly = prev.ly! + prev.h + gap; prev = t; t.lx = x0; t.el.style.transform = `translate(${x0}px,${t.ly}px)`; }
+  }
+  function layoutTags(cen: number, sysL: number, sysR: number) {
+    if (!wide) { for (const t of tags) t.el.classList.add("off"); return; }
+    const top = 56, bot = H - 96; const L: Tag[] = [], R: Tag[] = [];
+    for (const t of tags) { t.lv = t.want && t.vis ? 2 : 0; if (!t.lv) continue; const dx = t.x - cen; if (t.side === 0 || Math.abs(dx) > 24) t.side = dx < 0 ? -1 : 1; (t.side < 0 ? L : R).push(t); }
+    const room = bot - top, hgt = (t: Tag) => (t.lv === 2 ? t.hf : t.hc), hs = (l: Tag[]) => l.reduce((s, t) => s + hgt(t) + 6, 0);
+    const keep = (t: Tag) => !!t.plan && (pinned.has(t.plan.id) || t.plan === sel);
+    for (const [a, b] of [[L, R], [R, L]]) { a.sort((x, y) => Math.abs(x.x - cen) - Math.abs(y.x - cen)); let g = 0; while (a.length && hs(a) > room && hs(b) + hgt(a[0]) + 6 <= room && g++ < 99) { const m = a.shift()!; m.side = -m.side; b.push(m); } }
+    for (const a of [L, R]) { a.sort((x, y) => prio(x) - prio(y)); for (const t of a) { if (hs(a) <= room) break; if (!keep(t)) t.lv = 1; }
+      while (hs(a) > room) { const i = a.findIndex((t) => !keep(t)); if (i < 0) break; a[i].lv = 0; a.splice(i, 1); } }
+    for (const t of tags) { t.el.classList.toggle("off", !t.lv); t.el.classList.toggle("s", t.lv === 1); t.h = hgt(t); }
+    shown = L.length + R.length; shortN = tags.filter((t) => t.lv === 1).length;
+    let lx = Math.max(freeL() + 10, sysL - LW - 26), rx = Math.min(freeR() - LW - 10, sysR + 26); if (rx < lx + LW + 12) { lx = freeL() + 10; rx = freeR() - LW - 10; }
+    placeColumn(L, lx, top, bot); placeColumn(R, rx, top, bot);
+    for (const t of tags) { if (!t.lv) continue; const ex = t.side < 0 ? t.lx! + LW : t.lx!, ey = t.ly! + Math.min(t.h / 2, 14), bend = ex + (t.side < 0 ? 14 : -14); const o = t.plan ?? t.sys!;
+      const on = o === sel || o === hl; ox.strokeStyle = on ? "#6fe7ff" : t.plan ? PC(t.plan.pi) : t.sys!.col; ox.globalAlpha = on ? 1 : 0.42; ox.lineWidth = on ? 1.6 : 1;
+      const dd = Math.hypot(bend - t.x, ey - t.y) || 1, rr = t.rr + 4; ox.beginPath(); ox.moveTo(t.x + (bend - t.x) / dd * rr, t.y + (ey - t.y) / dd * rr); ox.lineTo(bend, ey); ox.lineTo(ex, ey); ox.stroke();
+      ox.globalAlpha *= 0.6; ox.beginPath(); ox.arc(t.x, t.y, rr, 0, 7); ox.stroke(); t.el.classList.toggle("hl", on); }
+    ox.globalAlpha = 1;
+  }
+  // ---------- flight ----------
+  let paused = RM;
+  const setPause = (v: boolean) => { paused = v; btn("pause").setAttribute("aria-pressed", String(v)); btn("pause").textContent = v ? "Play" : "Pause"; }; setPause(paused);
+  /** fly to look at a point from a distance; keep the way you look as far as it fits */
+  let held = false; // a fly or a pick holds its system in focus until you move yourself
+  const flyTo = (target: V3, dist: number, pitch?: number, from?: V3) => {
+    const d = from ? mul(nrm(from), -1) : nrm(sub(target, C.p)); let yaw = Math.atan2(d[0], d[2]), pt = pitch ?? Math.max(-1.2, Math.min(-0.25, Math.asin(d[1])));
+    yaw = shortest(C.yaw, yaw); pt = shortest(C.pitch, pt);
+    const back: V3 = [-Math.cos(pt) * Math.sin(yaw), -Math.sin(pt), -Math.cos(pt) * Math.cos(yaw)];
+    C.goal = { p: add(target, mul(back, dist)), yaw, pitch: pt };
+  };
+  const card = q<HTMLElement>(".gx-card");
+  function fly(s: Sys) { focus = s; sel = null; held = true; const out: V3 = Math.hypot(s.pos[0], s.pos[2]) > 1 ? [s.pos[0], Math.hypot(s.pos[0], s.pos[2]) * 0.55, s.pos[2]] : sub(C.p, s.pos); flyTo(s.pos, Math.max(70, s.R * 3.4), undefined, out); refresh(); sysCard(s); }
+  function galaxy() { focus = null; sel = null; held = false; card.hidden = true; flyTo([0, 0, 0], 470); refresh(); }
+  function goPlan(p: P) { if (!p.sys) return; select(p); }
+  const look = (pt: number) => { const t = focus ? focus.pos : [0, 0, 0] as V3; flyTo(t, focus ? Math.max(70, focus.R * 3.4) : 470, pt); };
+  btn("top").onclick = () => look(-Math.PI / 2 + 0.001); btn("side").onclick = () => look(-0.08); btn("bottom").onclick = () => look(Math.PI / 2 - 0.001);
+  btn("pause").onclick = () => setPause(!paused); btn("galaxy").onclick = galaxy;
+  const setView = (v: "status" | "project") => { view = v; try { localStorage.setItem("aad.galaxy.view", v); } catch { /* none */ } focus = null; sel = null; card.hidden = true; build(); flyTo([0, 0, 0], 470); };
+  btn("status").onclick = () => setView("status"); btn("project").onclick = () => setView("project");
+  btn("tags").onclick = () => setMode(mode === "all" ? "alerts" : mode === "alerts" ? "off" : "all");
+  btn("panels").onclick = () => { panels = !panels; btn("panels").setAttribute("aria-pressed", String(panels)); root.querySelectorAll<HTMLElement>(".gx-hud").forEach((h) => (h.hidden = !panels)); };
+  function sysCard(s: Sys) {
+    sel = null; card.hidden = false;
+    card.innerHTML = `<button class="x">Close</button><p style="color:${s.col};letter-spacing:.06em">${esc(s.label.toUpperCase())} SYSTEM</p><b class="t">${CN[s.ty]}</b>
+     <p>${view === "status" ? esc(BYSTATUS[s.key][1]) : "Its star shows the project now"}</p><p>Plans <span>${s.list.length}</span>, agents <span>${s.agents}</span>, at work now <span>${s.liveN}</span>, runs in the last hour <span>${s.runs1h}</span>${s.held ? `, <span class="gx-st">HOLD ${s.held}</span>` : ""}</p>
+     ${s.projId ? `<p><button class="go" data-b="${esc(s.projId)}">Walk into the building</button></p>` : ""}
+     <h4>Planets, inner orbit first</h4>${s.rings.map((rg) => `<p>${esc(view === "status" ? codeOf[rg.k] ?? rg.k : rg.k.toUpperCase())} orbit, ${rg.n}</p>` + s.list.filter((p) => p.orb === rg.r).map((p) => `<button class="pl" data-id="${p.id}" style="--pc:${PC(p.pi)}">${p.cs} ${esc(p.sh)}</button>`).join("")).join("")}`;
+    (card.querySelector(".x") as HTMLElement).onclick = () => { card.hidden = true; };
+    card.querySelectorAll<HTMLElement>(".pl").forEach((b) => (b.onclick = () => select(plans.find((p) => p.id === b.dataset.id)!)));
+    card.querySelector<HTMLElement>(".go")?.addEventListener("click", () => hooks.openBuilding(s.projId!));
+  }
+  let cardGL: ReturnType<typeof planetGL> | null = null;
+  function select(p: P) {
+    if (!p.sys) return; focus = p.sys; sel = p; held = true;
+    const ag = p.agents.slice(0, 8), live = p.agents.filter((a) => a.live).length;
+    card.innerHTML = `<button class="x">Close</button><canvas width="280" height="280"></canvas><p>${p.cs} · ${esc(p.proj)}</p><b class="t">${esc(p.t)}</b>
+     <p>Status <span style="color:${STC[p.state]}">${p.state}</span>, version <span>v${esc(p.v)}</span>, steps done <span>${p.sdone}</span></p>
+     <p><button class="go">Open the floor</button></p>
+     <h4>Agents (moons): ${p.nAgents}, at work now ${live}</h4>${ag.map((a) => `<div class="ag"><span>${a.live ? '<b class="lv">● </b>' : ""}${esc(a.t)}</span><span>${plu(a.runs, "run")}, ${a.m < 60 ? a.m + " min" : a.m < 2880 ? Math.floor(a.m / 60) + " h" : Math.floor(a.m / 1440) + " d"}</span></div>`).join("")}${p.nAgents > ag.length ? `<p>and ${p.nAgents - ag.length} more</p>` : ""}
+     <h4>Runs (sparks): ${p.runs}, last 24 h ${p.r24}, last hour ${p.r1h}</h4>
+     ${p.held.map((w) => `<p><span class="gx-st">HOLD</span> ${esc(w.t)}</p>`).join("")}
+     <p><button class="pin">${pinned.has(p.id) ? "Unpin tag" : "Pin tag"}</button> <button class="hide">${hiddenT.has(p.id) ? "Show tag" : "Hide tag"}</button></p>`;
+    card.hidden = false;
+    (card.querySelector(".x") as HTMLElement).onclick = () => { sel = null; card.hidden = true; refresh(); };
+    (card.querySelector(".go") as HTMLElement).onclick = () => hooks.openFloor(p.projId, p.id);
+    (card.querySelector(".pin") as HTMLElement).onclick = (e) => { pinned.has(p.id) ? pinned.delete(p.id) : pinned.add(p.id); (e.target as HTMLElement).textContent = pinned.has(p.id) ? "Unpin tag" : "Pin tag"; refresh(); };
+    (card.querySelector(".hide") as HTMLElement).onclick = (e) => { hiddenT.has(p.id) ? hiddenT.delete(p.id) : hiddenT.add(p.id); (e.target as HTMLElement).textContent = hiddenT.has(p.id) ? "Show tag" : "Hide tag"; refresh(); };
+    if (cardGL) cardGL.gl.getExtension("WEBGL_lose_context")?.loseContext(); cardGL = planetGL(card.querySelector("canvas")!);
+    const me = cardGL; const dl = () => { if (sel !== p || cardGL !== me || gone) return; me.draw([{ sx: 140, sy: 140, sr: p.kind === 3 ? 56 : 92, z: 0, kind: p.kind, seed: p.seed, L: [0.7, 0.35, 0.6], glow: 0.4, fade: 1 }], performance.now() / 1000); setTimeout(dl, 60); }; dl();
+    flyTo(p.wp, Math.max(28, p.sys.R * 1.6)); refresh();
+  }
+  // ---------- input: free movement ----------
+  const keys = new Set<string>();
+  const typing = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
+  const kd = (e: KeyboardEvent) => {
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
+    if (["w", "a", "s", "d", "r", "f", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) { keys.add(k); C.goal = null; held = false; if (k !== "shift") e.preventDefault(); return; }
+    if (k === "escape") { if (sel) { sel = null; card.hidden = true; refresh(); } else galaxy(); } else if (k === "t") btn("tags").click(); else if (k === "v") setView(view === "status" ? "project" : "status"); else if (k === " " && e.target === document.body) setPause(!paused); else return;
+    e.preventDefault();
+  };
+  const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
+  const blur = () => keys.clear();
+  document.addEventListener("keydown", kd); document.addEventListener("keyup", ku); window.addEventListener("blur", blur);
+  const pts = new Map<number, [number, number]>(); let drag: { moved: number; d0: number; mid: [number, number] } | null = null;
+  const two = () => { const a = [...pts.values()]; return { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), m: [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] as [number, number] }; };
+  const speed = () => { let d = 1e9; for (const s of systems) d = Math.min(d, Math.hypot(...sub(s.pos, C.p)) - s.R); return Math.max(8, Math.min(260, d * 0.9)); };
+  pl.addEventListener("pointerdown", (e) => { pl.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); const t = pts.size === 2 ? two() : null; drag = { moved: 0, d0: t?.d ?? 0, mid: t?.m ?? [0, 0] }; });
+  pl.addEventListener("pointermove", (e) => {
+    if (!drag || !pts.has(e.pointerId)) return; const was = pts.get(e.pointerId)!; const dx = e.clientX - was[0], dy = e.clientY - was[1]; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const t = two(); C.goal = null; held = false; const s = speed();
+      if (drag.d0) C.p = add(C.p, mul(fw, (t.d - drag.d0) * s * 0.006)); // pinch: fly forward and back
+      C.p = add(add(C.p, mul(rt, -(t.m[0] - drag.mid[0]) * s * 0.003)), mul(up, (t.m[1] - drag.mid[1]) * s * 0.003)); // two fingers: slide
+      drag.d0 = t.d; drag.mid = t.m; drag.moved = 99; return; }
+    drag.moved += Math.abs(dx) + Math.abs(dy); if (drag.moved < 6) return; C.goal = null; held = false;
+    const flip = Math.cos(C.pitch) < 0 ? -1 : 1; C.yaw -= dx * 0.004 * flip; C.pitch -= dy * 0.004; // look round, over the top too
+  });
+  const upE = (e: PointerEvent) => { pts.delete(e.pointerId); if (drag && drag.moved < 6 && pts.size === 0) pick(e); if (pts.size === 0) drag = null; };
+  pl.addEventListener("pointerup", upE); pl.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); drag = null; });
+  const wheel = (e: WheelEvent) => { e.preventDefault(); C.goal = null; held = false; C.p = add(C.p, mul(fw, -e.deltaY * speed() * 0.0016)); };
+  pl.addEventListener("wheel", wheel, { passive: false });
+  function pick(e: PointerEvent) {
+    const r = pl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b: { s?: Sys; p?: P } | null = null, bd = 1e9;
+    for (const s of systems) { if (s.z <= 0) continue; const d = Math.hypot(s.x - x, s.y - y) - Math.max(14, s.pr * 1.5); if (d < bd) { bd = d; b = { s }; } }
+    for (const p of plans) { if (!p.sys || p.z <= 0 || p.r < 2) continue; const d = Math.hypot(p.x - x, p.y - y) - Math.max(6, p.r); if (d < bd + 8) { bd = d; b = { p }; } }
+    if (b && bd < 18) { if (b.p) select(b.p); else if (b.s !== focus) fly(b.s!); else sysCard(b.s!); }
+  }
+  // ---------- frame ----------
+  let gone = false, raf = 0, lastNow = performance.now(), frames = 0, last = lastNow;
+  const beamAxis = (s: Sys, t: number): V3 => { const sp = nrm([Math.sin(0.4), Math.cos(0.4), 0]); const m0 = nrm(crs(sp, [0, 0, 1])); const m1 = crs(sp, m0); const a = t * 2.6 + s.size;
+    const bv = add(mul(sp, Math.cos(0.9)), mul(add(mul(m0, Math.cos(a)), mul(m1, Math.sin(a))), Math.sin(0.9))); return [dot(bv, rt), dot(bv, up), -dot(bv, fw)]; };
+  const ringPath = (s: Sys, r: number, fn: (w: [number, number, number, number], i: number) => void) => { for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2; fn(proj(add(s.pos, [Math.cos(a) * r, 0, Math.sin(a) * r])), i); } };
+  function frame(now: number) {
+    if (gone) return;
+    const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now; if (!paused && !hover && !sel) simT += dt; const t = RM ? 20 : now / 1000; if (!paused && !sel) GA += dt * 0.004;
+    for (const s of systems) { const c = Math.cos(GA), sn = Math.sin(GA); s.pos = [s.base[0] * c - s.base[2] * sn, s.base[1], s.base[0] * sn + s.base[2] * c]; }
+    // move: keys fly, a goal glides there
+    const s0 = speed() * (keys.has("shift") ? 3 : 1) * dt;
+    const mv: V3 = [0, 0, 0]; const has = (...k: string[]) => k.some((x) => keys.has(x));
+    let m = mv; if (has("w", "arrowup")) m = add(m, fw); if (has("s", "arrowdown")) m = sub(m, fw); if (has("d", "arrowright")) m = add(m, rt); if (has("a", "arrowleft")) m = sub(m, rt);
+    if (has("r")) m = add(m, up); if (has("f")) m = sub(m, up);
+    if (m[0] || m[1] || m[2]) C.p = add(C.p, mul(nrm(m), s0));
+    if (C.goal) { const k = RM ? 1 : 0.06; C.p = add(C.p, mul(sub(C.goal.p, C.p), k)); C.yaw += (C.goal.yaw - C.yaw) * k; C.pitch += (C.goal.pitch - C.pitch) * k;
+      if (Math.hypot(...sub(C.goal.p, C.p)) < 0.05 && Math.abs(C.goal.yaw - C.yaw) < 1e-3) C.goal = null; }
+    // a picked planet: the camera keeps it in the middle as it moves on its orbit, until you move yourself
+    if (sel && held && sel.wp) { const d = nrm(sub(sel.wp, C.p)), want = Math.max(28, sel.sys!.R * 1.6); const k = RM ? 1 : 0.08;
+      C.p = add(C.p, mul(sub(add(sel.wp, mul(d, -want)), C.p), k)); C.yaw += (shortest(C.yaw, Math.atan2(d[0], d[2])) - C.yaw) * 0.15; C.pitch += (shortest(C.pitch, Math.asin(d[1])) - C.pitch) * 0.15; C.goal = null; }
+    // the system you are near is the one in focus: its planets get the tags
+    if (!sel && !held && !C.goal) { let best: Sys | null = null, bd = 1e9; for (const s of systems) { const d = Math.hypot(...sub(s.pos, C.p)) / s.R; if (d < 5 && d < bd) { bd = d; best = s; } } if (best !== focus) { focus = best; refresh(); } }
+    setCam();
+    bgl.uniform1f(B.u("T"), t); bgl.uniform1f(B.u("GA"), GA); bgl.drawArrays(bgl.TRIANGLE_STRIP, 0, 4);
+    ox.setTransform(DPR, 0, 0, DPR, 0, 0); ox.clearRect(0, 0, W, H); fxc.setTransform(DPR, 0, 0, DPR, 0, 0); fxc.clearRect(0, 0, W, H);
+    if (view === "status") { ox.setLineDash([3, 9]); ox.lineWidth = 1.2; ox.strokeStyle = "rgba(255,224,138,.4)"; ox.beginPath(); let st = false;
+      for (const k of ["explore", "build", "verify", "remove", "optimize", "done"]) { const s = systems.find((x) => x.key === k); if (!s) continue; const p = proj(s.pos); if (p[2] <= 0) { st = false; continue; } if (st) ox.lineTo(p[0], p[1]); else ox.moveTo(p[0], p[1]); st = true; }
+      ox.stroke(); ox.setLineDash([]); }
+    let sysL = 1e9, sysR = -1e9; const phList: Sys[] = [];
+    for (const s of systems) { const p = proj(s.pos); s.x = p[0]; s.y = p[1]; s.z = p[2]; s.k = p[3]; s.pr = s.size * p[3]; const near = s === focus; const fa = focus && !near ? 0.45 : 1;
+      for (const rg of s.rings) { ox.beginPath(); let on = false;
+        ringPath(s, rg.r, (w) => { if (w[2] <= 0) { on = false; return; } if (near) { sysL = Math.min(sysL, w[0]); sysR = Math.max(sysR, w[0]); } if (on) ox.lineTo(w[0], w[1]); else ox.moveTo(w[0], w[1]); on = true; });
+        ox.strokeStyle = view === "status" ? PC(projNames.indexOf(rg.k)) : STC[rg.k]; ox.globalAlpha = (near ? 0.55 : 0.3) * fa; ox.setLineDash(near ? [6, 5] : [2, 6]); ox.lineWidth = near ? 1.3 : 1; ox.stroke(); }
+      ox.setLineDash([]); ox.globalAlpha = 1; if (s.ty !== 9 && s.z > 0) phList.push(s); }
+    if (!focus) { const vis = systems.filter((s) => s.z > 0); if (vis.length) { sysL = Math.min(...vis.map((s) => s.x)) - 30; sysR = Math.max(...vis.map((s) => s.x)) + 30; } }
+    pgl.viewport(0, 0, phc.width, phc.height); pgl.clearColor(0, 0, 0, 0); pgl.clear(pgl.COLOR_BUFFER_BIT); pgl.uniform2f(PH.u("R"), phc.width, phc.height); pgl.uniform1f(PH.u("T"), t);
+    for (const s of phList.sort((a, b) => b.z - a.z)) { const ext = ({ 0: 5, 1: 7, 2: 4.2, 3: 3.6, 4: 4.5, 5: 3.4, 6: 5 } as Record<number, number>)[s.ty] * s.size; const sz = Math.max(focus ? 22 : 44, ext * s.k) * DPR;
+      pgl.uniform2f(PH.u("P"), s.x * DPR, phc.height - s.y * DPR); pgl.uniform1f(PH.u("S"), sz); pgl.uniform1f(PH.u("TY"), s.ty); pgl.uniform1f(PH.u("SEED"), s.size * 3.1);
+      pgl.uniform3f(PH.u("COL"), 1, 1, 1); const ax = beamAxis(s, t); pgl.uniform2f(PH.u("AX"), ax[0], ax[1]); pgl.uniform1f(PH.u("AXZ"), ax[2]); pgl.uniform1f(PH.u("FADE"), focus && s !== focus ? 0.7 : 1);
+      pgl.drawArrays(pgl.TRIANGLE_STRIP, 0, 4); }
+    const camD = Math.hypot(...C.p), draw: Body[] = [];
+    for (const p of plans) { const s = p.sys; if (!s) continue; const a = p.a0 + simT * SPD(p.orb, s.r0); const P0 = add(s.pos, [Math.cos(a) * p.orb, 0, Math.sin(a) * p.orb]); p.wp = P0; const pr = proj(P0);
+      p.sx = pr[0] * DPR; p.sy = pr[1] * DPR; p.r = p.rad * pr[3]; p.sr = Math.max(0.8, p.r) * DPR; p.z = pr[2]; p.x = pr[0]; p.y = pr[1];
+      if (p.z <= 0.5) continue;
+      const Lw = nrm(sub(s.pos, P0)); p.L = [dot(Lw, rt), dot(Lw, up), -dot(Lw, fw)]; p.glow = p.live || p.r1h ? 0.9 + 0.3 * Math.sin(t * 2) : 0.2;
+      p.fade = focus && s !== focus ? 0.55 : query && !match(p) ? 0.35 : 1;
+      if (s.ty === 9 && p.z > camD) { const c = proj([0, 0, 0]); const dc = Math.hypot(pr[0] - c[0], pr[1] - c[1]), sh = 2.7 * BS * c[3]; p.fade *= Math.min(1, Math.max(0, (dc - sh * 1.05) / (sh * 0.9))); }
+      draw.push(p as unknown as Body);
+      if (p.r > 5) p.agents.slice(0, 6).forEach((ag, i) => { const ma = t * (0.9 - i * 0.08) + i * 2.1 + p.seed, mr = p.rad * (1.9 + i * 0.42); const mq = proj(add(P0, [Math.cos(ma) * mr, Math.sin(ma) * mr * 0.35, Math.sin(ma) * mr]));
+        if (mq[2] > 0.5) draw.push({ sx: mq[0] * DPR, sy: mq[1] * DPR, sr: Math.max(1.2, p.rad * 0.2 * mq[3]) * DPR, z: mq[2], kind: ag.live ? 2 : 5, seed: p.seed + i, L: p.L, glow: ag.live ? 1 : 0.1, fade: p.fade, moon: ag, x: mq[0], y: mq[1] }); }); }
+    PG.draw(draw.sort((a, b) => b.z - a.z), t);
+    for (const m2 of draw) if (m2.moon?.live) { fxc.strokeStyle = "#6dffa6"; fxc.lineWidth = 1.4; fxc.beginPath(); fxc.arc(m2.x!, m2.y!, m2.sr / DPR + 4, 0, 7); fxc.stroke(); }
+    for (const p of plans) { if (!p.sys || p.r < 3 || p.z <= 0.5) continue; const n = Math.min(40, Math.ceil(p.runs / 5)); fxc.fillStyle = `rgba(160,220,255,${0.3 * p.fade})`;
+      for (let i = 0; i < n; i++) { const ra = i * 2.399 + t * (0.25 + (i % 5) * 0.05), rr = p.r * (1.5 + (i % 7) * 0.13); fxc.fillRect(p.x + Math.cos(ra) * rr, p.y + Math.sin(ra) * rr * 0.45, 1.6, 1.6); }
+      if (p.r1h) { fxc.fillStyle = "#bff6ff"; fxc.shadowColor = "#6fe7ff"; fxc.shadowBlur = 8; for (let i = 0; i < Math.min(12, p.r1h * 2); i++) { const ra = i * 1.7 + t * 2.2, rr = p.r * (1.35 + (i % 3) * 0.2); fxc.fillRect(p.x + Math.cos(ra) * rr - 1.5, p.y + Math.sin(ra) * rr * 0.45 - 1.5, 3, 3); } fxc.shadowBlur = 0; } }
+    (window as unknown as { __gxRing: number }).__gxRing = 0;
+    if (focus && focus.z > 0) { fxc.font = "600 13px Bahnschrift, Tahoma, sans-serif"; fxc.textAlign = "center"; const box: number[][] = [];
+      focus.rings.forEach((rg, i) => { let lo: number[] | null = null; ringPath(focus!, rg.r, (w) => { if (w[2] > 0 && (!lo || (i % 2 ? w[0] < lo[0] : w[0] > lo[0]))) lo = w; }); if (!lo) return; const L0 = lo as number[];
+        const tx = (view === "status" ? codeOf[rg.k] ?? rg.k : rg.k.toUpperCase()) + " " + rg.n, wd = fxc.measureText(tx).width + 10; const x = L0[0] - wd / 2; let y = L0[1] - 8, k2 = 0; const col = view === "status" ? PC(projNames.indexOf(rg.k)) : STC[rg.k];
+        const hit = () => box.some((b) => x < b[0] + b[2] + 2 && b[0] < x + wd + 2 && y < b[1] + 19 && b[1] < y + 19); while (hit() && k2 < 40) { k2++; y = L0[1] - 8 + (k2 % 2 ? 1 : -1) * Math.ceil(k2 / 2) * 20; } box.push([x, y, wd]);
+        fxc.fillStyle = "rgba(2,8,20,.85)"; fxc.fillRect(x, y, wd, 17); fxc.fillStyle = col; fxc.fillText(tx, x + wd / 2, y + 13); }); fxc.textAlign = "left"; }
+    for (const tg of tags) { if (tg.sys) { tg.x = tg.sys.x; tg.y = tg.sys.y; tg.rr = Math.max(10, tg.sys.pr * 1.3); tg.vis = tg.sys.z > 0 && tg.sys.x > -50 && tg.sys.x < W + 50 && tg.sys.y > -50 && tg.sys.y < H + 50; }
+      else { const p = tg.plan!; tg.x = p.x; tg.y = p.y; tg.rr = p.r * (p.kind === 3 ? 1.5 : 1.1); tg.vis = !!p.sys && p.z > 0.5 && p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50; } }
+    layoutTags(cx(), sysL, sysR);
+    if (sel && sel.z > 0) { ox.strokeStyle = "#6fe7ff"; ox.lineWidth = 1.5; ox.beginPath(); ox.arc(sel.x, sel.y, sel.r * (sel.kind === 3 ? 2.25 : 1.45) + 6, 0, 7); ox.stroke(); }
+    frames++; if (now - last > 1000) { const fps = Math.round(frames * 1000 / (now - last)); frames = 0; last = now; root.dataset.fps = String(fps); q<HTMLElement>(".gx-tcount").textContent = wide ? `${shown} shown, ${shortN} short` : ""; }
+    raf = requestAnimationFrame(frame);
+  }
+  const ro = new ResizeObserver(() => { resize(); setCam(); }); ro.observe(root);
+  resize(); setCam(); load(data0); flyTo([0, 0, 0], 470); setMode("all");
+  raf = requestAnimationFrame(frame);
+  return {
+    set: (d: GData) => load(d),
+    stop: () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("keydown", kd); document.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
+      for (const g of [bgl, pgl, PG.gl, cardGL?.gl]) g?.getExtension("WEBGL_lose_context")?.loseContext(); root.innerHTML = ""; },
+    state: () => ({ view, focus: focus?.key ?? null, sel: sel?.id ?? null, cam: C.p.map((v) => Math.round(v)), systems: systems.map((s) => [s.key, s.ty, s.list.length]) }),
+    fly: (k: string) => { const s = systems.find((x) => x.key === k); if (s) fly(s); },
+    select: (id: string) => { const p = plans.find((x) => x.id === id); if (p) select(p); },
+    setView, galaxy,
+  };
+}
+export type Galaxy = ReturnType<typeof runGalaxy>;

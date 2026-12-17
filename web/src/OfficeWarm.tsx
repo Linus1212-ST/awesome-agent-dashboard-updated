@@ -23,6 +23,7 @@ import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level,
 import type { Stage } from "./office3d/stage";
 import { onTod, setTod, styleOf, todNow, type Tod } from "./office3d/styles";
 import { House } from "./OfficeHouse";
+import { GalaxyView } from "./OfficeGalaxy";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -41,6 +42,8 @@ import "./office-warm.css";
 
 type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
 const KEY = "aad.office.where";
+// the Office theme (the owner, 2026-12-17: "create this theme into my office to use as galaxy theme"): town or galaxy
+const THEME = "aad.office.theme";
 const nowSec = () => Date.now() / 1000;
 const oask = (x: InboxItem): OAsk => ({ id: x.id, kind: x.kind === "result" ? "result" : "question", s: (x.sessionId ?? "").slice(0, 6), step: x.stepId || undefined,
   a: Date.parse(x.createdAt) / 1000, b: null, title: x.title, ok: false });
@@ -140,6 +143,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
   const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
   const plans = all ?? [];
+  const [theme, setThemeNow] = useState<"town" | "galaxy">(() => { try { return localStorage.getItem(THEME) === "galaxy" ? "galaxy" : "town"; } catch { return "town"; } });
+  const setTheme = (t: "town" | "galaxy") => { setThemeNow(t); try { localStorage.setItem(THEME, t); } catch { /* no storage */ } };
   // zoom (the owner, 2026-12-16: "I want the zoom in animation goes from building view to floor view then to office view, and
   // the zoom out animation in each transition"; "I'll need the animation from town to inside building to inside floor"; then
   // "the animation will be zoom in when goes inside and zoom out when goes outside, so a click will zoom inside not reload
@@ -257,6 +262,15 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const header = (waits: InboxItem[], game: [string, string][]) => (
     <div className="ow-head"><Path w={w} towers={towers} plans={plans} go={go} /><div className="ow-head-right"><Waits items={waits} plans={plans} /></div><GameBar items={game} /></div>
   );
+  if (w.at === "town" && theme === "galaxy") {
+    return zoom(
+      <div className="ow" data-office="town" data-theme="galaxy">
+        {header(open, [["Projects", String(towers.length)], ["Plans", String(plans.length)]])}
+        <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} onTown={() => setTheme("town")}
+          onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
+      </div>
+    );
+  }
   if (w.at === "town") {
     const total = sumXp(plans);
     const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
@@ -264,7 +278,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
       <div className="ow" data-office="town">
         {header(open, xp ? [["Company level", String(level(total))], ["XP", `${total} (next level at ${level(total) * XP_LEVEL})`], ["Ship streak", `${streak(daysOf(plans), now)} days`],
           ["Team of the week", best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"]] : [["XP", "reading"]])}
-        <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} />
+        <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} onGalaxy={() => setTheme("galaxy")} />
         <p className="muted small ow-note">A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.</p>
       </div>
     );
@@ -286,7 +300,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   return zoom(<Floor plan={plan} w={w} go={go} header={header} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
 }
 
-function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean }) {
+function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean; onGalaxy?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
@@ -374,6 +388,7 @@ function Town({ towers, onPick, sample = false }: { towers: Tower[]; onPick: (id
           <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
           <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
           <button className="ow-chip" title="Show the whole town" onClick={fitTown}>Fit</button>
+          {onGalaxy && <button className="ow-chip" data-theme-pick="galaxy" title="The galaxy theme: one star system per status or per project" onClick={onGalaxy}>✦ Galaxy theme</button>}
         </div>
       )}
       <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>
