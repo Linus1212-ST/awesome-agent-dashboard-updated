@@ -68,6 +68,14 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, onTown }:
     return () => { gone = true; scene.current?.stop(); scene.current = null; };
   }, [ready]);
   useEffect(() => { if (data) scene.current?.set(data); }, [data]);
+  // Office fullscreen (81fb745, the owner: "I want the full background apply to the full screen"): the galaxy lies under
+  // the whole Office like the town; its own labels and card start under the head and the theme bar (--gx-top)
+  useEffect(() => {
+    const b = box.current, ow = b?.closest<HTMLElement>(".ow"); if (!b || !ow) return;
+    const fit = () => { const bar = ow.querySelector<HTMLElement>(".gx-bar"); const full = !!b.closest(".app.split.full");
+      b.style.setProperty("--gx-top", full && bar ? `${Math.round(bar.getBoundingClientRect().bottom - ow.getBoundingClientRect().top + 8)}px` : "0px"); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(ow); return () => ro.disconnect();
+  }, []);
   return (
     <div className="ow-fill gx-wrap">
       <div className="ow-town-bar gx-bar" role="toolbar" aria-label="Office theme">
