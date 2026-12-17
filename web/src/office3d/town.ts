@@ -40,7 +40,11 @@ export async function runTown(st: Stage, towers: TownTower[], tags: Record<strin
   const view = { ang: 0, to: 0, spin: null as null | { from: number; to: number; t0: number }, zoom: 1, px: 0, py: 0, tod: (hr >= 6 && hr < 18 ? "noon" : "night") as Tod, wx: "clear" as Wx };
   // fit the whole town in the view at any angle
   const fit = () => { const bw = (M.GX + M.GY + 1.2) * 0.866 * T0, bh = ((M.GX + M.GY + 1.2) * 0.5 + 3.4) * T0; view.zoom = Math.max(0.3, Math.min(2.5, Math.min((W - 24) / bw, (H - 40) / bh))); view.px = 0; view.py = 3.4 * T0 * view.zoom * 0.3; };
-  fit();
+  // the first view (the owner, 2026-12-17: "default when come in is see the building and some street only, then if want
+  // to see all town view then need to zoom out"): the middle of the town HOME times closer than the whole-town fit
+  const HOME = 2.2;
+  const home = () => { fit(); view.zoom = Math.min(2.5, view.zoom * HOME); view.px = 0; view.py = 0.9 * T0 * view.zoom; };
+  home();
   const rot = (x, y) => { const c = Math.cos(view.ang), s = Math.sin(view.ang), dx = x - M.CX, dy = y - M.CY; return [M.CX + dx * c - dy * s, M.CY + dx * s + dy * c]; };
   const P = (x, y, z = 0) => { const [a, b] = rot(x, y), t = T0 * view.zoom; return [W / 2 + view.px + (a - b - (M.CX - M.CY)) * t * 0.866, H / 2 + 20 + view.py + (a + b - (M.CX + M.CY)) * t * 0.5 - z * t]; };
   const depth = (x, y) => { const [a, b] = rot(x, y); return a + b; };
@@ -176,6 +180,7 @@ export async function runTown(st: Stage, towers: TownTower[], tags: Record<strin
     pan: (dx: number, dy: number) => { view.px += dx; view.py += dy; },
     zoomAt: (f: number, vx: number, vy: number) => { const z0 = view.zoom; view.zoom = Math.max(0.3, Math.min(2.5, view.zoom * f)); const k = view.zoom / z0, mx = vx - W / 2 - view.px, my = vy - H / 2 - 20 - view.py; view.px -= mx * (k - 1); view.py -= my * (k - 1); },
     fit,
+    home,
     stop: () => { alive = false; cancelAnimationFrame(raf); },
   };
 }

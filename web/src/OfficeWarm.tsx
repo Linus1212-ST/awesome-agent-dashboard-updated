@@ -134,8 +134,8 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
   );
 }
 
-function GameBar({ items }: { items: [string, string][] }) {
-  return <div className="ow-game">{items.map(([k, v]) => <span key={k} className="ow-stat"><span className="muted">{k}</span> <b>{v}</b></span>)}</div>;
+function GameBar({ items }: { items: ([string, string] | [string, string, string])[] }) {
+  return <div className="ow-game">{items.map(([k, v, tip]) => <span key={k} className="ow-stat" title={tip}><span className="muted">{k}</span> <b>{v}</b></span>)}</div>;
 }
 
 export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpenItem?: (id: string) => void }) {
@@ -259,7 +259,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
-  const header = (waits: InboxItem[], game: [string, string][]) => (
+  const header = (waits: InboxItem[], game: ([string, string] | [string, string, string])[]) => (
     <div className="ow-head"><Path w={w} towers={towers} plans={plans} go={go} /><div className="ow-head-right"><Waits items={waits} plans={plans} /></div><GameBar items={game} /></div>
   );
   if (w.at === "town" && theme === "galaxy") {
@@ -276,8 +276,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
     return zoom(
       <div className="ow" data-office="town">
-        {header(open, xp ? [["Company level", String(level(total))], ["XP", `${total} (next level at ${level(total) * XP_LEVEL})`], ["Ship streak", `${streak(daysOf(plans), now)} days`],
-          ["Team of the week", best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"]] : [["XP", "reading"]])}
+        {/* one chip, like the house's "Lv 58 · 21 floors" (the owner, 2026-12-17, D); the rest in its hover title */}
+        {header(open, xp ? [["Lv", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
+          `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["XP", "reading"]])}
         <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} onGalaxy={() => setTheme("galaxy")} />
         <p className="muted small ow-note">A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.</p>
       </div>
@@ -316,7 +317,7 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
     const { runTown } = await import("./office3d/town");
     scene.current = await runTown(st, towers, tags.current);
     scene.current.time(tod); scene.current.weather(wx);
-    requestAnimationFrame(fitTown);
+    requestAnimationFrame(homeTown);
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
@@ -329,21 +330,25 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
     b.style.setProperty("--ow-top", top + "px"); b.style.setProperty("--ow-bot", bot + "px");
     return { top: r.top + top, bottom: r.bottom - bot, left: r.left, right: r.right };
   };
-  const fitTown = () => {
+  const kind = useRef<"home" | "fit">("home");
+  const fitTown = () => { kind.current = "fit"; place(); };
+  const homeTown = () => { kind.current = "home"; place(); };
+  const place = () => {
     const s = scene.current; if (!s) return; s.fit();
-    const room = roomOf(), cv = box.current?.querySelector("canvas"); if (!room || !cv) return;
+    const room = roomOf(), cv = box.current?.querySelector("canvas"); if (!room || !cv) { if (kind.current === "home") s.home(); return; }
     const c = cv.getBoundingClientRect(), k = VIEW_W / c.width;
     const x0 = (Math.max(c.left, room.left) - c.left) * k, x1 = (Math.min(c.right, room.right) - c.left) * k;
     const y0 = (Math.max(c.top, room.top) - c.top) * k, y1 = (Math.min(c.bottom, room.bottom) - c.top) * k;
     if (x1 <= x0 || y1 <= y0) return;
     const f = Math.min(1, (x1 - x0) / VIEW_W, (y1 - y0) / VIEW_H);
+    if (kind.current === "home") { s.home(); s.pan((x0 + x1) / 2 - VIEW_W / 2, (y0 + y1) / 2 - VIEW_H / 2); return; }
     if (f < 0.999) s.zoomAt(f, VIEW_W / 2, VIEW_H / 2);
     s.pan((x0 + x1) / 2 - VIEW_W / 2, (y0 + y1) / 2 - VIEW_H / 2);
   };
   useLayoutEffect(() => {
     const b = box.current; if (!b || sample) return;
     let last = "";
-    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; roomOf(); requestAnimationFrame(fitTown); } });
+    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; roomOf(); requestAnimationFrame(place); } });
     ro.observe(b); const head = b.closest(".ow")?.querySelector(":scope > .ow-head"); if (head) ro.observe(head);
     return () => ro.disconnect();
   }, [sample]);
@@ -387,7 +392,8 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
           <span className="ow-chip ow-chip-still">{side}</span>
           <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
           <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
-          <button className="ow-chip" title="Show the whole town" onClick={fitTown}>Fit</button>
+          <button className="ow-chip" title="Show the whole town (zoom out)" onClick={fitTown}>Whole town</button>
+          <button className="ow-chip" title="Back to the close view" onClick={homeTown}>Zoom in</button>
           {onGalaxy && <button className="ow-chip" data-theme-pick="galaxy" title="The galaxy theme: one star system per status or per project" onClick={onGalaxy}>✦ Galaxy theme</button>}
         </div>
       )}

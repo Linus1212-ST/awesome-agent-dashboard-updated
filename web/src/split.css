@@ -1,7 +1,8 @@
 /* s7 Split and Present (Split.tsx; the owner's pick dec:741: "Split 50/50 + Present mode"). The Office pane takes the
    left column, the body the right; the left panel, the handles and the right panel (bridge health) are not drawn, the
    item popup (fixed, Ctrl + Backspace) still is. The inline grid columns of layout.ts are overridden here. */
-.app.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "office main"; }
+/* D (the owner, 2026-12-17: "D: C + Office wider (62/38)"): Office 62 %, work 38 % */
+.app.split { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr) !important; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "office main"; }
 .app.split > .gutter, .app.split > .usage, .app.split > .side:not(.items-pop), .app.split > .top .panel-btn.pr { display: none; }
 .split-office { grid-area: office; min-width: 0; overflow: auto; padding: 1rem 1.25rem; border-right: 3px solid var(--accent); }
 .app.split > .main { min-width: 0; }
@@ -87,3 +88,17 @@
 .app.split.full .ow-zoom > .ow > .ow-hdbox { position: static; border-radius: 0; }
 .app.split.full .ow-hdbox .ow-hdsky, .app.split.full .ow-hdbox .ow-hdmap { z-index: 1; }
 .app.split.full .ow-hdbox .ow-hdmap { padding-top: var(--ow-top, 0px); }
+
+/* D (the owner, 2026-12-17: "I want the map in building office to be bigger so the text and label can easier to look and
+   feel"; "D: C + Office wider (62/38)"): in Split the Fullscreen chip sits on the Office's own head instead of a strip
+   beside it, so the Office takes the whole column; the town buttons stay on one smaller row; the note line is not drawn */
+.split-office[data-split="split"] > .split-leave { position: absolute; float: none; top: 1.35rem; right: 1.9rem; margin: 0; font-size: 0.7rem; padding: 0.1rem 0.7rem; }
+.split-office[data-split="split"] .ow-head { padding-right: 8.5rem; }
+.split-office[data-split="split"] .ow-town-bar { gap: 0.35rem; }
+.split-office[data-split="split"] .ow-town-bar .ow-chip { font-size: 0.65rem; padding: 0.1rem 0.65rem; min-height: 34px; white-space: nowrap; }
+.split-office[data-split="split"] .ow > .ow-note { display: none; }
+@media (max-width: 900px) {
+  .split-office[data-split="split"] > .split-leave { top: 1.2rem; right: 1.4rem; }
+  .split-office[data-split="split"] .ow-head { padding-right: 7.5rem; }
+  .split-office[data-split="split"] .ow-town-bar .ow-chip { font-size: 0.8rem; min-height: 32px; }
+}

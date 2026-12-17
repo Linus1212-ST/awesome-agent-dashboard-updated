@@ -4,7 +4,7 @@
    not just blank like this, redo all building with more details and better effect"; then "Build as shown" (5a29b22e).
    The pictures are 3D renders (scripts/town/build_fronts.py) cut into pieces (scripts/town/fronts.py, office3d/fronts.css).
    Sizes follow the approved preview (fm/floors-map.html, root 16 px): --r is that preview's rem. */
-.ow-hdbox { --r: 16px; position: relative; border-radius: 12px; overflow: hidden; }
+.ow-hdbox { --r: 16px; position: relative; container-type: inline-size; border-radius: 12px; overflow: hidden; }
 .ow-hdbox .ow-hdsky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; background: linear-gradient(#7fb2e3 0%, #b9d6f0 45%, #f6e3c4 100%); }
 .ow-hdbox .ow-hdsky::before, .ow-hdbox .ow-hdsky::after { content: ""; position: absolute; border-radius: 50%; filter: blur(18px); background: rgba(255, 255, 255, .85);
   width: 46%; height: 9vw; top: 12%; left: -50%; animation: ow-cloud 90s linear infinite; }
@@ -99,4 +99,11 @@
   .ow-hdbox .fl .fwt { font-size: calc(.95 * var(--r)); }
   .ow-hdbox .ow-keychips { font-size: var(--r); right: 10px; bottom: 10px; }
   .ow-hdbox .st > .m { padding: calc(.13 * var(--u)) 4px; }
+}
+
+/* a narrow floors map (Split, the owner's D 2026-12-17): the bar goes under the text, so the title keeps one line */
+@container (max-width: 1200px) and (min-width: 701px) {
+  .ow-hdbox .fl { grid-template-columns: calc(3.4 * var(--r)) 1fr; }
+  .ow-hdbox .fl .fr { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; min-width: 0; margin-top: calc(.3 * var(--r)); }
+  .ow-hdbox .fl .fbar { width: 100%; }
 }
