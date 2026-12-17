@@ -98,7 +98,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     const out: number[] = [];
     if (view.tod !== "night") return out;
     for (const l of man.lights) { const c = hex(l[4]); out.push(l[0], l[1], l[2], Math.min(6, 1.0 + Math.sqrt(l[3]) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + l[3] / 250)); }
-    H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 4.5, 1, 0.72, 0.38, 1.4); });
+    H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 3.5, 1, 0.72, 0.38, 0.5); });
     return out.slice(0, 64 * 8);
   };
   const shadowVP = (() => { const c: V3 = [0, 0, 0], e: V3 = [SUN[0] * 60, SUN[1] * 60, SUN[2] * 60]; return mul(ortho(27, 1, 130), look(e, c, [0, 0, 1])); })();
