@@ -86,13 +86,15 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
     const inZoom = !!b.closest(".ow-zoom");
     const fit = () => {
       const W = b.clientWidth, H = b.clientHeight;
-      if (fill && W > 0 && H > 0 && W / H >= 1.2 && b.closest(".app.split.full")) { const k = Math.max(W / VIEW_W, H / VIEW_H); setSize({ w: Math.ceil(VIEW_W * k), h: Math.ceil(VIEW_H * k), cover: true }); return; }
+      // the town fills its whole box at any shape, like the galaxy (the owner, 2026-12-18: "fullscreen town view like galaxy
+      // theme"); the 3D camera draws at the box's own aspect, so nothing is cropped or left as a strip
+      if (fill && W > 0 && H > 0) { setSize({ w: W, h: H, cover: true }); return; }
       const w = inZoom ? Math.min(W, Math.max(80, H) * VIEW_W / VIEW_H) : W; setSize({ w: Math.floor(w), h: Math.floor(w * VIEW_H / VIEW_W) });
     };
     fit(); const ro = new ResizeObserver(fit); ro.observe(b); return () => ro.disconnect();
   }, [fill]);
   return (
-    <div className="ow-stagebox" ref={box} data-fit={size?.cover ? "cover" : "contain"}>
+    <div className="ow-stagebox" ref={box} data-fit={size?.cover ? "fill" : "contain"}>
     <div className="ow-stage" data-backend={backend} aria-label={label} style={size ? { width: size.w, height: size.h } : undefined}
       onClick={(e) => { if (!onTap) return; const r = cv.current!.getBoundingClientRect(); onTap((e.clientX - r.left) * VIEW_W / r.width, (e.clientY - r.top) * VIEW_H / r.height); }}>
       <canvas ref={cv} width={VIEW_W} height={VIEW_H} />
@@ -111,16 +113,6 @@ function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan
       {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
         <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
     </div>
-  );
-}
-function Waits({ items, plans }: { items: InboxItem[]; plans: Plan[] }) {
-  const [open, setOpen] = useState(false);
-  if (!items.length) return <span className="ow-chip ow-calm" data-waits="0">Nothing waits</span>;
-  return (
-    <>
-      <button className="ow-chip ow-wait" data-waits={items.length} onClick={() => setOpen(!open)}>{items.length} waiting for you</button>
-      {open && <WaitsPanel items={items} plans={plans} onClose={() => setOpen(false)} />}
-    </>
   );
 }
 
@@ -170,9 +162,6 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
   );
 }
 
-function GameBar({ items }: { items: ([string, string] | [string, string, string])[] }) {
-  return <div className="ow-game">{items.map(([k, v, tip]) => <span key={k} className="ow-stat" title={tip}><span className="muted">{k}</span> <b>{v}</b></span>)}</div>;
-}
 
 export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpenItem?: (id: string) => void }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns();
@@ -295,9 +284,6 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
-  const header = (waits: InboxItem[], game: ([string, string] | [string, string, string])[]) => (
-    <div className="ow-head"><Path w={w} towers={towers} plans={plans} go={go} /><div className="ow-head-right"><Waits items={waits} plans={plans} /></div><GameBar items={game} /></div>
-  );
   if (w.at === "town" && theme === "galaxy") {
     return zoom(
       <div className="ow" data-office="town" data-theme="galaxy">
@@ -312,11 +298,12 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
     return zoom(
       <div className="ow" data-office="town">
-        {/* one chip, like the house's "Lv 58 · 21 floors" (the owner, 2026-12-17, D); the rest in its hover title */}
-        {header(open, xp ? [["Lv", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
-          `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["XP", "reading"]])}
-        <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)} onGalaxy={() => setTheme("galaxy")} />
-        <p className="muted small ow-note">A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.</p>
+        {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
+            corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
+        <Town towers={towers} onPick={(id, door) => go({ at: "building", project: id }, door)}
+          menu={<OfficeMenu items={open} plans={plans} theme="town" onTheme={setTheme}
+            stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
+              `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
       </div>
     );
   }
@@ -341,7 +328,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   return zoom(<Floor plan={plan} w={w} go={go} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} />);
 }
 
-function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean; onGalaxy?: () => void }) {
+function Town({ towers, onPick, sample = false, menu }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean; menu?: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
@@ -364,14 +351,15 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
   useEffect(() => { scene.current?.set(towers); }, [towers]);
   // Whole town (zoom out) or the close first view; a resize keeps the one in use (the 3D camera fills any frame)
   const kind = useRef<"home" | "fit">("home");
-  const fitTown = () => { kind.current = "fit"; place(); };
-  const homeTown = () => { kind.current = "home"; place(); };
+  const [whole, setWhole] = useState(false);
+  const fitTown = () => { kind.current = "fit"; setWhole(true); place(); };
+  const homeTown = () => { kind.current = "home"; setWhole(false); place(); };
   const place = () => { const s = scene.current; if (!s) return; if (kind.current === "home") s.home(); else s.fit(); };
   useLayoutEffect(() => {
     const b = box.current; if (!b || sample) return;
     let last = "";
-    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; requestAnimationFrame(place); } });
-    ro.observe(b); const head = b.closest(".ow")?.querySelector(":scope > .ow-head"); if (head) ro.observe(head);
+    const ro = new ResizeObserver(() => { const key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), b.clientWidth, b.clientHeight].join(); if (key !== last) { last = key; requestAnimationFrame(place); } });
+    ro.observe(b);
     return () => ro.disconnect();
   }, [sample]);
   // the moves (the owner, 2026-12-17: "how about drag to change the angle view like the galaxy style?", picked "B: Full 3D
@@ -390,37 +378,41 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, [sample]);
   const dragged = useRef(false), pts = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
-  const unit = () => { const r = box.current?.querySelector("canvas")?.getBoundingClientRect(); return r ? { r, k: VIEW_W / r.width } : null; };
+  const unit = () => { const r = box.current?.querySelector("canvas")?.getBoundingClientRect(); return r ? { r, k: VIEW_W / r.width, ky: VIEW_H / r.height } : null; };
   const panMode = useRef(false);
   const down = (e: React.PointerEvent) => { pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; panMode.current = e.shiftKey || e.button === 2; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const move = (e: React.PointerEvent) => {
     const was = pts.current.get(e.pointerId), u = unit(); if (!was || !u) return;
     if (pts.current.size >= 2) { const [a0, b0] = [...pts.current.values()]; pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.k); pinch.current = d; dragged.current = true;
-      scene.current?.pan(((a[0] + b[0]) - (a0[0] + b0[0])) / 2 * u.k, ((a[1] + b[1]) - (a0[1] + b0[1])) / 2 * u.k); return; }
+      if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.ky); pinch.current = d; dragged.current = true;
+      scene.current?.pan(((a[0] + b[0]) - (a0[0] + b0[0])) / 2 * u.k, ((a[1] + b[1]) - (a0[1] + b0[1])) / 2 * u.ky); return; }
     const dx = e.clientX - was[0], dy = e.clientY - was[1]; if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 6) return;
     if (!dragged.current) { dragged.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
-    if (panMode.current || e.shiftKey) scene.current?.pan(dx * u.k, dy * u.k); else scene.current?.orbit(dx, dy);
+    if (panMode.current || e.shiftKey) scene.current?.pan(dx * u.k, dy * u.ky); else scene.current?.orbit(dx, dy);
     pts.current.set(e.pointerId, [e.clientX, e.clientY]);
   };
   const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = 0; setTimeout(() => { if (!pts.current.size) dragged.current = false; }, 0); };
   useEffect(() => {
     const el = box.current; if (!el || sample) return;
-    const wheel = (e: WheelEvent) => { const u = unit(); if (!u) return; e.preventDefault(); scene.current?.zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.k); };
+    const wheel = (e: WheelEvent) => { const u = unit(); if (!u) return; e.preventDefault(); scene.current?.zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.ky); };
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, [sample]);
   return (
     <div ref={box} className="ow-fill ow-town" data-tod={tod} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      {!sample && menu && (
+        <div className="ow-head-c ow-tc">
+          {menu}
+          <span className="ow-cm-t ow-tc-t" title="A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.">Town · {side}</span>
+        </div>
+      )}
       {!sample && (
         <div className="ow-town-bar" role="toolbar" aria-label="Town view">
-          <button className="ow-chip" title="Turn left 90° (Q)" onClick={() => turn(-1)}>⟲ Turn</button>
-          <button className="ow-chip" title="Turn right 90° (E)" onClick={() => turn(1)}>Turn ⟳</button>
-          <span className="ow-chip ow-chip-still">{side}</span>
+          <button className="ow-chip" title="Turn left 90° (Q)" aria-label="Turn left" onClick={() => turn(-1)}>⟲</button>
+          <button className="ow-chip" title="Turn right 90° (E)" aria-label="Turn right" onClick={() => turn(1)}>⟳</button>
           <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
           <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
-          <button className="ow-chip" title="Show the whole town (zoom out)" onClick={fitTown}>Whole town</button>
-          <button className="ow-chip" title="Back to the close view" onClick={homeTown}>Zoom in</button>
-          {onGalaxy && <button className="ow-chip" data-theme-pick="galaxy" title="The galaxy theme: one star system per status or per project" onClick={onGalaxy}>✦ Galaxy theme</button>}
+          {whole ? <button className="ow-chip" title="Back to the close view" onClick={homeTown}>Zoom in</button>
+            : <button className="ow-chip" title="Show the whole town (zoom out)" onClick={fitTown}>Whole town</button>}
         </div>
       )}
       <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>

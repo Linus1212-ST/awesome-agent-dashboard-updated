@@ -128,3 +128,29 @@
 .ow-head-c .ow-cm { position: static; }
 .ow-head-c .ow-cm-t { border-radius: 18px; }
 .app.split.full .ow-zoom > .ow > .ow-head.ow-head-c { position: relative; }
+/* The town's corner and view chips (the owner, 2026-12-18: "the building town need the top left corner reduce work, and
+   fullscreen town view like galaxy theme"): the town fills its whole box at any shape like the galaxy; on it float only ≡ and
+   "Town · side" at the top left (pick C), and the view chips at the bottom right like the house's ☀ Noon and ? Key */
+.ow[data-office="town"] { display: flex; flex-direction: column; }
+.ow-town { position: relative; }
+.ow-town .ow-stagebox { align-items: stretch; }
+.ow-town .ow-stagebox[data-fit="fill"] .ow-stage { aspect-ratio: auto; }
+.ow-tc { position: absolute; left: 12px; top: 10px; z-index: 8; display: flex; gap: 0.5rem; align-items: flex-start; }
+.ow-tc .ow-tc-t { display: inline-flex; align-items: center; cursor: default; }
+.ow-town-bar { position: absolute; right: 12px; bottom: 12px; z-index: 8; margin: 0; justify-content: flex-end; max-width: calc(100% - 24px); font-size: 16px; }
+.ow-town-bar .ow-chip { font-size: 16px; font-weight: bold; min-height: 36px; padding: 0 0.8rem; border: 2px solid currentColor; border-radius: 999px;
+  background: rgba(255, 250, 240, 0.92); color: #1a1a1a; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.ow-town-bar .ow-chip[aria-label] { font-size: 19px; padding: 0 0.6rem; min-width: 40px; }
+.ow-town-bar button.ow-chip:hover, .ow-town-bar button.ow-chip:focus-visible { border-color: currentColor; background: #fff; outline: none; }
+.ow-town[data-tod="night"] .ow-town-bar .ow-chip, .ow-town[data-tod="night"] .ow-tc .ow-cm-b, .ow-town[data-tod="night"] .ow-tc .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
+.ow-town[data-tod="night"] .ow-town-bar button.ow-chip:hover, .ow-town[data-tod="night"] .ow-town-bar button.ow-chip:focus-visible { background: #1a2340; }
+.ow-town[data-tod="night"] .ow-tc .ow-cm-p { background: rgba(10, 15, 30, 0.95); color: #f0f0f0; border-color: rgba(240, 240, 240, 0.5); }
+.ow-town[data-tod="night"] .ow-tc .ow-cm-p .muted { color: #c8c8d0; }
+/* Full: the town covers the screen; the corner and the chips lie on it, the Leave chip keeps the top right */
+.app.split.full .ow-town { position: static; }
+.app.split.full .ow-town-bar { position: absolute; align-self: auto; pointer-events: auto; }
+.app.split.full .ow-tc { top: 0.5rem; left: 0.75rem; }
+.app.split.full .ow-town > .ow-town-bar { position: absolute; left: auto; top: auto; right: 0.75rem; bottom: 0.75rem; }
+.ow-tc .ow-cm-p { width: max-content; min-width: 260px; max-width: calc(100vw - 32px); }
+.ow-tc .ow-cm-t.ow-tc-t { white-space: nowrap; max-width: none; }
+@media (max-width: 480px) { .ow-tc { gap: 0.4rem; } .ow-tc .ow-cm-t.ow-tc-t { font-size: 15px; padding: 0 0.6rem; } .app.split.full .ow-tc { left: 0.5rem; } }

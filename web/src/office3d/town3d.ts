@@ -89,7 +89,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     return { o: e, d: norm([f[0] + r[0] * nx * t * view.aspect + u[0] * ny * t, f[1] + r[1] * nx * t * view.aspect + u[1] * ny * t, f[2] + r[2] * nx * t * view.aspect + u[2] * ny * t] as V3) };
   };
   const ground = (vx: number, vy: number): V3 | null => { const { o, d } = ray(vx, vy); if (d[2] > -1e-3) return null; const s = -o[2] / d[2]; return [o[0] + d[0] * s, o[1] + d[1] * s, 0]; };
-  const clampView = () => { view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115, view.dist));
+  // a box narrower than 16 : 9 (a phone, a tall column) backs the camera off so the town keeps its width (capped at 2.4x)
+  const wide = () => { const c = st.canvas, a = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH; return Math.min(2.4, Math.max(1, VW / VH / a)); };
+  const clampView = () => { view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115 * wide(), view.dist));
     const lim = R.half; view.tx = Math.max(-lim, Math.min(lim, view.tx)); view.ty = Math.max(-lim, Math.min(lim, view.ty)); };
 
   // ---- light: noon and night ----
@@ -206,8 +208,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     /** drag: turn and tilt round the target (the owner: "drag to change the angle view like the galaxy style") */
     orbit: (dx: number, dy: number) => { view.spin = null; view.yaw -= dx * 0.006; view.pitch += dy * 0.005; clampView(); },
     zoomAt: (f: number, vx: number, vy: number) => { const g0 = ground(vx, vy); view.dist /= f; if (g0) { const k = 1 - 1 / f; view.tx += (g0[0] - view.tx) * k; view.ty += (g0[1] - view.ty) * k; } clampView(); },
-    fit: () => go(WHOLE),
-    home: () => go(HOME),
+    fit: () => go({ ...WHOLE, dist: WHOLE.dist * wide() }),
+    home: () => go({ ...HOME, dist: HOME.dist * wide() }),
     stop: () => { alive = false; cancelAnimationFrame(raf); },
   };
 }
