@@ -1,7 +1,7 @@
 // s11 (the owner, 2026-12-14): Ctrl + Space opens the search popup; Ctrl + Backspace opens the item popup again,
 // "Outside text boxes"; "Ctrl + Space only".
 import { describe, expect, it } from "vitest";
-import { isItemKey, isSearchKey, isTextBox, markJump, matches, nextAt, rank, ranked } from "../web/src/keyNav";
+import { isItemKey, isSearchKey, isTextBox, markJump, matches, nextAt, pageTop, rank, ranked } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: unknown }>) =>
   ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, target: null, ...o }) as Parameters<typeof isItemKey>[0];
@@ -129,5 +129,32 @@ describe("popup search ranks and keeps every row; the mark moves a screen at a t
     expect(markJump(c("Home"), 30, 40, 12)).toBe(0);
     expect(markJump(k({ key: "ArrowDown", code: "ArrowDown" }), 0, 40, 12)).toBe(null);
     expect(markJump(c("ArrowDown"), 0, 0, 12)).toBe(null);
+  });
+});
+
+// the owner (2026-12-17): "the Ctrl + Up and Ctrl + Down need a hold action to do page up and page down continously"
+describe("a held Ctrl + Up or Down pages on", () => {
+  const h = 900, max = 9000;
+  it("a press at rest moves one screen from where the page is", () => {
+    expect(pageTop({ top: 100, last: null, max, h, by: 1, repeat: false })).toBe(1000);
+    expect(pageTop({ top: 100, last: 100, max, h, by: -1, repeat: false })).toBe(0);
+  });
+  it("a hold walks the page down: each repeat counts from the last stop once the running page is half done", () => {
+    let top = 0, last: number | null = null, steps = 0;
+    for (let i = 0; i < 60; i++) {
+      const t = pageTop({ top, last, max, h, by: 1, repeat: i > 0 });
+      if (t !== null) { last = t; steps++; }
+      top = Math.min(last!, top + 300); // the smooth scroll moves 300 px per repeat
+    }
+    expect(top).toBe(max);
+    expect(steps).toBeGreaterThan(9);
+  });
+  it("a repeat early in a running page waits; a let go stops within one screen", () => {
+    expect(pageTop({ top: 100, last: 900, max, h, by: 1, repeat: true })).toBeNull();
+    expect(pageTop({ top: 500, last: 900, max, h, by: 1, repeat: true })).toBe(1800);
+  });
+  it("stops at the ends", () => {
+    expect(pageTop({ top: 8800, last: null, max, h, by: 1, repeat: true })).toBe(max);
+    expect(pageTop({ top: 0, last: 0, max, h, by: -1, repeat: true })).toBe(0);
   });
 });

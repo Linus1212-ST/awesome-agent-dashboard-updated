@@ -72,6 +72,17 @@ export const multiLine = (t: EventTarget | null | undefined) => isTextBox(t) && 
 export const pageKey = (e: Key): -1 | 0 | 1 =>
   multiLine(e.target) ? 0 : hit(e, "pageUp") ? -1 : hit(e, "pageDown") ? 1 : 0;
 
+// The owner (2026-12-17): "the Ctrl + Up and Ctrl + Down need a hold action to do page up and page down continously".
+// A held key repeats about 30 times a second; each smooth scrollBy restarted from the half-moved spot, so a hold barely
+// moved. The next stop counts from the last stop while the scroll still runs; a repeat waits until the running page is
+// half done, so a hold pages on without a break and a let go stops within one screen. null: skip this repeat.
+export function pageTop(o: { top: number; last: number | null; max: number; h: number; by: -1 | 1; repeat: boolean }): number | null {
+  const moving = o.last !== null && Math.abs(o.last - o.top) > 1;
+  if (o.repeat && moving && Math.abs(o.last! - o.top) > o.h / 2) return null;
+  const from = moving ? o.last! : o.top;
+  return Math.max(0, Math.min(o.max, from + o.by * o.h));
+}
+
 // what one screen scrolls: an open popup first (the menu scrolls its rows only, P21b), else the body when it scrolls itself (wide screens), else the page
 export function screenBox(doc: Document): HTMLElement {
   const open = [...doc.querySelectorAll<HTMLElement>(".tab-menu-list.key-pop [role=listbox], aside.items-pop")].find((e) => e.checkVisibility?.());

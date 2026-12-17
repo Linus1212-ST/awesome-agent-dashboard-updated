@@ -27,7 +27,7 @@ import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import { ItemFind } from "./ItemFind";
-import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, screenBox } from "./keyNav";
+import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, pageTop, screenBox } from "./keyNav";
 import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
 import { PersonalTag, ViewSwitch } from "./ViewSwitch";
 import type { Row as MenuRow } from "./TabMenu";
@@ -242,8 +242,13 @@ export function Dashboard() {
       const box = screenBox(document);
       const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       const h = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
-      box.scrollBy({ top: by * h, behavior: smooth ? "smooth" : "auto" });
+      // a hold pages on (the owner, 2026-12-17): the next stop counts from the last stop of this box
+      const top = pageTop({ top: box.scrollTop, last: last.box === box ? last.top : null, max: box.scrollHeight - h, h, by, repeat: e.repeat });
+      if (top === null) return;
+      last.box = box; last.top = top;
+      box.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
     };
+    const last: { box: HTMLElement | null; top: number } = { box: null, top: 0 };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, []);
