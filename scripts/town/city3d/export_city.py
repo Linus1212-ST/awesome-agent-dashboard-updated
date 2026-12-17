@@ -1,0 +1,139 @@
+# Export city v3 for our engine's 3D mode (the owner, 2026-12-17: "B: Full 3D town in our engine", "Build as shown"):
+# one binary of meshes + a JSON manifest. Vertex: pos f32 x3, normal snorm8 x4, colour unorm8 x4 (sRGB rgb, emission / 8),
+# params unorm8 x4 (roughness, metal, flag: 0 solid 1 water 2 glass, -). Index u32. World = Blender coords (z up).
+# Meshes: "static" (everything that never moves), "house:<id>" (each project house), moving parts in their own pivot
+# space (ferris rotor, carousel rotor, globe, orbit rings), prototypes for instances (car:<colour>:<bus>, robot, cabin:<colour>).
+# Instances and night lights go to the manifest. Run: blender -b -P export_city.py -- <town scripts> <spec.json> <out dir>
+import sys, os, math, json, struct
+argv = sys.argv[sys.argv.index("--") + 1:]
+HERE = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(HERE, "city_v3.py"), encoding="utf-8").read().split("def shoot_at")[0]
+exec(src)
+import bpy, bmesh
+from mathutils import Vector, Matrix
+OUTD = OUTDIR; os.makedirs(OUTD, exist_ok=True)
+
+# ---- lighter spheres: detail by size (small flowers and eyes do not need 336 vertices) ----
+def ball(name, m, x, y, z, r, sx=1, sy=1, sz=1):
+    big = r * max(sx, sy, sz)
+    seg, ring = (8, 5) if big < 0.06 else (12, 7) if big < 0.16 else (18, 10) if big < 0.5 else (32, 18)
+    return obj(name, lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=ring, radius=r), m, (*B(x, y), z), scale=(sx, sy, sz), smooth=True)
+
+# ---- records instead of geometry for moving things ----
+ROBOTS, CARS, LIGHTS = [], [], []
+_car = car
+CUR = [None]
+def robot(x, y, night): ROBOTS.append([round(x, 3), round(-y, 3)])          # Blender coords
+def group(fn, x, y, ang): CUR[0] = (x, y, ang); fn(0, 0); CUR[0] = None
+def car(x, y, along_x, col, night, bus=False):
+    if CUR[0] is not None:
+        gx, gy, ang = CUR[0]; CARS.append({"x": gx, "y": -gy, "ang": ang, "col": col, "bus": bool(bus)}); return
+    _car(x, y, along_x, col, False, bus)
+def plight(x, y, z, e, col, r=0.2): LIGHTS.append([x, -y, z, e, col])
+
+# pass 1: night build, only to record where the night lights are
+build_v3(True)
+NIGHT_LIGHTS = list(LIGHTS); ROBOTS.clear(); CARS.clear()
+# pass 2: the geometry at noon (the engine lights it; emission and lamps come on at night in the shader)
+sc = build_v3(False)
+
+def srgb(c): return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+def mat_info(m):
+    if m is None: return (0.8, 0.8, 0.8, 0.0, 0.6, 0.0, 0)
+    b = m.node_tree.nodes.get("Principled BSDF") if m.use_nodes else None
+    if b is None: return (0.8, 0.8, 0.8, 0.0, 0.6, 0.0, 0)
+    c = b.inputs["Base Color"].default_value; ec = b.inputs["Emission Color"].default_value; es = b.inputs["Emission Strength"].default_value
+    emit = es if (ec[0] + ec[1] + ec[2]) > 0.05 else 0.0
+    n = m.name.lower(); flag = 1 if ("water" in n or n.startswith("ocean") or "fw" == n) else 2 if "glass" in n else 0
+    return (c[0], c[1], c[2], emit, b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value, flag)
+
+class Buf:
+    def __init__(self): self.v = bytearray(); self.i = bytearray(); self.meshes = []
+    def add(self, name, objs, pivot=Vector((0, 0, 0)), drop_world=None):
+        dg = bpy.context.evaluated_depsgraph_get(); key = {}; vb = bytearray(); ib = []; nv = 0
+        lo = [1e9] * 3; hi = [-1e9] * 3
+        for o in objs:
+            e = o.evaluated_get(dg); me = e.to_mesh()
+            if me is None: continue
+            me.calc_loop_triangles()
+            M = o.matrix_world if drop_world is None else drop_world @ o.matrix_world
+            N = M.to_3x3().inverted_safe().transposed()
+            cn = me.corner_normals
+            mats = [mat_info(s.material) for s in o.material_slots] or [mat_info(None)]
+            for t in me.loop_triangles:
+                mi = mats[min(t.material_index, len(mats) - 1)]
+                col = (max(0, min(255, round(srgb(mi[0]) * 255))), max(0, min(255, round(srgb(mi[1]) * 255))), max(0, min(255, round(srgb(mi[2]) * 255))), max(0, min(255, round(min(mi[3], 8) / 8 * 255))))
+                prm = (round(max(0, min(1, mi[4])) * 255), round(max(0, min(1, mi[5])) * 255), mi[6] * 60, 0)
+                for li in t.loops:
+                    vi = me.loops[li].vertex_index
+                    p = M @ me.vertices[vi].co - pivot
+                    n = (N @ Vector(cn[li].vector)).normalized()
+                    k = (round(p.x, 4), round(p.y, 4), round(p.z, 4), round(n.x * 127), round(n.y * 127), round(n.z * 127), col, prm)
+                    j = key.get(k)
+                    if j is None:
+                        j = nv; key[k] = j; nv += 1
+                        vb += struct.pack("<3f4b4B4B", p.x, p.y, p.z, k[3], k[4], k[5], 0, *col, *prm)
+                        for a in range(3): lo[a] = min(lo[a], p[a]); hi[a] = max(hi[a], p[a])
+                    ib.append(j)
+            e.to_mesh_clear()
+        self.meshes.append({"name": name, "v0": len(self.v), "nv": nv, "i0": len(self.i), "ni": len(ib), "lo": lo, "hi": hi, "pivot": list(pivot)})
+        self.v += vb; self.i += struct.pack(f"<{len(ib)}I", *ib)
+        print("MESH", name, nv, len(ib) // 3)
+
+buf = Buf()
+objs = [o for o in sc.objects if o.type == "MESH"]
+def top(o):
+    while o.parent is not None: o = o.parent
+    return o
+def base(o): return o.name.split(".")[0]
+used = set()
+# houses
+houses = []
+for k, s in enumerate(SPEC["buildings"]):
+    hs = [o for o in objs if top(o).name == "root-" + s["id"]]
+    hx, hy = pol(R_HOUSE, ANG[k])
+    used.update(hs); buf.add("house:" + s["id"], hs, Vector((hx, -hy, 0)))
+    houses.append({"id": s["id"], "x": hx, "y": -hy, "mesh": "house:" + s["id"]})
+# moving parts, each in its pivot space
+F = (13.6, 14.8, 2.6); C = (16.6, 11.2)
+def take(names, near=None, rad=99):
+    out = [o for o in objs if o not in used and base(o) in names and (near is None or math.hypot(o.matrix_world.translation.x - near[0], o.matrix_world.translation.y - near[1]) < rad)]
+    used.update(out); return out
+buf.add("ferris", take({"rim", "spoke", "hub"}), Vector((F[0], F[1], F[2])))
+cabs = take({"cab"}); cabins = []
+for c in cabs:
+    p = c.matrix_world.translation; col = c.material_slots[0].material.name[3:] if c.material_slots else "#e74c3c"
+    cabins.append({"x": p.x, "y": p.y, "z": p.z, "col": col})
+seen = set()
+for c in cabs:
+    col = c.material_slots[0].material.name[3:]
+    if col in seen: continue
+    seen.add(col); buf.add("cabin:" + col, [c], c.matrix_world.translation.copy())
+buf.add("carousel", take({"croof", "croofc", "ctop", "cpole", "horse"}, (C[0], C[1]), 2.0), Vector((C[0], C[1], 0)))
+buf.add("globe", take({"globe", "land"}, (0, 0), 2.0), Vector((0, 0, 2.2)))
+orbits = take({"orbit"}, (0, 0), 3.0)
+for k, o in enumerate(orbits): buf.add(f"orbit{k}", [o], Vector((0, 0, 2.2)))
+buf.add("static", [o for o in objs if o not in used])
+
+# prototypes: one car per colour and kind, one robot
+protos = sorted({(c["col"], c["bus"]) for c in CARS})
+for col, bus in protos:
+    before = set(bpy.context.scene.collection.objects)
+    CUR[0] = None; _car(0, 0, True, col, False, bus)
+    new = [o for o in set(bpy.context.scene.collection.objects) - before if o.type == "MESH"]
+    buf.add(f"car:{col}:{int(bus)}", new)
+    for o in new: bpy.data.objects.remove(o)
+before = set(bpy.context.scene.collection.objects)
+w = mat("eve", "#f6f8fb", 0.18); v = mat("visor", "#0b0f18", 0.1); e = mat("eye", "#6fd3ff", 0.2, 0, "#6fd3ff")
+ball("rb", w, 0, 0, 0.3, 0.11, 1, 1, 1.45); ball("rh", w, 0, 0, 0.5, 0.1, 1.05, 1.05, 0.78); ball("rv", v, 0.05, 0.05, 0.5, 0.07, 1, 1, 0.6)
+ball("re", e, 0.095, 0.06, 0.505, 0.017); ball("re", e, 0.06, 0.095, 0.505, 0.017)
+buf.add("robot", [o for o in set(bpy.context.scene.collection.objects) - before if o.type == "MESH"])
+
+man = {"format": "pos f32x3, normal snorm8x4, colour unorm8x4 (sRGB, emit/8), params unorm8x4 (rough, metal, flag*60, -)", "stride": 24,
+       "meshes": buf.meshes, "houses": houses, "robots": ROBOTS, "cars": CARS, "cabins": cabins,
+       "lights": [[l[0], l[1], l[2], l[3], l[4]] for l in NIGHT_LIGHTS],
+       "extra_slots": [[17.4, 2.6], [-2.6, -17.4], [2.6, 17.6]], "rings": {"plaza": R_PLAZA, "inner": R_IN, "house": R_HOUSE, "outer": R_OUT, "half": H}, "ferris": list(F), "carousel": [C[0], C[1]],
+       "vbytes": len(buf.v), "ibytes": len(buf.i)}
+open(os.path.join(OUTD, "city.bin"), "wb").write(bytes(buf.v) + bytes(buf.i))
+json.dump(man, open(os.path.join(OUTD, "city.json"), "w"), indent=0)
+print("DONE export", len(buf.v), len(buf.i), "robots", len(ROBOTS), "cars", len(CARS), "lights", len(NIGHT_LIGHTS))

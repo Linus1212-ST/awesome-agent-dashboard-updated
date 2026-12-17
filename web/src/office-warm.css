@@ -93,3 +93,6 @@
 .ow-town-bar .ow-chip-still { cursor: default; }
 .ow-town .ow-stage { cursor: grab; }
 .ow-town .ow-stage:active { cursor: grabbing; }
+/* 3D town (the owner, 2026-12-17: "B: Full 3D town in our engine"): a tag lifted above another keeps a thin leader to its house */
+.ow-tower-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--lead, 0px); background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(0, 0, 0, 0.35); transform: translateX(-1px); pointer-events: none; }
+.ow-town .ow-stage { cursor: grab; touch-action: none; }

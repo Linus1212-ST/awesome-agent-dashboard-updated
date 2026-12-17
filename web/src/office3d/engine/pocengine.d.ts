@@ -14,6 +14,11 @@ export class Engine {
      */
     add_font(tex: number, json: string): void;
     /**
+     * 3D mode: add a mesh (vertices 24 bytes each: pos f32 x3, normal snorm8 x4, colour unorm8 x4, params unorm8 x4;
+     * indices u32); returns its id
+     */
+    add_mesh(verts: Uint8Array | number[], idx: Uint32Array | number[]): number;
+    /**
      * add an RGBA texture (straight alpha); premultiplied and mip-mapped here
      */
     add_texture(w: number, h: number, data: Uint8Array | number[]): number;
@@ -31,8 +36,30 @@ export class Engine {
     free_texture(id: number): void;
     fx_names(): string;
     set_auto(on: boolean): void;
+    /**
+     * space mode bodies, 16 floats each, drawn in the order given (far first), in canvas pixels: type (0 planet, 1 star),
+     * kind (planet 0..10, star 0 white, 1 pulsar, 2 nursery, 3 remnant, 4 binary, 5 white dwarf, 6 yellow), centre x, y,
+     * half size, Q (half size / radius, planets), light xyz (view space), glow, fade, seed, beam axis xyz (pulsar), -
+     */
+    set_bodies(data: Float32Array | number[]): void;
+    /**
+     * 3D mode camera and light (mesh.wgsl struct U): view-projection 16, sun view-projection 16, eye xyz + time,
+     * sun direction + night, sun colour + shadow strength, sky ambient + exposure, ground ambient + fog density,
+     * fog colour + light count, then up to 64 lights (position + radius, colour + intensity)
+     */
+    set_cam3(data: Float32Array | number[]): void;
     set_fx(name: string, on: boolean): void;
+    /**
+     * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgba, glow, phase, -
+     */
+    set_inst3(data: Float32Array | number[]): void;
     set_mode(m: number): void;
+    /**
+     * space mode (mode 3, the Office galaxy feeling, the owner 2026-12-17: "upgrade our engine to have the same effect and
+     * feature to support at least this galaxy feeling"): the camera for the space pass, 16 floats: centre xyz, forward xyz,
+     * right xyz, up xyz, fov (tan of half the height), black hole scale, galaxy turn (rad), on (0 or 1)
+     */
+    set_space(data: Float32Array | number[]): void;
     /**
      * office scene: flat sprite list, 11 floats each: tex, cx, cy, half w, half h, rot, r, g, b, a, add (0/1); logical 1280 x 720
      */
@@ -61,6 +88,7 @@ export interface InitOutput {
     readonly __wbg_engine_free: (a: number, b: number) => void;
     readonly engine_act: (a: number, b: number, c: number, d: number) => void;
     readonly engine_add_font: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly engine_add_mesh: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_add_texture: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_add_texture_named: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly engine_backend: (a: number) => [number, number];
@@ -70,8 +98,12 @@ export interface InitOutput {
     readonly engine_free_texture: (a: number, b: number) => void;
     readonly engine_fx_names: (a: number) => [number, number];
     readonly engine_set_auto: (a: number, b: number) => void;
+    readonly engine_set_bodies: (a: number, b: number, c: number) => void;
+    readonly engine_set_cam3: (a: number, b: number, c: number) => void;
     readonly engine_set_fx: (a: number, b: number, c: number, d: number) => void;
+    readonly engine_set_inst3: (a: number, b: number, c: number) => void;
     readonly engine_set_mode: (a: number, b: number) => void;
+    readonly engine_set_space: (a: number, b: number, c: number) => void;
     readonly engine_set_sprites: (a: number, b: number, c: number) => void;
     readonly engine_setup_battle: (a: number, b: number, c: number) => [number, number];
     readonly engine_tex_id: (a: number, b: number, c: number) => number;
@@ -81,9 +113,10 @@ export interface InitOutput {
     readonly start: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___JsValue__core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__23: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_583a7de02948bba7___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__24: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__29: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__30: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent______true_: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

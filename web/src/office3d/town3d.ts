@@ -1,0 +1,213 @@
+// The town in real 3D on our engine (mode 4). The owner, 2026-12-17: "B: Full 3D town in our engine" (over the older
+// "A. 4 fixed angles (turn 90°)") and "Build as shown" for city v3: "spacing the building apart ... the garden the pond and
+// other amusement to full fill the emptiness", "maybe can add the globe in the middle for more fun", "no unused house".
+// The city is modelled in Blender (scripts/town/city3d: globe plaza, houses on a ring, avenues, ponds, gardens, rides,
+// river and harbour) and exported as meshes (public/town3d/city.bin + city.json). Here: a free camera (drag turns and
+// tilts, Shift or right drag pans, wheel or pinch zooms), cars on the rings and avenues, robots walking, the Ferris wheel,
+// the carousel and the globe turning, noon and night (lamps on), rain and snow. One house per project, nothing else.
+import type { Stage } from "./stage";
+import { styleOf, type Tod } from "./styles";
+export type TownFloor = { id: string; working: number; waits: number };
+export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
+export type Wx = "clear" | "rain" | "snow";
+export type { Tod };
+
+type M3 = { name: string; v0: number; nv: number; i0: number; ni: number; lo: number[]; hi: number[]; pivot: number[] };
+type Man = { meshes: M3[]; houses: { id: string; x: number; y: number; mesh: string }[]; robots: number[][];
+  cars: { x: number; y: number; ang: number; col: string; bus: boolean }[]; cabins: { x: number; y: number; z: number; col: string }[];
+  lights: [number, number, number, number, string][]; extra_slots: number[][]; rings: { plaza: number; inner: number; house: number; outer: number; half: number };
+  ferris: number[]; carousel: number[]; vbytes: number };
+const VW = 1280, VH = 720, INST = 24, FOV = 32 * Math.PI / 180;
+const base = "/town3d/";
+let assets: Promise<{ man: Man; bin: ArrayBuffer }> | null = null;
+
+// ---- small matrix helpers (column major, z up, WebGPU depth 0..1) ----
+type V3 = [number, number, number];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mul = (a: number[], b: number[]) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+const look = (eye: V3, at: V3, up: V3 = [0, 0, 1]) => { const z = norm(sub(eye, at)), x = norm(cross(up, z)), y = cross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1]; };
+const persp = (fov: number, a: number, n: number, f: number) => { const t = 1 / Math.tan(fov / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, f / (n - f), -1, 0, 0, n * f / (n - f), 0]; };
+const ortho = (h: number, n: number, f: number) => [1 / h, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, 1 / (n - f), 0, 0, 0, n / (n - f), 1];
+const xf = (m: number[], p: number[]) => [0, 1, 2, 3].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r] * (p[3] ?? 1));
+const trs = (x: number, y: number, z: number, rz = 0, ry = 0, s = 1) => { const cz = Math.cos(rz), sz = Math.sin(rz), cy = Math.cos(ry), sy = Math.sin(ry);
+  // R = Rz * Ry
+  return [cz * cy * s, sz * cy * s, -sy * s, 0, -sz * s, cz * s, 0, 0, cz * sy * s, sz * sy * s, cy * s, 0, x, y, z, 1]; };
+const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); };
+
+/** a mesh made here (rain streak, snow flake): boxes in the engine's vertex layout */
+function boxMesh(w: number, d: number, h: number, rgb: number[], emit: number) {
+  const v = new ArrayBuffer(24 * 24), dv = new DataView(v), idx: number[] = []; let k = 0;
+  const faces: [V3, V3[]][] = [[[0, 0, 1], [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]], [[0, 0, -1], [[-1, 1, -1], [1, 1, -1], [1, -1, -1], [-1, -1, -1]]],
+    [[1, 0, 0], [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]], [[-1, 0, 0], [[-1, 1, -1], [-1, -1, -1], [-1, -1, 1], [-1, 1, 1]]],
+    [[0, 1, 0], [[1, 1, -1], [-1, 1, -1], [-1, 1, 1], [1, 1, 1]]], [[0, -1, 0], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]]];
+  for (const [n, q] of faces) {
+    const b = k; for (const p of q) { const o = k * 24; dv.setFloat32(o, p[0] * w / 2, true); dv.setFloat32(o + 4, p[1] * d / 2, true); dv.setFloat32(o + 8, p[2] * h / 2, true);
+      [n[0], n[1], n[2], 0].forEach((c, j) => dv.setInt8(o + 12 + j, Math.round(c * 127)));
+      [...rgb.map((c) => Math.round(c * 255)), Math.round(emit / 8 * 255)].forEach((c, j) => dv.setUint8(o + 16 + j, c));
+      [200, 0, 0, 0].forEach((c, j) => dv.setUint8(o + 20 + j, c)); k++; }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  return { v: new Uint8Array(v), i: new Uint32Array(idx) };
+}
+
+export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<string, HTMLElement | null>) {
+  assets ??= Promise.all([fetch(base + "city.json").then((r) => r.json()), fetch(base + "city.bin").then((r) => r.arrayBuffer())]).then(([man, bin]) => ({ man, bin }));
+  const { man, bin } = await assets;
+  const eng = st.eng; eng.set_mode(4);
+  const id: Record<string, number> = {}, mesh: Record<string, M3> = {};
+  for (const m of man.meshes) { mesh[m.name] = m; id[m.name] = eng.add_mesh(new Uint8Array(bin, m.v0, m.nv * 24), new Uint32Array(bin, man.vbytes + m.i0, m.ni)); }
+  const rainM = boxMesh(0.012, 0.012, 0.32, [0.85, 0.9, 1], 0.6), snowM = boxMesh(0.05, 0.05, 0.05, [1, 1, 1], 1.2);
+  const rainId = eng.add_mesh(rainM.v, rainM.i), snowId = eng.add_mesh(snowM.v, snowM.i);
+  const R = man.rings;
+
+  // ---- houses: each project on its slot of the ring (its own house where the city has it, else the next free slot) ----
+  let T = towers;
+  const slots = [...man.houses.map((h) => ({ x: h.x, y: h.y, style: h.id })), ...man.extra_slots.map(([x, y]) => ({ x, y, style: "" }))];
+  const place = () => {
+    const used = new Set<number>(), at: { t: TownTower; style: string; x: number; y: number }[] = [];
+    T.forEach((t, i) => { const s = styleOf(t.id, i); let k = slots.findIndex((q, j) => q.style === s && !used.has(j)); if (k < 0) k = slots.findIndex((_, j) => !used.has(j)); if (k < 0) return; used.add(k); at.push({ t, style: mesh["house:" + s] ? s : "core", x: slots[k].x, y: slots[k].y }); });
+    return at;
+  };
+  let H = place();
+
+  // ---- camera: target, turn (yaw), tilt (pitch), distance ----
+  const hr = new Date().getHours();
+  const view = { tx: 0, ty: 0, tz: 0.8, yaw: -Math.PI / 4, pitch: 0.7, dist: 30, to: -Math.PI / 4, spin: null as null | { from: number; to: number; t0: number },
+    tod: (hr >= 6 && hr < 18 ? "noon" : "night") as Tod, wx: "clear" as Wx, aspect: VW / VH };
+  const HOME = { tx: 0, ty: 0, tz: 0.8, pitch: 0.7, dist: 30 }, WHOLE = { tx: 0, ty: 0, tz: 0, pitch: 0.9, dist: 58 };
+  const eyeOf = (): V3 => [view.tx + view.dist * Math.cos(view.pitch) * Math.cos(view.yaw), view.ty + view.dist * Math.cos(view.pitch) * Math.sin(view.yaw), view.tz + view.dist * Math.sin(view.pitch)];
+  let VP: number[] = [];
+  const proj = (p: V3) => { const c = xf(VP, [...p, 1]); return c[3] <= 0.01 ? null : [(c[0] / c[3] * 0.5 + 0.5) * VW, (0.5 - c[1] / c[3] * 0.5) * VH]; };
+  /** the ray under a point of the view (1280 x 720 units) */
+  const ray = (vx: number, vy: number) => {
+    const e = eyeOf(), f = norm(sub([view.tx, view.ty, view.tz], e)), r = norm(cross(f, [0, 0, 1])), u = cross(r, f), t = Math.tan(FOV / 2);
+    const nx = (vx / VW) * 2 - 1, ny = 1 - (vy / VH) * 2;
+    return { o: e, d: norm([f[0] + r[0] * nx * t * view.aspect + u[0] * ny * t, f[1] + r[1] * nx * t * view.aspect + u[1] * ny * t, f[2] + r[2] * nx * t * view.aspect + u[2] * ny * t] as V3) };
+  };
+  const ground = (vx: number, vy: number): V3 | null => { const { o, d } = ray(vx, vy); if (d[2] > -1e-3) return null; const s = -o[2] / d[2]; return [o[0] + d[0] * s, o[1] + d[1] * s, 0]; };
+  const clampView = () => { view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115, view.dist));
+    const lim = R.half; view.tx = Math.max(-lim, Math.min(lim, view.tx)); view.ty = Math.max(-lim, Math.min(lim, view.ty)); };
+
+  // ---- light: noon and night ----
+  const SUN = norm([-0.656, -0.349, 0.669]);
+  const lights = () => {
+    const out: number[] = [];
+    if (view.tod !== "night") return out;
+    for (const l of man.lights) { const c = hex(l[4]); out.push(l[0], l[1], l[2], Math.min(6, 1.0 + Math.sqrt(l[3]) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + l[3] / 250)); }
+    H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 4.5, 1, 0.72, 0.38, 1.4); });
+    return out.slice(0, 64 * 8);
+  };
+  const shadowVP = (() => { const c: V3 = [0, 0, 0], e: V3 = [SUN[0] * 60, SUN[1] * 60, SUN[2] * 60]; return mul(ortho(27, 1, 130), look(e, c, [0, 0, 1])); })();
+
+  // ---- what moves ----
+  const fr = (v: number) => v - Math.floor(v);
+  const cars = man.cars.map((c, k) => {
+    const r = Math.hypot(c.x, c.y), th = Math.atan2(c.y, c.x), kind = Math.abs(r - (R.outer + 0.4)) < 0.5 ? "outer" : Math.abs(r - (R.inner - 0.4)) < 0.5 ? "inner" : "ave";
+    return { ...c, r, th, kind, mesh: id[`car:${c.col}:${c.bus ? 1 : 0}`], sp: (c.bus ? 0.9 : 1.4) * (0.8 + 0.4 * fr(Math.sin(k * 7.3) * 99)), ph: k * 1.7 };
+  });
+  const robots = man.robots.map((p, k) => ({ x: p[0], y: p[1], ph: k * 2.1, r: 0.25 + 0.2 * fr(Math.sin(k * 3.1) * 77) }));
+  const drops = Array.from({ length: 700 }, (_, i) => ({ x: fr(Math.sin(i * 12.9898) * 43758.5) * 2 - 1, y: fr(Math.sin(i * 78.233) * 24634.6) * 2 - 1, z: fr(Math.sin(i * 3.7) * 9173.1), s: 0.7 + fr(Math.sin(i * 1.3) * 5531.7) * 0.6 }));
+
+  let raf = 0, alive = true;
+  const frame = (now: number) => {
+    if (!alive) return;
+    const t = now / 1000;
+    if (view.spin) { const u = Math.min(1, (now - view.spin.t0) / 450), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; view.yaw = view.spin.from + (view.spin.to - view.spin.from) * e; if (u >= 1) { view.yaw = view.spin.to; view.spin = null; } }
+    // the canvas draws at the screen's own pixels (the town is sharp at any size)
+    const cv = st.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(64, Math.min(2560, Math.round(cv.clientWidth * dpr))), Hh = Math.max(36, Math.min(1440, Math.round(cv.clientHeight * dpr)));
+    if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+    view.aspect = W / Hh;
+    const e = eyeOf();
+    VP = mul(persp(FOV, view.aspect, 0.3, 400), look(e, [view.tx, view.ty, view.tz]));
+    const night = view.tod === "night" ? 1 : 0;
+    const L = lights();
+    const fog = night ? [0.012, 0.016, 0.035] : [0.82, 0.71, 0.53];
+    const cam = [...VP, ...shadowVP, e[0], e[1], e[2], t, SUN[0], SUN[1], SUN[2], night,
+      ...(night ? [0.30, 0.36, 0.55, 0.55] : [1.25, 1.14, 0.98, 1]),
+      ...(night ? [0.07, 0.085, 0.16, 1] : [0.48, 0.52, 0.6, 1]),
+      ...(night ? [0.02, 0.025, 0.045, 0.004] : [0.26, 0.24, 0.2, 0.0015]),
+      fog[0], fog[1], fog[2], L.length / 8, ...L];
+    eng.set_cam3(new Float32Array(cam));
+    // instances, grouped by mesh
+    const I: number[] = [];
+    const put = (m: number | undefined, M: number[], tint = [1, 1, 1, 1], glow = 0, ph = 0) => { if (m === undefined) return; I.push(m, ...M, ...tint, glow, ph, 0); };
+    const ID = trs(0, 0, 0);
+    put(id.static, ID);
+    H.forEach((h, k) => { const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), [1, 1, 1, 1], at ? 1 : 0, k * 1.3); });
+    const [fx, fy, fz] = man.ferris; const fa = t * 0.12;
+    put(id.ferris, trs(fx, fy, fz, 0, fa));
+    for (const c of man.cabins) { const dx = c.x - fx, dz = c.z - fz, x = dx * Math.cos(fa) + dz * Math.sin(fa), z = -dx * Math.sin(fa) + dz * Math.cos(fa); put(id["cabin:" + c.col], trs(fx + x, c.y, fz + z)); }
+    put(id.carousel, trs(man.carousel[0], man.carousel[1], 0, t * 0.6));
+    put(id.globe, trs(0, 0, 2.2, t * 0.15));
+    for (let k = 0; k < 3; k++) put(id["orbit" + k], trs(0, 0, 2.2, t * (0.25 + 0.12 * k) * (k % 2 ? -1 : 1)));
+    // cars by mesh
+    const cm = [...cars].sort((a, b) => a.mesh - b.mesh);
+    for (const c of cm) {
+      if (c.kind === "ave") { const L0 = R.inner + 0.7, L1 = R.outer - 0.7, s = fr((t * c.sp / (L1 - L0) + c.ph) / 2) * 2, out = s < 1, d = L0 + (out ? s : 2 - s) * (L1 - L0);
+        const lane = out ? 0.2 : -0.2, nx = -Math.sin(c.th), ny = Math.cos(c.th);
+        put(c.mesh, trs(Math.cos(c.th) * d + nx * lane, Math.sin(c.th) * d + ny * lane, 0, c.th + (out ? 0 : Math.PI))); }
+      else { const th = c.th - t * c.sp / c.r; put(c.mesh, trs(Math.cos(th) * c.r, Math.sin(th) * c.r, 0, th - Math.PI / 2)); }
+    }
+    for (const r of robots) { const a = t * 0.5 + r.ph, x = r.x + Math.cos(a) * r.r, y = r.y + Math.sin(a) * r.r; put(id.robot, trs(x, y, 0.04 + 0.04 * Math.sin(t * 3 + r.ph), a + Math.PI / 2 + Math.PI / 4)); }
+    if (view.wx !== "clear") {
+      const snow = view.wx === "snow", span = Math.min(26, view.dist * 0.7);
+      for (const d of drops) { const z = fr(d.z - t * (snow ? 0.06 : 0.9) * d.s) * 14; const sw = snow ? Math.sin(t + d.x * 9) * 0.4 : 0;
+        put(snow ? snowId : rainId, trs(view.tx + d.x * span + sw, view.ty + d.y * span, z, 0, 0, snow ? 1 : 1)); }
+    }
+    eng.set_inst3(new Float32Array(I));
+    eng.frame(now, W, Hh);
+    // name tags above each house; a tag never sits on another (the owner's label rule, 2026-12-16: "invent the new way for
+    // the lanel display"): nearer and busier houses keep their place, the others step up above them, with a thin leader
+    const cw = cv.clientWidth || 1, chh = cv.clientHeight || 1, placed: number[][] = [];
+    const order = H.map((h) => { const m = mesh["house:" + h.style]; const top = proj([h.x, h.y, (m?.hi[2] ?? 2) + 0.5]), foot = proj([h.x, h.y, (m?.hi[2] ?? 2)]);
+      const busy = h.t.floors.reduce((a, f) => a + f.waits * 10 + f.working, 0), d = Math.hypot(h.x - e[0], h.y - e[1]); return { h, top, foot, key: -busy * 100 + d }; }).sort((a, b) => a.key - b.key);
+    for (const o of order) {
+      const el = tags[o.h.t.id]; if (!el) continue; const p = o.top;
+      if (!p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
+      const w = el.offsetWidth / cw * VW, hh = el.offsetHeight / chh * VH; let y = p[1];
+      for (let k = 0; k < 12; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
+      placed.push([p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]);
+      el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
+      const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+
+  const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); };
+  return {
+    set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id)) { T = next; H = place(); } },
+    /** the house under a point of the view (1280 x 720 units): the nearest box the ray enters */
+    hit: (vx: number, vy: number) => {
+      const { o, d } = ray(vx, vy); let best: string | null = null, bt = 1e9;
+      for (const h of H) { const m = mesh["house:" + h.style]; if (!m) continue;
+        const lo = [m.lo[0] + h.x - 0.3, m.lo[1] + h.y - 0.3, 0], hi = [m.hi[0] + h.x + 0.3, m.hi[1] + h.y + 0.3, m.hi[2] + 0.4]; let t0 = 0, t1 = 1e9, ok = true;
+        for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-6) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; continue; }
+          let u = (lo[a] - o[a]) / d[a], w = (hi[a] - o[a]) / d[a]; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) ok = false; }
+        if (ok && t0 < bt) { bt = t0; best = h.t.id; } }
+      return best; },
+    /** the door you can see, in view units: the house's foot on the side that faces the camera */
+    door: (tid: string) => { const h = H.find((x) => x.t.id === tid); if (!h) return null; const e = eyeOf(), dx = e[0] - h.x, dy = e[1] - h.y, l = Math.hypot(dx, dy) || 1;
+      const p = proj([h.x + dx / l * 1.25, h.y + dy / l * 1.25, 0.3]), q = proj([h.x + dx / l * 1.25, h.y + dy / l * 1.25, 0.8]); if (!p || !q) return null;
+      const hgt = Math.max(8, Math.abs(p[1] - q[1])); return { x: p[0] - hgt * 0.45, y: p[1] - hgt, w: hgt * 0.9, h: hgt }; },
+    /** a quarter turn, d = 1 right or -1 left (Q / E and the chips); returns the side the view now faces */
+    turn: (d: number) => { if (view.spin) return null; const from = view.yaw; view.to = from + d * Math.PI / 2; view.spin = { from, to: view.to, t0: performance.now() };
+      return ["North", "East", "South", "West"][((Math.round((view.to + Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4]; },
+    time: (tod: Tod) => { view.tod = tod; },
+    weather: (w: Wx) => { view.wx = w; },
+    state: () => ({ tod: view.tod, wx: view.wx }),
+    /** drag: move the target over the ground (view units) */
+    pan: (dx: number, dy: number) => { const a = ground(VW / 2, VH / 2), b = ground(VW / 2 - dx, VH / 2 - dy); if (a && b) { view.tx += b[0] - a[0]; view.ty += b[1] - a[1]; clampView(); } },
+    /** drag: turn and tilt round the target (the owner: "drag to change the angle view like the galaxy style") */
+    orbit: (dx: number, dy: number) => { view.spin = null; view.yaw -= dx * 0.006; view.pitch += dy * 0.005; clampView(); },
+    zoomAt: (f: number, vx: number, vy: number) => { const g0 = ground(vx, vy); view.dist /= f; if (g0) { const k = 1 - 1 / f; view.tx += (g0[0] - view.tx) * k; view.ty += (g0[1] - view.ty) * k; } clampView(); },
+    fit: () => go(WHOLE),
+    home: () => go(HOME),
+    stop: () => { alive = false; cancelAnimationFrame(raf); },
+  };
+}

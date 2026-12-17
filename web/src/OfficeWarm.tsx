@@ -307,53 +307,36 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
   const pick = (id: string) => { if (!sample && !dragged.current) onPick(id, doorOf(id)); };
   const tags = useRef<Record<string, HTMLElement | null>>({});
-  const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town").runTown>> | null>(null);
+  const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town3d").runTown3d>> | null>(null);
   const shape = towers.map((t) => t.id).join(",");
   const [side, setSide] = useState("North");
   const [tod, setTodHere] = useState<Tod>(todNow); // the same hour in the town and in the houses (office3d/styles.ts)
   useEffect(() => onTod((t) => { setTodHere(t); scene.current?.time(t); }), []);
   const [wx, setWx] = useState<"clear" | "rain" | "snow">("clear");
   const run = useMemo(() => async (st: Stage) => {
-    const { runTown } = await import("./office3d/town");
-    scene.current = await runTown(st, towers, tags.current);
+    // the town in real 3D (the owner, 2026-12-17: "B: Full 3D town in our engine"; city v3 "Build as shown")
+    const { runTown3d } = await import("./office3d/town3d");
+    scene.current = await runTown3d(st, towers, tags.current);
     scene.current.time(tod); scene.current.weather(wx);
     requestAnimationFrame(homeTown);
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
-  // Office fullscreen: the drawing lies under the head, the town bar and the note, so the whole town is fitted into the
-  // free room between them (--ow-top, --ow-bot: the room they take, in px from the Office's top and bottom)
-  const roomOf = () => {
-    const b = box.current, ow = b?.closest<HTMLElement>(".ow"); if (!b || !ow || !b.closest(".app.split.full")) return null;
-    const bar = b.querySelector<HTMLElement>(".ow-town-bar"), note = ow.querySelector<HTMLElement>(":scope > .ow-note"), r = ow.getBoundingClientRect();
-    const top = bar ? bar.getBoundingClientRect().bottom - r.top + 8 : 0, bot = note ? r.bottom - note.getBoundingClientRect().top + 8 : 0;
-    b.style.setProperty("--ow-top", top + "px"); b.style.setProperty("--ow-bot", bot + "px");
-    return { top: r.top + top, bottom: r.bottom - bot, left: r.left, right: r.right };
-  };
+  // Whole town (zoom out) or the close first view; a resize keeps the one in use (the 3D camera fills any frame)
   const kind = useRef<"home" | "fit">("home");
   const fitTown = () => { kind.current = "fit"; place(); };
   const homeTown = () => { kind.current = "home"; place(); };
-  const place = () => {
-    const s = scene.current; if (!s) return; s.fit();
-    const room = roomOf(), cv = box.current?.querySelector("canvas"); if (!room || !cv) { if (kind.current === "home") s.home(); return; }
-    const c = cv.getBoundingClientRect(), k = VIEW_W / c.width;
-    const x0 = (Math.max(c.left, room.left) - c.left) * k, x1 = (Math.min(c.right, room.right) - c.left) * k;
-    const y0 = (Math.max(c.top, room.top) - c.top) * k, y1 = (Math.min(c.bottom, room.bottom) - c.top) * k;
-    if (x1 <= x0 || y1 <= y0) return;
-    const f = Math.min(1, (x1 - x0) / VIEW_W, (y1 - y0) / VIEW_H);
-    if (kind.current === "home") { s.home(); s.pan((x0 + x1) / 2 - VIEW_W / 2, (y0 + y1) / 2 - VIEW_H / 2); return; }
-    if (f < 0.999) s.zoomAt(f, VIEW_W / 2, VIEW_H / 2);
-    s.pan((x0 + x1) / 2 - VIEW_W / 2, (y0 + y1) / 2 - VIEW_H / 2);
-  };
+  const place = () => { const s = scene.current; if (!s) return; if (kind.current === "home") s.home(); else s.fit(); };
   useLayoutEffect(() => {
     const b = box.current; if (!b || sample) return;
     let last = "";
-    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; roomOf(); requestAnimationFrame(place); } });
+    const ro = new ResizeObserver(() => { const ow = b.closest(".ow"), key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), ow?.querySelector(":scope > .ow-head")?.clientHeight].join(); if (key !== last) { last = key; requestAnimationFrame(place); } });
     ro.observe(b); const head = b.closest(".ow")?.querySelector(":scope > .ow-head"); if (head) ro.observe(head);
     return () => ro.disconnect();
   }, [sample]);
-  // the city-builder moves (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night"):
-  // Q / E or the chips turn a quarter, T noon or night, W clear, rain or snow, drag pans, wheel or pinch zooms
+  // the moves (the owner, 2026-12-17: "how about drag to change the angle view like the galaxy style?", picked "B: Full 3D
+  // town in our engine"): drag turns and tilts, Shift or right drag pans, wheel or pinch zooms, two fingers pan;
+  // Q / E or the chips still turn a quarter, T noon or night, W clear, rain or snow
   const turn = (d: number) => { const s = scene.current?.turn(d); if (s) setSide(s); };
   const nextTod = () => setTod(todNow() === "noon" ? "night" : "noon");
   const nextWx = () => setWx((v) => { const n = v === "clear" ? "rain" : v === "rain" ? "snow" : "clear"; scene.current?.weather(n); return n; });
@@ -368,14 +351,17 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
   }, [sample]);
   const dragged = useRef(false), pts = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
   const unit = () => { const r = box.current?.querySelector("canvas")?.getBoundingClientRect(); return r ? { r, k: VIEW_W / r.width } : null; };
-  const down = (e: React.PointerEvent) => { pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
+  const panMode = useRef(false);
+  const down = (e: React.PointerEvent) => { pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; panMode.current = e.shiftKey || e.button === 2; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const move = (e: React.PointerEvent) => {
     const was = pts.current.get(e.pointerId), u = unit(); if (!was || !u) return;
-    if (pts.current.size >= 2) { pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.k); pinch.current = d; dragged.current = true; return; }
+    if (pts.current.size >= 2) { const [a0, b0] = [...pts.current.values()]; pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.k); pinch.current = d; dragged.current = true;
+      scene.current?.pan(((a[0] + b[0]) - (a0[0] + b0[0])) / 2 * u.k, ((a[1] + b[1]) - (a0[1] + b0[1])) / 2 * u.k); return; }
     const dx = e.clientX - was[0], dy = e.clientY - was[1]; if (!dragged.current && Math.abs(dx) + Math.abs(dy) < 6) return;
     if (!dragged.current) { dragged.current = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }
-    scene.current?.pan(dx * u.k, dy * u.k); pts.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (panMode.current || e.shiftKey) scene.current?.pan(dx * u.k, dy * u.k); else scene.current?.orbit(dx, dy);
+    pts.current.set(e.pointerId, [e.clientX, e.clientY]);
   };
   const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = 0; setTimeout(() => { if (!pts.current.size) dragged.current = false; }, 0); };
   useEffect(() => {
@@ -384,7 +370,7 @@ function Town({ towers, onPick, sample = false, onGalaxy }: { towers: Tower[]; o
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, [sample]);
   return (
-    <div ref={box} className="ow-fill ow-town" data-tod={tod} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {!sample && (
         <div className="ow-town-bar" role="toolbar" aria-label="Town view">
           <button className="ow-chip" title="Turn left 90° (Q)" onClick={() => turn(-1)}>⟲ Turn</button>
