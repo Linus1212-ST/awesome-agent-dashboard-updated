@@ -96,3 +96,28 @@
 /* 3D town (the owner, 2026-12-17: "B: Full 3D town in our engine"): a tag lifted above another keeps a thin leader to its house */
 .ow-tower-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--lead, 0px); background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(0, 0, 0, 0.35); transform: translateX(-1px); pointer-events: none; }
 .ow-town .ow-stage { cursor: grab; touch-action: none; }
+/* The building's corner (the owner, 2026-12-17: pick C "Bare: title + ≡ menu", "do the same with building screen"): ≡ and
+   ‹ the project's name, in the house's own chip look (cream at noon, dark at night, like ☀ Noon and ? Key) */
+.ow-head-c { flex-wrap: nowrap; }
+.ow-head-c .ow-cm { position: relative; }
+.ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t { font: inherit; font-weight: bold; border: 2px solid currentColor; border-radius: 999px; min-height: 36px; cursor: pointer;
+  background: rgba(255, 250, 240, 0.92); color: #1a1a1a; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.ow-head-c .ow-cm-b { width: 44px; padding: 0; font-size: 1.1rem; position: relative; }
+.ow-head-c .ow-cm-t { padding: 0 0.9rem; font-size: 1rem; text-align: left; }
+.ow-head-c .ow-cm-b i { position: absolute; right: -7px; top: -7px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--ow-wait); color: #fff; font: bold 12px/20px Tahoma, sans-serif; font-style: normal; }
+.ow:has(.ow-hdbox.night) .ow-head-c .ow-cm-b, .ow:has(.ow-hdbox.night) .ow-head-c .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
+.ow-head-c .ow-cm-p { position: absolute; left: 0; top: calc(100% + 8px); z-index: 20; width: 280px; padding: 0.3rem 0.8rem; background: var(--ow-card); color: var(--ow-ink);
+  border: 2px solid var(--ow-line); border-radius: 16px; box-shadow: 0 6px 18px rgba(120, 60, 20, 0.25); font-size: 0.9rem; line-height: 2; }
+.ow:has(.ow-hdbox.night) .ow-head-c .ow-cm-p { background: rgba(10, 15, 30, 0.95); color: #f0f0f0; border-color: rgba(240, 240, 240, 0.5); }
+.ow:has(.ow-hdbox.night) .ow-head-c .ow-cm-p .muted { color: #c8c8d0; }
+.ow-head-c .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; border-top: 1px solid var(--ow-line); }
+.ow-head-c .ow-cm-r:first-child { border-top: 0; }
+.ow-head-c .ow-cm-p button { font: inherit; font-weight: bold; border: 2px solid currentColor; border-radius: 999px; background: none; color: inherit; padding: 0 0.8rem; cursor: pointer; min-height: 32px; }
+.ow-head-c .ow-cm-hold { background: var(--ow-wait); color: #fff; font-weight: bold; border-radius: 999px; padding: 0 0.5rem; }
+.ow-head-c .ow-panel { position: absolute; left: 0; top: calc(100% + 8px); z-index: 20; width: min(640px, calc(100vw - 40px)); max-height: 70vh; overflow: auto; }
+/* the corner keeps the size of the house's own chips (☀ Noon, ? Key), not the page's 30 px body */
+.ow-head-c { font-size: 16px; }
+.ow-head-c .ow-cm-b { width: 40px; min-height: 36px; font-size: 18px; }
+.ow-head-c .ow-cm-t { font-size: 17px; min-height: 36px; }
+.ow-head-c .ow-cm-p { font-size: 15px; line-height: 2.1; width: 260px; }
+.ow-head-c .ow-cm-r b, .ow-head-c .ow-cm-r > span { white-space: nowrap; }

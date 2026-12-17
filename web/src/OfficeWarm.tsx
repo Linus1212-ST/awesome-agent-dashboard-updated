@@ -104,20 +104,56 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
 }
 
 /** Wait for you: every open item, with big Answer / Approve. */
+function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan[]; onClose: () => void }) {
+  return (
+    <div className="ow-panel" role="dialog" aria-label="What waits for you">
+      <div className="ow-panel-head"><b>What waits for you</b><button onClick={onClose}>Close</button></div>
+      {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
+        <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
+    </div>
+  );
+}
 function Waits({ items, plans }: { items: InboxItem[]; plans: Plan[] }) {
   const [open, setOpen] = useState(false);
   if (!items.length) return <span className="ow-chip ow-calm" data-waits="0">Nothing waits</span>;
   return (
     <>
       <button className="ow-chip ow-wait" data-waits={items.length} onClick={() => setOpen(!open)}>{items.length} waiting for you</button>
+      {open && <WaitsPanel items={items} plans={plans} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The bare corner (the owner's pick C, 2026-12-17: "Bare: title + ≡ menu", note "do the same with building screen"): only ≡
+ * and the title show; ≡ opens the theme switch, the counts and what waits for you; a dot on ≡ counts what waits. */
+export function OfficeMenu({ items, plans, stats, theme, onTheme }: { items: InboxItem[]; plans: Plan[]; stats: ([string, string] | [string, string, string])[];
+  theme?: "town" | "galaxy"; onTheme?: (t: "town" | "galaxy") => void }) {
+  const [open, setOpen] = useState(false), [waits, setWaits] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setOpen(false); box.current?.querySelector<HTMLElement>(".ow-cm-b")?.focus(); } };
+    document.addEventListener("pointerdown", off); document.addEventListener("keydown", esc, true);
+    box.current?.querySelector<HTMLElement>(".ow-cm-p button")?.focus();
+    return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  const n = items.length;
+  return (
+    <div className="ow-cm" ref={box} data-waits={n}>
+      <button className="ow-cm-b" aria-expanded={open} aria-haspopup="true" aria-label={n ? `Office menu, ${n} waiting for you` : "Office menu"} title="Theme, counts and what waits for you"
+        onClick={() => setOpen(!open)}>≡{n > 0 && <i>{n}</i>}</button>
       {open && (
-        <div className="ow-panel" role="dialog" aria-label="What waits for you">
-          <div className="ow-panel-head"><b>What waits for you</b><button onClick={() => setOpen(false)}>Close</button></div>
-          {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
-            <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
+        <div className="ow-cm-p" role="menu" aria-label="Office menu">
+          {onTheme && <div className="ow-cm-r"><span>Theme</span><span className="ow-cm-seg">{(["town", "galaxy"] as const).map((t) =>
+            <button key={t} aria-pressed={theme === t} onClick={() => { setOpen(false); onTheme(t); }}>{t === "town" ? "Town" : "Galaxy"}</button>)}</span></div>}
+          {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
+          <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">HOLD {n}</span> waiting for you</span><button onClick={() => { setOpen(false); setWaits(true); }}>Open</button></>
+            : <span className="muted">Nothing waits</span>}</div>
         </div>
       )}
-    </>
+      {waits && <WaitsPanel items={items} plans={plans} onClose={() => setWaits(false)} />}
+    </div>
   );
 }
 
@@ -265,8 +301,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   if (w.at === "town" && theme === "galaxy") {
     return zoom(
       <div className="ow" data-office="town" data-theme="galaxy">
-        {header(open, [["Projects", String(towers.length)], ["Plans", String(plans.length)]])}
-        <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} onTown={() => setTheme("town")}
+        <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []}
+          menu={<OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
       </div>
     );
@@ -289,7 +325,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
     const pxp = sumXp(tower.plans);
     return zoom(
       <div className="ow" data-office="building" data-project={tower.id}>
-        {header(open.filter((x) => tower.plans.some((p) => p.id === x.planId)), [["Lv", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]])}
+        <div className="ow-head ow-head-c">
+          <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
+            stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
+          <button className="ow-cm-t" title="Back to the town" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹ </span>{tower.name}</button>
+        </div>
         <House hid={styleOf(tower.id, towers.indexOf(tower))} name={tower.name} steps={steps ?? []} ago={ago}
           floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
           onPick={(f) => go({ at: "floor", project: tower.id, plan: f.plan.id, view: "office" })} />

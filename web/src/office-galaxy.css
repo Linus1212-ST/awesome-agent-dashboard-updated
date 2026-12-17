@@ -133,3 +133,27 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx-nav-h { flex-wrap: wrap; } .gx-nav-h b { flex: 1; }
 .gx-nav-lv { order: 3; flex: 1 1 100%; white-space: normal; overflow: visible; }
 .gx[data-wide="false"][data-nav="open"] .gx-card { display: none; }
+/* The corner (the owner's pick C, 2026-12-17: "C. Bare: title + ≡ menu"): only ≡ and the place's title; the theme switch, the
+   counts and what waits for you sit in the ≡ menu, in the galaxy's glass look */
+.gx-wrap { position: relative; }
+.gx-menu { position: absolute; left: 16px; top: 10px; z-index: 9; }
+.gx .gx-where { left: 66px; }
+.gx-menu .ow-cm-b { width: 40px; height: 36px; padding: 0; font: 600 20px Bahnschrift, Tahoma, sans-serif; color: #e8f4ff; background: rgba(6, 14, 32, 0.8); border: 1px solid rgba(111, 231, 255, 0.45);
+  border-radius: 0; cursor: pointer; position: relative; }
+.gx-menu .ow-cm-b:hover, .gx-menu .ow-cm-b:focus-visible, .gx-menu .ow-cm-b[aria-expanded="true"] { border-color: #6fe7ff; background: #0f3a55; outline: none; }
+.gx-menu .ow-cm-b i { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: #ffcf4a; color: #1a1300; font: 700 12px/18px Tahoma, sans-serif; font-style: normal; }
+.gx-menu .ow-cm-p { position: absolute; left: 0; top: 44px; width: 280px; padding: 6px 12px; background: rgba(4, 12, 30, 0.95); border: 1px solid rgba(111, 231, 255, 0.45); color: #e8f4ff;
+  font: 15px/1.9 Bahnschrift, Tahoma, sans-serif; box-shadow: 0 0 30px rgba(111, 231, 255, 0.18); }
+.gx-menu .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid rgba(111, 231, 255, 0.14); }
+.gx-menu .ow-cm-r:first-child { border-top: 0; }
+.gx-menu .ow-cm-r .muted { color: #93aecb; }
+.gx-menu .ow-cm-p button { background: rgba(6, 14, 32, 0.85); border: 1px solid rgba(111, 231, 255, 0.4); color: #e8f4ff; font: inherit; font-size: 14px; line-height: 1.4; padding: 3px 10px; border-radius: 0; cursor: pointer; }
+.gx-menu .ow-cm-p button[aria-pressed="true"] { background: #0f3a55; border-color: #6fe7ff; }
+.gx-menu .ow-cm-p button:focus-visible { outline: 2px solid #6fe7ff; }
+.gx-menu .ow-cm-hold { background: #ffcf4a; color: #1a1300; font-weight: 700; padding: 1px 7px; letter-spacing: 0.04em; }
+.gx-menu .ow-panel { position: absolute; left: 0; top: 44px; width: min(640px, calc(100vw - 40px)); max-height: 70vh; overflow: auto; z-index: 10; }
+.gx[data-wide="false"] .gx-where { font-size: 15px; top: 18px; }
+/* narrow: the read-out sits under the title line; in fullscreen the title wraps before the Leave chip */
+.gx[data-wide="false"] .gx-mvhud { top: 52px; left: 16px; }
+.app.split.full .gx[data-wide="false"] .gx-where { right: 196px; line-height: 1.3; }
+.app.split.full .gx[data-wide="false"] .gx-mvhud { top: 72px; }

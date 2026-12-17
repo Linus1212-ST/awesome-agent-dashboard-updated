@@ -1,7 +1,7 @@
 // The Office's galaxy theme (the owner, 2026-12-17: "look good, now create this theme into my office to use as galaxy
 // theme, and I want the free movement camera"). It takes the town's place on the first level; a planet's card opens its
 // floor, a project system's card walks into its building (the same Office levels). Scene: office3d/galaxy.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readRunsSince, useAllSteps, type InboxItem, type Plan, type Run } from "./data";
 import { isOpen, type Tower } from "./office3d/model";
 import type { GData, GPlan, Galaxy } from "./office3d/galaxy";
@@ -39,8 +39,8 @@ export function galaxyData(towers: Tower[], runs: Run[], live: Run[], inbox: Inb
   return { plans, projects: towers.map((t) => ({ id: t.id, name: t.name })), window: `last ${DAYS} days` };
 }
 
-export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, onTown }: { towers: Tower[]; plans: Plan[]; live: Run[]; inbox: InboxItem[];
-  onFloor: (project: string, plan: string) => void; onBuilding: (project: string) => void; onTown: () => void }) {
+export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu }: { towers: Tower[]; plans: Plan[]; live: Run[]; inbox: InboxItem[];
+  onFloor: (project: string, plan: string) => void; onBuilding: (project: string) => void; menu: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), scene = useRef<Galaxy | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [err, setErr] = useState("");
@@ -68,20 +68,10 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, onTown }:
     return () => { gone = true; scene.current?.stop(); scene.current = null; };
   }, [ready]);
   useEffect(() => { if (data) scene.current?.set(data); }, [data]);
-  // Office fullscreen (81fb745, the owner: "I want the full background apply to the full screen"): the galaxy lies under
-  // the whole Office like the town; its own labels and card start under the head and the theme bar (--gx-top)
-  useEffect(() => {
-    const b = box.current, ow = b?.closest<HTMLElement>(".ow"); if (!b || !ow) return;
-    const fit = () => { const bar = ow.querySelector<HTMLElement>(".gx-bar"); const full = !!b.closest(".app.split.full");
-      b.style.setProperty("--gx-top", full && bar ? `${Math.round(bar.getBoundingClientRect().bottom - ow.getBoundingClientRect().top + 8)}px` : "0px"); };
-    fit(); const ro = new ResizeObserver(fit); ro.observe(ow); return () => ro.disconnect();
-  }, []);
   return (
     <div className="ow-fill gx-wrap">
-      <div className="ow-town-bar gx-bar" role="toolbar" aria-label="Office theme">
-        <button className="ow-chip" onClick={onTown} title="Back to the town theme">Town theme</button>
-        <span className="ow-chip ow-chip-still">✦ Galaxy</span>
-      </div>
+      {/* the corner: ≡ and the place's title only (the owner's pick C, 2026-12-17) */}
+      <div className="gx-menu">{menu}</div>
       <div className="gx" ref={box} data-theme="galaxy">{!data && !err && <p className="gx-wait">Reading the runs of the {`last ${DAYS} days`}</p>}</div>
       {err && <p className="bad small">The galaxy could not start: {err}</p>}
     </div>
