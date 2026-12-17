@@ -1,5 +1,7 @@
 // The galaxy theme's shaders (the owner, 2026-12-17: "look good, now create this theme into my office to use as galaxy theme"),
 // taken as they are from the approved preview cc/dashboard/frontend-design-preview/mission-control/mission-control-v6.html.
+// The ray-traced black hole left the galaxy centre (the owner, 2026-12-17: "each system is separate from the blackhole, not
+// blackhole at the center"); it is now the done system's centre, drawn from phenomena.ts. GALFS draws one far galaxy.
 /* eslint-disable */
 export const NOISE = `
 float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -30,20 +32,7 @@ vec3 galaxy(vec3 ro,vec3 rd){vec3 c=vec3(0);
  return c;}
 vec3 space(vec3 ro,vec3 rd){return sky(rd)+galaxy(ro,rd);}
 void main(){vec2 uv=(gl_FragCoord.xy-.5*R)/R.y*2.;vec3 rd=normalize(F+(uv.x*RT+uv.y*UP)*FOV);
- vec3 Cb=C/BS;vec3 col=vec3(0);float tr=1.;vec3 rd0=rd;float b=dot(Cb,rd),c=dot(Cb,Cb)-400.,ds=b*b-c;vec3 ro=C;
- if(ds>0.&&-b-sqrt(ds)>0.){vec3 p=Cb+rd*(-b-sqrt(ds)),v=rd;vec3 cr=cross(p,v);float h2=dot(cr,cr);
-  for(int i=0;i<300;i++){float r=length(p);if(r<1.){tr=0.;break;}
-   float dt=clamp(.075*r,.015,.7);vec3 pp=p;v+=-1.5*h2*p/pow(r,5.)*dt;p+=v*dt;
-   if(pp.y*p.y<0.){vec3 q=mix(pp,p,pp.y/(pp.y-p.y));float rr=length(q.xz);
-    if(rr>2.3&&rr<10.){float a=T*pow(rr,-1.5)*1.6;vec2 qq=mat2(cos(a),-sin(a),sin(a),cos(a))*q.xz;
-     float n=f2(qq*1.4)*.55+f2(vec2(rr*4.,rr*.5)+qq*.35)*.45;float st=.75+.25*sin(rr*7.+n*9.+f2(qq*3.)*4.);
-     float dens=smoothstep(2.3,2.9,rr)*smoothstep(10.,5.,rr)*(.25+1.1*n*st);float tp=pow(2.3/rr,.85);
-     vec3 base=mix(vec3(.9,.25,.05),vec3(1.,.8,.5),smoothstep(.3,.8,tp))+vec3(.5,.5,.55)*pow(tp,3.);
-     vec3 ov=normalize(vec3(-q.z,0.,q.x))*sqrt(.5/rr);float g=1.+dot(ov,-normalize(v))*1.35;
-     col+=tr*base*dens*pow(max(g,.15),3.)*4.2*tp*tp;tr*=1.-clamp(dens*.8,0.,1.);}}
-   if(r>20.5&&dot(p,v)>0.)break;if(tr<.01)break;}
-  rd=normalize(v);}
- col+=tr*(sky(rd)+galaxy(C,rd0));col=1.-exp(-col*1.5);gl_FragColor=vec4(pow(col,vec3(.92)),1.);}`;
+ vec3 col=space(C,rd);col=1.-exp(-col*1.5);gl_FragColor=vec4(pow(col,vec3(.92)),1.);}`;
 export const QVS = `attribute vec2 a;uniform vec2 R,P;uniform float S;varying vec2 q;void main(){q=a;gl_Position=vec4((P+a*S)/R*2.-1.,0.,1.);}`;
 export const PHFS = `precision highp float;varying vec2 q;uniform float TY,T,SEED;uniform vec3 COL;uniform vec2 AX;uniform float AXZ,FADE;${NOISE}
 vec3 pt(vec2 u,float s){float r2=dot(u,u);return vec3(exp(-r2/(s*s))*2.+s*s*.6/(r2+s*s*.6));}
@@ -128,3 +117,12 @@ void main(){vec2 u=q*Q;float r2=dot(u,u);vec4 o=vec4(0.);vec3 at=atmC();
  else{float r=sqrt(r2);vec3 nn=normalize(vec3(u,0.));float w=max(dot(nn,L)*.6+.4,0.);float h=exp(-(r-1.)*12.)*(.25+.9*GLOW)*w;o+=vec4(at*h,h*.6);}
  if(rg.a>0.)o=rg+o*(1.-rg.a);
  gl_FragColor=o*FADE;}`;
+
+/** One far galaxy as a picture on a quad: a spiral (or elliptical) seen at its tilt; ANG turns it, INC squashes it. */
+export const GALFS = `precision highp float;varying vec2 q;uniform float ANG,INC,SEED,FADE,ELL;${NOISE}
+void main(){float c=cos(ANG),s=sin(ANG);vec2 u=mat2(c,-s,s,c)*q;u.y/=max(INC,.12);float r=length(u),a=atan(u.y,u.x);vec3 col;
+ if(ELL>.5){col=vec3(1.,.82,.62)*(exp(-r*5.)*1.2+exp(-r*12.)*1.5)*(.85+.3*f2(u*6.+SEED));}
+ else{float ph=a-log(max(r,.02)/.9)*2.6+SEED;float arm=pow(.5+.5*cos(2.*ph+f2(u*3.+SEED)*1.6),3.);float n=f2(u*5.+SEED),n2=f2(u*13.+SEED*2.);
+  float fall=exp(-r*3.2)*smoothstep(1.,.55,r);float dust=smoothstep(.45,.75,f2(u*8.+ph))*(.4+.6*arm);
+  col=(mix(vec3(.35,.5,1.),vec3(1.,.45,.7),smoothstep(.62,.8,n2)*arm)*(arm*.9+.08)*(.5+n)+vec3(1.,.8,.55)*exp(-r*9.)*2.)*fall*(1.-dust*.6)+vec3(1.,.6,.8)*pow(n2,6.)*arm*fall*5.;}
+ col*=smoothstep(1.,.8,length(q))*FADE;gl_FragColor=vec4(col,max(col.r,max(col.g,col.b)));}`;
