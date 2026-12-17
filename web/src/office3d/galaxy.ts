@@ -10,8 +10,8 @@
 // "Keep two views", "Build into the Office"): no hub at the centre; each system sits alone in the disk, above or below it,
 // round its own centre phenomenon (phenomena.ts); far galaxies along filaments hold all 31 phenomena, one each.
 // Drawn with plain WebGL: our engine (stage.ts) draws sprites only and has no shader of its own for the ray-traced hole.
-// Free camera: drag looks round, W A S D or the arrows move, R and F go up and down, the wheel or a pinch flies forward
-// and back, Shift goes fast; a tap on a system flies to it. Tags follow the owner's tag rule (lessons/CORE.md): at most
+// Movement (the owner's picks B and D, 2026-12-17): Drone, the arrows rise, fall and turn, W A S D fly level, R F tilt, the
+// horizon stays level, a held key speeds up; the Navigator panel (map, compass, Prev Next In Out) hides at the side until asked. Tags follow the owner's tag rule (lessons/CORE.md): at most
 // 6 words, in two columns outside the scene with leader lines, each a button; all, alerts or off; search, hide, pin.
 import { BGFS, GALFS, PFS, QVS } from "./galaxyShaders";
 import { PH as PHS, PHI, PICKS, PICK_WHY, phenomenaGL } from "./phenomena";
@@ -79,12 +79,25 @@ const HTML = `
 <div class="gx-where"></div>
 <div class="gx-card" hidden></div>
 <div class="gx-readout" aria-live="polite" hidden></div>
-<div class="gx-hint">Drag to look · W A S D or arrows fly · R F up and down · wheel or pinch forward · Shift fast · tap a system to fly there · Esc back to the galaxy</div>
+<div class="gx-hint">↑ ↓ rise, fall · ← → turn · W A S D fly · R F tilt · hold to speed up · Shift fast · drag look · M navigator · tap a system to fly there</div>
 <div class="gx-ctl" role="toolbar" aria-label="Galaxy view">
  <button data-b="status">By status</button><button data-b="project">By project</button><button data-b="galaxy">Galaxy</button>
  <button data-b="top">Top</button><button data-b="side">Side</button><button data-b="bottom">Bottom</button><button data-b="far">Far galaxies</button><button data-b="pause">Pause</button><button data-b="tags">Tags: all</button><button data-b="panels">Panels</button>
 </div>
 <div class="gx-chips" aria-label="Every item in view"></div>
+<div class="gx-mvhud"></div>
+<div class="gx-stick" data-s="l"><i></i><span>RISE · TURN</span></div><div class="gx-stick" data-s="r"><i></i><span>FLY</span></div>
+<div class="gx-navw">
+ <aside class="gx-nav" id="gx-nav" aria-label="Navigator">
+  <div class="gx-nav-h"><b>NAVIGATOR</b><span class="gx-nav-lv"></span><button data-a="close" aria-label="Close the navigator">Close</button></div>
+  <div class="gx-mini-h"><span>TOP VIEW · HEIGHT</span><button data-a="scale">Map: home</button></div>
+  <canvas class="gx-mapc" aria-label="Map: tap a dot to fly there"></canvas>
+  <div class="gx-nav-row"><canvas class="gx-giz" aria-label="Compass: tap an end to look from that side"></canvas>
+   <div class="gx-navb"><button data-a="prev">◀ Prev</button><button data-a="next">Next ▶</button><button data-a="in">In</button><button data-a="out">Out</button></div></div>
+  <p class="gx-nav-k">Q E prev, next · Enter in · Backspace out · 1 to 9 a system · M close</p>
+ </aside>
+ <button class="gx-navtab" aria-controls="gx-nav" title="Navigator (M)"><b>▸</b>NAV</button>
+</div>
 <div class="gx-hud gx-l" hidden>
  <details open class="gx-pan gx-grow"><summary><h3>Tag manager<span class="gx-tcount"></span></h3></summary>
   <div class="gx-seg"><button data-m="all">All</button><button data-m="alerts">Alerts</button><button data-m="off">Off</button></div>
@@ -120,7 +133,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     rt = nrm(crs(fw, u0)); up = crs(rt, fw);
     bgl.uniform3f(B.u("C"), ...C.p); bgl.uniform3f(B.u("F"), ...fw); bgl.uniform3f(B.u("RT"), ...rt); bgl.uniform3f(B.u("UP"), ...up);
   };
-  const freeL = () => (wide && panels ? 372 : 0), freeR = () => (wide && (panels || cardOpen()) ? W - 372 : W);
+  const freeL = () => (wide && panels ? 404 : 0), tabL = () => freeL() + (wide && !panels ? 50 : 10), freeR = () => (wide && (panels || cardOpen()) ? W - 372 : W);
   const cardOpen = () => !root.querySelector<HTMLElement>(".gx-card")?.hidden;
   const cx = () => (freeL() + freeR()) / 2;
   const proj = (P0: V3): [number, number, number, number] => { const v = sub(P0, C.p); const z = dot(v, fw); const k = H / 2 / (Math.max(z, 0.01) * FOV); return [cx() + dot(v, rt) * k, H / 2 - dot(v, up) * k, z, k]; };
@@ -129,7 +142,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     const qd = DPR > 1 ? 0.55 : 0.8; bg.width = Math.round(W * DPR * qd); bg.height = Math.round(H * DPR * qd);
     for (const c of [orb, phc, pl, fx]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
     bgl.viewport(0, 0, bg.width, bg.height); bgl.uniform2f(B.u("R"), bg.width, bg.height); bgl.uniform1f(B.u("FOV"), FOV); bgl.uniform1f(B.u("BS"), BS);
-    root.dataset.wide = String(wide); measure();
+    root.dataset.wide = String(wide); root.dataset.touch = String(!wide || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches)); measure(); if (navOpen) navH = navP.offsetHeight;
   };
   // ---------- far galaxies: all 31 phenomena, one in each, plus plain ones, along three filaments in 3D ----------
   type Far = { c: V3; r: number; n: V3; seed: number; ell: boolean; ph?: string; pp: V3; x: number; y: number; z: number; k: number };
@@ -255,7 +268,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     }
     for (const t of tags) t.want = wanted(t);
     for (const c of Array.from(chips.children) as HTMLElement[]) { let on: boolean; if (c.dataset.sys) on = !focus; else { const p = plans.find((x) => x.id === c.dataset.id)!; on = !!focus && p.sys === focus && match(p); } c.style.display = on && mode !== "off" ? "" : "none"; }
-    q<HTMLElement>(".gx-where").innerHTML = focus ? `${esc(focus.label.toUpperCase())} <span>· ${PHI[focus.ph].n}</span>` : farF ? `${pnum(farF.ph!)} <span>· ${PHI[farF.ph!].n}</span>` : `GALAXY <span>· by ${view}</span>`;
+    q<HTMLElement>(".gx-where").innerHTML = focus ? `${esc(focus.label.toUpperCase())} <span>· ${PHI[focus.ph].n}</span>` : farF ? `${pnum(farF.ph!)} <span>· ${PHI[farF.ph!].n}</span>` : over ? `SUPERCLUSTER <span>· 31 far phenomena</span>` : `GALAXY <span>· by ${view}</span>`;
     btn("status").setAttribute("aria-pressed", String(view === "status")); btn("project").setAttribute("aria-pressed", String(view === "project"));
   }
   root.querySelectorAll<HTMLButtonElement>(".gx-seg button").forEach((b) => (b.onclick = () => setMode(b.dataset.m as typeof mode)));
@@ -269,17 +282,17 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   }
   function layoutTags(cen: number, sysL: number, sysR: number) {
     if (!wide) { for (const t of tags) t.el.classList.add("off"); return; }
-    const top = 56, bot = H - 96; const L: Tag[] = [], R: Tag[] = [];
+    const top = 56, bot = H - 96, botL = bot - (navOpen ? navH + 12 : 0); const L: Tag[] = [], R: Tag[] = [];
     for (const t of tags) { t.lv = t.want && t.vis ? 2 : 0; if (!t.lv) continue; const dx = t.x - cen; if (t.side === 0 || Math.abs(dx) > 24) t.side = dx < 0 ? -1 : 1; (t.side < 0 ? L : R).push(t); }
-    const room = bot - top, hgt = (t: Tag) => (t.lv === 2 ? t.hf : t.hc), hs = (l: Tag[]) => l.reduce((s, t) => s + hgt(t) + 6, 0);
+    const room = (l: Tag[]) => (l === L ? botL : bot) - top, hgt = (t: Tag) => (t.lv === 2 ? t.hf : t.hc), hs = (l: Tag[]) => l.reduce((s, t) => s + hgt(t) + 6, 0);
     const keep = (t: Tag) => !!t.plan && (pinned.has(t.plan.id) || t.plan === sel);
-    for (const [a, b] of [[L, R], [R, L]]) { a.sort((x, y) => Math.abs(x.x - cen) - Math.abs(y.x - cen)); let g = 0; while (a.length && hs(a) > room && hs(b) + hgt(a[0]) + 6 <= room && g++ < 99) { const m = a.shift()!; m.side = -m.side; b.push(m); } }
-    for (const a of [L, R]) { a.sort((x, y) => prio(x) - prio(y)); for (const t of a) { if (hs(a) <= room) break; if (!keep(t)) t.lv = 1; }
-      while (hs(a) > room) { const i = a.findIndex((t) => !keep(t)); if (i < 0) break; a[i].lv = 0; a.splice(i, 1); } }
+    for (const [a, b] of [[L, R], [R, L]]) { a.sort((x, y) => Math.abs(x.x - cen) - Math.abs(y.x - cen)); let g = 0; while (a.length && hs(a) > room(a) && hs(b) + hgt(a[0]) + 6 <= room(b) && g++ < 99) { const m = a.shift()!; m.side = -m.side; b.push(m); } }
+    for (const a of [L, R]) { a.sort((x, y) => prio(x) - prio(y)); for (const t of a) { if (hs(a) <= room(a)) break; if (!keep(t)) t.lv = 1; }
+      while (hs(a) > room(a)) { const i = a.findIndex((t) => !keep(t)); if (i < 0) break; a[i].lv = 0; a.splice(i, 1); } }
     for (const t of tags) { t.el.classList.toggle("off", !t.lv); t.el.classList.toggle("s", t.lv === 1); t.h = hgt(t); }
     shown = L.length + R.length; shortN = tags.filter((t) => t.lv === 1).length;
-    let lx = Math.max(freeL() + 10, sysL - LW - 26), rx = Math.min(freeR() - LW - 10, sysR + 26); if (rx < lx + LW + 12) { lx = freeL() + 10; rx = freeR() - LW - 10; }
-    placeColumn(L, lx, top, bot); placeColumn(R, rx, top, bot);
+    let lx = Math.max(tabL(), sysL - LW - 26), rx = Math.min(freeR() - LW - 10, sysR + 26); if (rx < lx + LW + 12) { lx = tabL(); rx = freeR() - LW - 10; }
+    placeColumn(L, lx, top, botL); placeColumn(R, rx, top, bot);
     for (const t of tags) { if (!t.lv) continue; const ex = t.side < 0 ? t.lx! + LW : t.lx!, ey = t.ly! + Math.min(t.h / 2, 14), bend = ex + (t.side < 0 ? 14 : -14); const o = t.plan ?? t.sys ?? t.far!;
       const on = o === sel || o === hl; ox.strokeStyle = on ? "#6fe7ff" : t.plan ? PC(t.plan.pi) : t.sys ? t.sys.col : "#c9d3e6"; ox.globalAlpha = on ? 1 : 0.42; ox.lineWidth = on ? 1.6 : 1;
       const dd = Math.hypot(bend - t.x, ey - t.y) || 1, rr = t.rr + 4; ox.beginPath(); ox.moveTo(t.x + (bend - t.x) / dd * rr, t.y + (ey - t.y) / dd * rr); ox.lineTo(bend, ey); ox.lineTo(ex, ey); ox.stroke();
@@ -298,10 +311,10 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     C.goal = { p: add(target, mul(back, dist)), yaw, pitch: pt };
   };
   const card = q<HTMLElement>(".gx-card");
-  function fly(s: Sys) { focus = s; sel = null; farF = null; held = true; const out: V3 = Math.hypot(s.pos[0], s.pos[2]) > 1 ? [s.pos[0], Math.hypot(s.pos[0], s.pos[2]) * 0.55, s.pos[2]] : sub(C.p, s.pos); flyTo(s.pos, Math.max(70, s.R * 3.4), undefined, out); refresh(); sysCard(s); }
-  function galaxy() { focus = null; sel = null; farF = null; held = false; card.hidden = true; flyTo([0, 0, 0], 470); refresh(); }
+  function fly(s: Sys) { focus = s; sel = null; farF = null; held = true; over = false; const out: V3 = Math.hypot(s.pos[0], s.pos[2]) > 1 ? [s.pos[0], Math.hypot(s.pos[0], s.pos[2]) * 0.55, s.pos[2]] : sub(C.p, s.pos); flyTo(s.pos, Math.max(70, s.R * 3.4), undefined, out); refresh(); sysCard(s); }
+  function galaxy() { focus = null; sel = null; farF = null; held = false; over = false; card.hidden = true; flyTo([0, 0, 0], 470); refresh(); }
   let farF: Far | null = null;
-  function flyFar(g: Far) { focus = null; sel = null; farF = g; held = true; flyTo(g.pp, g.r * 1.6); const p = PHI[g.ph!];
+  function flyFar(g: Far) { focus = null; sel = null; farF = g; held = true; over = false; flyTo(g.pp, g.r * 1.6); const p = PHI[g.ph!];
     card.hidden = false; card.innerHTML = `<button class="x">Close</button><p style="letter-spacing:.06em">FAR GALAXY</p><b class="t">${pnum(p.id)} ${esc(p.n)}</b><p>${esc(p.f)}</p><p>Real example: <span>${esc(p.ex)}</span>${p.k === "hypo" ? " (not yet seen in space)" : ""}</p><p><button class="go">Back to your galaxy</button></p>`;
     (card.querySelector(".x") as HTMLElement).onclick = () => { card.hidden = true; }; (card.querySelector(".go") as HTMLElement).onclick = galaxy; refresh(); }
   function goPlan(p: P) { if (!p.sys) return; select(p); }
@@ -325,7 +338,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   }
   let cardGL: ReturnType<typeof planetGL> | null = null;
   function select(p: P) {
-    if (!p.sys) return; focus = p.sys; sel = p; held = true;
+    if (!p.sys) return; focus = p.sys; sel = p; held = true; over = false;
     const ag = p.agents.slice(0, 8), live = p.agents.filter((a) => a.live).length;
     card.innerHTML = `<button class="x">Close</button><canvas width="280" height="280"></canvas><p>${p.cs} · ${esc(p.proj)}</p><b class="t">${esc(p.t)}</b>
      <p>Status <span style="color:${STC[p.state]}">${p.state}</span>, version <span>v${esc(p.v)}</span>, steps done <span>${p.sdone}</span></p>
@@ -343,13 +356,45 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     const me = cardGL; const dl = () => { if (sel !== p || cardGL !== me || gone) return; me.draw([{ sx: 140, sy: 140, sr: p.kind === 3 ? 56 : 92, z: 0, kind: p.kind, seed: p.seed, L: [0.7, 0.35, 0.6], glow: 0.4, fade: 1 }], performance.now() / 1000); setTimeout(dl, 60); }; dl();
     flyTo(p.wp, Math.max(28, p.sys.R * 1.6)); refresh();
   }
-  // ---------- input: free movement ----------
+  // ---------- input: Drone movement and the Navigator panel (the owner's picks B and D, 2026-12-17: "I want B and D with option D is
+  // default hide and if wanted then click the button and the panel will shoot out at the side like the  control panel in a space ship")
+  // Drone: arrows rise, fall and turn; W A S D fly level with the disk; R F tilt; the horizon stays level. No collision: nothing slows
+  // you near a planet ("we don't need the collision here"); holding a move key speeds up, Shift 4 times.
   const keys = new Set<string>();
+  const ax = { lx: 0, ly: 0, rx: 0, ry: 0 }; // the two touch sticks, -1 to 1
+  let V: V3 = [0, 0, 0], holdT = 0, mapFar = false, over = false, navOpen = false;
+  const mine = () => { C.goal = null; held = false; };
+  const FLY = ["w", "a", "s", "d", "r", "f", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"];
   const typing = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
+  const onScene = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; return !e.defaultPrevented && (!el || el === document.body || (root.contains(el) && !/^(BUTTON|A)$/.test(el.tagName))); };
+  const planetsOf = (s: Sys) => [...s.list].sort((a, b) => a.orb - b.orb || a.a0 - b.a0);
+  const farList = () => far.filter((g) => g.ph);
+  const inSys = () => !!focus && held && !sel;
+  function overview() { focus = null; sel = null; farF = null; held = false; mapFar = true; card.hidden = true; flyTo([0, 0, 0], 16000, -0.6); over = true; refresh(); }
+  function navStep(d: number) {
+    if (sel && focus) { const L = planetsOf(focus), i = L.indexOf(sel); select(L[(i + d + L.length) % L.length]); }
+    else if (farF || over) { const L = farList(), i = farF ? L.indexOf(farF) : d > 0 ? -1 : 0; flyFar(L[(i + d + L.length) % L.length]); }
+    else { const i = focus ? systems.indexOf(focus) : d > 0 ? -1 : 0; fly(systems[(i + d + systems.length) % systems.length]); }
+  }
+  function navIn() {
+    if (sel) return; if (over || farF) { mapFar = false; galaxy(); return; } if (inSys()) { const L = planetsOf(focus!); if (L[0]) select(L[0]); return; }
+    let b: Sys | undefined = systems[0], bd = 1e9; for (const s of systems) { if (s.z <= 0) continue; const d = Math.hypot(s.x - cx(), s.y - H / 2); if (d < bd) { bd = d; b = s; } } if (b) fly(b);
+  }
+  function navOut() { if (sel && focus) fly(focus); else if (inSys()) galaxy(); else overview(); }
+  const navW = q<HTMLElement>(".gx-navw"), navP = q<HTMLElement>(".gx-nav"), navTab = q<HTMLButtonElement>(".gx-navtab");
+  let navH = 0;
+  function setNav(v: boolean) {
+    navOpen = v; root.dataset.nav = v ? "open" : "closed"; navTab.setAttribute("aria-expanded", String(v)); navTab.querySelector("b")!.textContent = v ? "◂" : "▸";
+    navP.inert = !v; navH = v ? navP.offsetHeight : 0;
+  }
+  navTab.onclick = () => setNav(!navOpen); q<HTMLElement>('.gx-nav [data-a="close"]').onclick = () => setNav(false); setNav(false);
   const kd = (e: KeyboardEvent) => {
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
-    if (["w", "a", "s", "d", "r", "f", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) { keys.add(k); C.goal = null; held = false; if (k !== "shift") e.preventDefault(); return; }
-    if (k === "escape") { if (sel) { sel = null; card.hidden = true; refresh(); } else galaxy(); } else if (k === "t") btn("tags").click(); else if (k === "v") setView(view === "status" ? "project" : "status"); else if (k === " " && e.target === document.body) setPause(!paused); else return;
+    if (FLY.includes(k)) { keys.add(k); if (k !== "shift") { mine(); e.preventDefault(); } return; }
+    if (k === "m") setNav(!navOpen); else if (k === "q") navStep(-1); else if (k === "e") navStep(1);
+    else if (k === "enter" && onScene(e)) navIn(); else if (k === "backspace" && onScene(e)) navOut();
+    else if (/^[1-9]$/.test(k) && systems[+k - 1]) fly(systems[+k - 1]); else if (k === "pageup") btn("top").click(); else if (k === "pagedown") btn("bottom").click(); else if (k === "home") { mapFar = false; galaxy(); }
+    else if (k === "escape") { if (sel) { sel = null; card.hidden = true; refresh(); } else galaxy(); } else if (k === "t") btn("tags").click(); else if (k === "v") setView(view === "status" ? "project" : "status"); else if (k === " " && e.target === document.body) setPause(!paused); else return;
     e.preventDefault();
   };
   const ku = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -357,21 +402,73 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   document.addEventListener("keydown", kd); document.addEventListener("keyup", ku); window.addEventListener("blur", blur);
   const pts = new Map<number, [number, number]>(); let drag: { moved: number; d0: number; mid: [number, number] } | null = null;
   const two = () => { const a = [...pts.values()]; return { d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), m: [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] as [number, number] }; };
-  const speed = () => { let d = 1e9; for (const s of systems) d = Math.min(d, Math.hypot(...sub(s.pos, C.p)) - s.R); for (const g of far) d = Math.min(d, Math.hypot(...sub(g.c, C.p)) - g.r); d = Math.min(d, Math.hypot(...C.p) - HR); return Math.max(8, Math.min(4000, d * 0.9)); };
+  // speed: by the distance to the nearest system centre or far galaxy, or the home disk's edge when outside it; never under 30 a second
+  // (it was 8 anywhere inside the disk: the disk's edge counted as a negative distance)
+  const speed = () => { let d = 1e9; for (const s of systems) d = Math.min(d, Math.hypot(...sub(s.pos, C.p))); for (const g of far) d = Math.min(d, Math.hypot(...sub(g.c, C.p)) - g.r);
+    const hd = Math.hypot(...C.p) - HR; if (hd > 0) d = Math.min(d, hd); return Math.max(30, Math.min(4000, d * 0.9)); };
   pl.addEventListener("pointerdown", (e) => { pl.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); const t = pts.size === 2 ? two() : null; drag = { moved: 0, d0: t?.d ?? 0, mid: t?.m ?? [0, 0] }; });
   pl.addEventListener("pointermove", (e) => {
     if (!drag || !pts.has(e.pointerId)) return; const was = pts.get(e.pointerId)!; const dx = e.clientX - was[0], dy = e.clientY - was[1]; pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) { const t = two(); C.goal = null; held = false; const s = speed();
-      if (drag.d0) C.p = add(C.p, mul(fw, (t.d - drag.d0) * s * 0.006)); // pinch: fly forward and back
-      C.p = add(add(C.p, mul(rt, -(t.m[0] - drag.mid[0]) * s * 0.003)), mul(up, (t.m[1] - drag.mid[1]) * s * 0.003)); // two fingers: slide
+    if (pts.size === 2) { const t = two(); mine(); const s = speed();
+      if (drag.d0) C.p = add(C.p, mul(fw, (t.d - drag.d0) * s * 0.012)); // pinch: fly forward and back
+      C.p = add(add(C.p, mul(rt, -(t.m[0] - drag.mid[0]) * s * 0.006)), [0, (t.m[1] - drag.mid[1]) * s * 0.006, 0]); // two fingers: slide, up and down straight off the disk
       drag.d0 = t.d; drag.mid = t.m; drag.moved = 99; return; }
-    drag.moved += Math.abs(dx) + Math.abs(dy); if (drag.moved < 6) return; C.goal = null; held = false;
-    const flip = Math.cos(C.pitch) < 0 ? -1 : 1; C.yaw -= dx * 0.004 * flip; C.pitch -= dy * 0.004; // look round, over the top too
+    drag.moved += Math.abs(dx) + Math.abs(dy); if (drag.moved < 6) return; mine();
+    C.yaw -= dx * 0.004; C.pitch = Math.max(-1.48, Math.min(1.48, C.pitch - dy * 0.004)); // look round; the horizon stays level
   });
   const upE = (e: PointerEvent) => { pts.delete(e.pointerId); if (drag && drag.moved < 6 && pts.size === 0) pick(e); if (pts.size === 0) drag = null; };
   pl.addEventListener("pointerup", upE); pl.addEventListener("pointercancel", (e) => { pts.delete(e.pointerId); drag = null; });
-  const wheel = (e: WheelEvent) => { e.preventDefault(); C.goal = null; held = false; C.p = add(C.p, mul(fw, -e.deltaY * speed() * 0.0016)); };
+  const wheel = (e: WheelEvent) => { e.preventDefault(); mine(); C.p = add(C.p, mul(fw, -e.deltaY * speed() * 0.004)); };
   pl.addEventListener("wheel", wheel, { passive: false });
+  // touch sticks: left rises, falls and turns; right flies
+  root.querySelectorAll<HTMLElement>(".gx-stick").forEach((st) => { const knob = st.querySelector("i") as HTMLElement, left = st.dataset.s === "l"; let id = -1;
+    const setV = (x: number, y: number) => { if (left) { ax.lx = x; ax.ly = y; } else { ax.rx = x; ax.ry = y; } knob.style.transform = `translate(${x * 30}px,${y * 30}px)`; };
+    const mv = (e: PointerEvent) => { const r = st.getBoundingClientRect(); let x = (e.clientX - r.left - r.width / 2) / 40, y = (e.clientY - r.top - r.height / 2) / 40; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } setV(x, y); };
+    st.addEventListener("pointerdown", (e) => { id = e.pointerId; st.setPointerCapture(id); mv(e); e.preventDefault(); });
+    st.addEventListener("pointermove", (e) => { if (e.pointerId === id) mv(e); });
+    const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; setV(0, 0); } }; st.addEventListener("pointerup", end); st.addEventListener("pointercancel", end); });
+  // the Navigator panel: map (top view and height strip), compass, Prev Next In Out
+  const mapc = q<HTMLCanvasElement>(".gx-mapc"), mc = mapc.getContext("2d")!, giz = q<HTMLCanvasElement>(".gx-giz"), gz = giz.getContext("2d")!, hud = q<HTMLElement>(".gx-mvhud"), lvEl = q<HTMLElement>(".gx-nav-lv");
+  let dots: { x: number; y: number; go: () => void }[] = [], ends: { x: number; y: number; a: V3; n: string }[] = [], hudT = "", lvT = "";
+  const nearest = <T extends { x: number; y: number }>(L: T[], e: PointerEvent, el: HTMLElement, lim: number): T | null => { const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b: T | null = null, bd = lim; for (const d of L) { const dd = Math.hypot(d.x - x, d.y - y); if (dd < bd) { bd = dd; b = d; } } return b; };
+  mapc.addEventListener("pointerdown", (e) => { nearest(dots, e, mapc, 16)?.go(); });
+  giz.addEventListener("pointerdown", (e) => { const p = nearest(ends, e, giz, 18); if (!p) return; // look at what is in focus from that side
+    const t: V3 = sel ? sel.wp : focus ? focus.pos : farF ? farF.pp : add(C.p, mul(fw, 120)), dist = sel ? Math.max(28, sel.sys!.R * 1.6) : focus ? Math.max(70, focus.R * 3.4) : farF ? farF.r * 1.6 : 120;
+    held = !!(focus || farF); if (sel) { sel = null; card.hidden = true; refresh(); }
+    if (p.a[1]) flyTo(t, dist, p.a[1] > 0 ? -1.48 : 1.48); else flyTo(t, dist, -0.08, p.a); });
+  const nb = (a: string) => q<HTMLButtonElement>(`.gx-nav [data-a="${a}"]`);
+  nb("prev").onclick = () => navStep(-1); nb("next").onclick = () => navStep(1); nb("in").onclick = navIn; nb("out").onclick = navOut; nb("scale").onclick = () => { mapFar = !mapFar; };
+  const fit = (c: HTMLCanvasElement, x: CanvasRenderingContext2D) => { const w = c.clientWidth, h = c.clientHeight; if (!w) return null; if (c.width !== Math.round(w * DPR) || c.height !== Math.round(h * DPR)) { c.width = Math.round(w * DPR); c.height = Math.round(h * DPR); } x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, w, h); return [w, h]; };
+  const deg = (r: number) => Math.round(r * 180 / Math.PI), sgn = (n: number) => (n > 0 ? "+" : "") + Math.round(n);
+  function drawMove() {
+    const hdg = (deg(Math.atan2(fw[0], fw[2])) + 360) % 360;
+    const tx = `HEIGHT <b>${sgn(C.p[1])}</b> ${C.p[1] >= 0 ? "above" : "below"} the disk · HEADING <b>${hdg}°</b> · TILT <b>${sgn(deg(Math.asin(fw[1])))}°</b> · SPEED <b>${Math.round(Math.hypot(...V))}</b>`;
+    if (tx !== hudT) { hudT = tx; hud.innerHTML = tx; }
+    if (!navOpen) return;
+    const L = sel && focus ? planetsOf(focus) : [];
+    const lv = sel ? `PLANET <b>${sel.cs}</b> · ${L.indexOf(sel) + 1} of ${L.length}` : inSys() ? `SYSTEM <b>${esc(focus!.label.toUpperCase())}</b> · ${systems.indexOf(focus!) + 1} of ${systems.length}` : farF ? `FAR GALAXY <b>${pnum(farF.ph!)}</b> · ${farList().indexOf(farF) + 1} of 31` : over ? "<b>SUPERCLUSTER</b>" : `<b>GALAXY</b> · ${systems.length} systems`;
+    if (lv !== lvT) { lvT = lv; lvEl.innerHTML = lv; }
+    const sz = fit(mapc, mc); if (sz) { const [w, h] = sz, c = mc, sw = 26, S = Math.min(w - sw - 6, h), R = mapFar ? 11000 : 400, RY = mapFar ? 5200 : 150, mid = S / 2, sx = S + 6 + sw / 2;
+      const cl = (v: number) => Math.max(-1, Math.min(1, v)), X = (v: number) => mid + cl(v / R) * (mid - 7), Y = (v: number) => mid + cl(v / R) * (mid - 7), HY = (v: number) => h / 2 - cl(v / RY) * (h / 2 - 8);
+      dots = []; nb("scale").textContent = mapFar ? "Map: far" : "Map: home";
+      c.fillStyle = "rgba(0,4,12,.6)"; c.fillRect(0, 0, S, S); c.fillRect(S + 6, 0, sw, h); c.strokeStyle = "rgba(111,231,255,.4)"; c.lineWidth = 1; c.strokeRect(0.5, 0.5, S - 1, S - 1); c.strokeRect(S + 6.5, 0.5, sw - 1, h - 1);
+      c.strokeStyle = "rgba(111,231,255,.12)"; c.beginPath(); for (let i = 1; i < 4; i++) { c.moveTo(S * i / 4, 0); c.lineTo(S * i / 4, S); c.moveTo(0, S * i / 4); c.lineTo(S, S * i / 4); } c.stroke();
+      c.strokeStyle = "rgba(111,231,255,.4)"; c.beginPath(); c.arc(mid, mid, Math.max(2, HR / R * (mid - 7)), 0, 7); c.moveTo(S + 6, h / 2); c.lineTo(S + 6 + sw, h / 2); c.stroke();
+      if (mapFar) { for (const g of far) { const x = X(g.c[0]), y = Y(g.c[2]); c.fillStyle = g === farF ? "#6fe7ff" : g.ph ? "#e8f4ff" : "rgba(147,174,203,.55)"; const z = g === farF ? 6 : g.ph ? 4 : 3; c.fillRect(x - z / 2, y - z / 2, z, z);
+          if (g.ph) { dots.push({ x, y, go: () => flyFar(g) }); c.fillRect(sx - 5, HY(g.pp[1]) - 1, 10, 2); } }
+        dots.push({ x: mid, y: mid, go: () => { mapFar = false; galaxy(); } }); }
+      else systems.forEach((s, i) => { const x = X(s.pos[0]), y = Y(s.pos[2]), hy2 = HY(s.pos[1]); c.fillStyle = s.col; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.fillRect(sx - 8, hy2 - 1.5, 16, 3);
+        if (s === focus) { c.strokeStyle = "#fff"; c.beginPath(); c.arc(x, y, 8.5, 0, 7); c.stroke(); c.strokeRect(sx - 10.5, hy2 - 4, 21, 8); }
+        c.fillStyle = "#fff"; c.font = "600 13px Bahnschrift, Tahoma, sans-serif"; c.fillText(String(i + 1), x + 8, y + 5); dots.push({ x, y, go: () => fly(s) }, { x: sx, y: hy2, go: () => fly(s) }); });
+      const a = Math.atan2(fw[2], fw[0]); c.save(); c.translate(X(C.p[0]), Y(C.p[2])); c.rotate(a); c.fillStyle = "#6fe7ff"; c.beginPath(); c.moveTo(10, 0); c.lineTo(-5, -5.5); c.lineTo(-5, 5.5); c.closePath(); c.fill(); c.restore();
+      const hy3 = HY(C.p[1]); c.fillStyle = "#6fe7ff"; c.beginPath(); c.moveTo(S + 6, hy3 - 5); c.lineTo(S + 13, hy3); c.lineTo(S + 6, hy3 + 5); c.closePath(); c.fill(); }
+    const gs = fit(giz, gz); if (gs) { const w = gs[0], m = w / 2, Lg = m - 15, c = gz;
+      const AX: [V3, string, string][] = [[[0, 1, 0], "U", "#6dffa6"], [[0, -1, 0], "D", "#2f9f67"], [[1, 0, 0], "E", "#ff8a7a"], [[-1, 0, 0], "W", "#c8685b"], [[0, 0, 1], "S", "#9fd4ff"], [[0, 0, -1], "N", "#5f9fd0"]];
+      const e = AX.map(([a, n, col]) => ({ a, n, col, x: m + dot(a, rt) * Lg, y: m - dot(a, up) * Lg, z: dot(a, fw) })).sort((p, r) => r.z - p.z);
+      c.fillStyle = "rgba(6,14,32,.7)"; c.beginPath(); c.arc(m, m, m - 1, 0, 7); c.fill(); c.strokeStyle = "rgba(111,231,255,.35)"; c.stroke(); c.font = "700 13px Bahnschrift, Tahoma, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      for (const p of e) { c.globalAlpha = p.z > 0.2 ? 0.6 : 1; c.strokeStyle = p.col; c.lineWidth = 2; c.beginPath(); c.moveTo(m, m); c.lineTo(p.x, p.y); c.stroke(); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, 10.5, 0, 7); c.fill(); c.fillStyle = "#03101f"; c.fillText(p.n, p.x, p.y + 1); }
+      c.globalAlpha = 1; c.textAlign = "left"; c.textBaseline = "alphabetic"; ends = e; }
+  }
   function pick(e: PointerEvent) {
     const r = pl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b: { s?: Sys; p?: P } | null = null, bd = 1e9;
     for (const s of systems) { if (s.z <= 0) continue; const d = Math.hypot(s.x - x, s.y - y) - Math.max(14, s.pr * 1.5); if (d < bd) { bd = d; b = { s }; } }
@@ -388,12 +485,15 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     if (gone) return;
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now; if (!paused && !hover && !sel) simT += dt; const t = RM ? 20 : now / 1000; if (!paused && !sel) GA += dt * 0.004;
     for (const s of systems) { const c = Math.cos(GA), sn = Math.sin(GA); s.pos = [s.base[0] * c - s.base[2] * sn, s.base[1], s.base[0] * sn + s.base[2] * c]; }
-    // move: keys fly, a goal glides there
-    const s0 = speed() * (keys.has("shift") ? 3 : 1) * dt;
-    const mv: V3 = [0, 0, 0]; const has = (...k: string[]) => k.some((x) => keys.has(x));
-    let m = mv; if (has("w", "arrowup")) m = add(m, fw); if (has("s", "arrowdown")) m = sub(m, fw); if (has("d", "arrowright")) m = add(m, rt); if (has("a", "arrowleft")) m = sub(m, rt);
-    if (has("r")) m = add(m, up); if (has("f")) m = sub(m, up);
-    if (m[0] || m[1] || m[2]) C.p = add(C.p, mul(nrm(m), s0));
+    // move (Drone): arrows rise, fall and turn; W A S D fly level with the disk; R F tilt; holding a move key speeds up (x3 after 1.4 s), Shift x4
+    const K = (p: string, n: string) => (keys.has(p) ? 1 : 0) - (keys.has(n) ? 1 : 0);
+    const tr = K("arrowleft", "arrowright") - ax.lx, tl = K("r", "f");
+    if (tr) C.yaw += tr * 1.3 * dt; if (tl) C.pitch = Math.max(-1.48, Math.min(1.48, C.pitch + tl * 0.9 * dt));
+    const fh: V3 = [Math.sin(C.yaw), 0, Math.cos(C.yaw)], rh: V3 = [-Math.cos(C.yaw), 0, Math.sin(C.yaw)];
+    const mvv: V3 = add(add(mul(fh, K("w", "s") - ax.ry), mul(rh, K("d", "a") + ax.rx)), [0, K("arrowup", "arrowdown") - ax.ly, 0]);
+    const going = Math.hypot(...mvv) > 0.02; if (going || tr || tl) mine();
+    holdT = going ? holdT + dt : 0; const ramp = 1 + Math.min(2, holdT * holdT);
+    if (C.goal) V = [0, 0, 0]; else { V = add(V, mul(sub(mul(mvv, speed() * ramp * (keys.has("shift") ? 4 : 1)), V), Math.min(1, dt * 8))); if (Math.hypot(...V) > 1e-3) C.p = add(C.p, mul(V, dt)); }
     if (C.goal) { const k = RM ? 1 : 0.06; C.p = add(C.p, mul(sub(C.goal.p, C.p), k)); C.yaw += (C.goal.yaw - C.yaw) * k; C.pitch += (C.goal.pitch - C.pitch) * k;
       if (Math.hypot(...sub(C.goal.p, C.p)) < 0.05 && Math.abs(C.goal.yaw - C.yaw) < 1e-3) C.goal = null; }
     // a picked planet: the camera keeps it in the middle as it moves on its orbit, until you move yourself
@@ -451,6 +551,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       else { const p = tg.plan!; tg.x = p.x; tg.y = p.y; tg.rr = p.r * (p.kind === 3 ? 1.5 : 1.1); tg.vis = !!p.sys && p.z > 0.5 && p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50; } }
     layoutTags(cx(), sysL, sysR);
     if (sel && sel.z > 0) { ox.strokeStyle = "#6fe7ff"; ox.lineWidth = 1.5; ox.beginPath(); ox.arc(sel.x, sel.y, sel.r * (sel.kind === 3 ? 2.25 : 1.45) + 6, 0, 7); ox.stroke(); }
+    drawMove();
     frames++; if (now - last > 1000) { const fps = Math.round(frames * 1000 / (now - last)); frames = 0; last = now; root.dataset.fps = String(fps); q<HTMLElement>(".gx-tcount").textContent = wide ? `${shown} shown, ${shortN} short` : ""; }
     raf = requestAnimationFrame(frame);
   }
@@ -461,6 +562,9 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     set: (d: GData) => load(d),
     stop: () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("keydown", kd); document.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       for (const g of [bgl, pgl, PG.gl, cardGL?.gl]) g?.getExtension("WEBGL_lose_context")?.loseContext(); root.innerHTML = ""; },
+    nav: (v?: boolean) => { if (v !== undefined) setNav(v); return navOpen; },
+    cam: () => ({ p: [...C.p], f: [...fw], u: [...up], speed: Math.hypot(...V), base: speed(), over }), dots: () => dots.map((d) => [d.x, d.y]), ends: () => ends.map((e) => [e.n, e.x, e.y]),
+    sys: () => systems.map((s) => ({ key: s.key, x: s.x, y: s.y, z: s.z, pos: s.pos, R: s.R })),
     state: () => ({ view, focus: focus?.key ?? null, sel: sel?.id ?? null, cam: C.p.map((v) => Math.round(v)), systems: systems.map((s) => [s.key, s.ph, s.list.length]), far: farF?.ph ?? null }),
     fly: (k: string) => { const s = systems.find((x) => x.key === k); if (s) fly(s); },
     select: (id: string) => { const p = plans.find((x) => x.id === id); if (p) select(p); },
