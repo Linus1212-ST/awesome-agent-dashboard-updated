@@ -32,6 +32,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     return () => {
       list?.querySelectorAll<HTMLElement>(ROW).forEach((r) => { r.style.removeProperty("order"); r.classList.remove("at", "dim"); r.parentElement?.classList.remove("find-sort"); });
       list?.style.removeProperty("scroll-padding-top");
+      list?.querySelectorAll<HTMLElement>(".more-row, li.muted").forEach((m) => m.style.removeProperty("order"));
     };
   }, []);
   // after every draw: hide what does not match, mark the row at the cursor (the list redraws live from the bridge)
@@ -45,6 +46,10 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     if (kept >= 0 && kept !== at) { setAt(kept); return; } // rows came or moved above it: follow the row, draw again
     marked.current = s[at] ?? null;
     s.forEach((r, i) => { r.style.order = q.trim() ? String(i) : ""; r.classList.toggle("dim", !!q.trim() && score(r) === 3); r.parentElement?.classList.toggle("find-sort", !!q.trim()); });
+    // the Load 10 more row (and "no older") stays under every row while a search sorts the list; with no order it sat
+    // at the top, came on screen and loaded more while the mark was on the first row (the owner, 2026-12-17: "Up key
+    // still move back to the end, fix it and push")
+    list?.querySelectorAll<HTMLElement>(".more-row, li.muted").forEach((m) => { if (q.trim()) m.style.order = String(s.length + 1); else m.style.removeProperty("order"); });
     s.forEach((r, i) => r.classList.toggle("at", i === at));
     s[at]?.scrollIntoView({ block: "nearest" });
     // the mark on the last row shows the end of the list too, so its Load 10 more row comes on screen (MoreRow)
