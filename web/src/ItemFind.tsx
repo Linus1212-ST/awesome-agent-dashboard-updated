@@ -10,6 +10,9 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
   const find = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(-1);
+  // the row the mark is on: a redraw (Load 10 more, a live change, a new sort) keeps the mark on this row, never on
+  // the index it had (the owner, 2026-12-17: "load more is triggered and the cursor move back to the end again")
+  const marked = useRef<HTMLElement | null>(null);
   const rows = () => [...(box.current?.parentElement?.querySelectorAll<HTMLElement>(ROW) ?? [])];
   // the owner, 2026-12-15: "search will only search and sort the list, I can move like old time" (pick "Rank + keep
   // all"): no row is hidden; in each list the rows that hold what is typed move up, best first (CSS order), the rest
@@ -38,6 +41,9 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     const list = box.current?.parentElement;
     if (list && box.current) list.style.scrollPaddingTop = `${box.current.offsetHeight}px`;
     const s = shown();
+    const kept = marked.current ? s.indexOf(marked.current) : -1;
+    if (kept >= 0 && kept !== at) { setAt(kept); return; } // rows came or moved above it: follow the row, draw again
+    marked.current = s[at] ?? null;
     s.forEach((r, i) => { r.style.order = q.trim() ? String(i) : ""; r.classList.toggle("dim", !!q.trim() && score(r) === 3); r.parentElement?.classList.toggle("find-sort", !!q.trim()); });
     s.forEach((r, i) => r.classList.toggle("at", i === at));
     s[at]?.scrollIntoView({ block: "nearest" });
@@ -47,9 +53,9 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
   function keys(e: React.KeyboardEvent) {
     const n = shown().length;
     if (e.key === "Escape") { e.preventDefault(); onClose(); }
-    else if (markJump(e.nativeEvent, at, n, perScreen()) !== null) { e.preventDefault(); e.stopPropagation(); setAt(markJump(e.nativeEvent, at, n, perScreen())!); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => nextAt(i, n, 1)); }
-    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => nextAt(i, n, -1)); }
+    else if (markJump(e.nativeEvent, at, n, perScreen()) !== null) { e.preventDefault(); marked.current = null; e.stopPropagation(); setAt(markJump(e.nativeEvent, at, n, perScreen())!); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); marked.current = null; setAt((i) => nextAt(i, n, 1)); }
+    else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); marked.current = null; setAt((i) => nextAt(i, n, -1)); }
     // the owner, 2026-12-16: "undo it and do "Tab = pick"": Tab opens the marked row as Enter does, Shift + Tab marks the row before
     else if (e.key === "Enter" || (isPlainTab(e) && !e.shiftKey)) { const r = shown()[at]; if (r) { e.preventDefault(); r.click(); onClose(); } }
   }
@@ -62,7 +68,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
   return (
     <div className="item-find" ref={box}>
       <input ref={find} type="search" className="item-find-box" placeholder={`Search ${tab}`} aria-label={`Search ${tab}`}
-        value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={keys} />
+        value={q} onChange={(e) => { setQ(e.target.value); marked.current = null; setAt(0); }} onKeyDown={keys} />
       <p className="muted small item-find-keys">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
     </div>
   );

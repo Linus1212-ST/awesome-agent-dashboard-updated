@@ -83,8 +83,17 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
     if (cancelPending(i)) return false; // a cancelled review waits for nothing: its open questions close with it
     return size(i).some(isWaiting) || reviewQuestions(i, items).some(isWaiting);
   }
-  const sorted = [...items].filter(head)
-    .sort((a, b) => Number(rowWaits(b)) - Number(rowWaits(a)) || Number(isTemp(a)) - Number(isTemp(b)));
+  // Row order (the owner, 2026-12-16: "the order should be: 1. Pending/waiting 2. Sending 3. Temp 4. Done"):
+  // a batch or review row takes the first group any of its items is in; inside a group the list keeps its order.
+  function rowRank(i: InboxItem) {
+    if (rowWaits(i)) return 0;
+    const all = [...size(i), ...reviewQuestions(i, items)];
+    if (all.some((x) => x.status === "held" && !x.withdrawn)) return 0;
+    if (all.some((x) => (x.status === "answered" || x.status === "delivering") && !x.withdrawn)) return 1;
+    if (all.some(isTemp)) return 2;
+    return 3;
+  }
+  const sorted = [...items].filter(head).sort((a, b) => rowRank(a) - rowRank(b));
   return (
     <ul className="list">
       {sorted.map((i) => (

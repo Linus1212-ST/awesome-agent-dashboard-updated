@@ -25,6 +25,15 @@ describe("inbox list", () => {
     expect(html.indexOf("t 6")).toBeLessThan(html.indexOf("t 5"));
     expect(html.match(/dot wait/g)?.length).toBe(1);
   });
+  // the owner, 2026-12-16: "the order should be: 1. Pending/waiting 2. Sending 3. Temp 4. Done"
+  it("orders rows waiting, sending, temp, done", () => {
+    const items = [item("1", "delivered"), item("2", "temp"), item("3", "answered"), item("4", "closed"), item("5", "delivering"), item("6", "open"), item("7", "held")];
+    const html = renderToString(createElement(InboxList, { items, onPick: () => undefined }));
+    const at = (id: string) => html.indexOf(`t ${id}<`);
+    const order = ["6", "7", "3", "5", "2", "1", "4"].map(at);
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
   it("never counts a temp item as waiting, and always loads it", async () => {
     const { isWaiting } = await import("../web/src/Inbox");
     const { INBOX_LIVE, inboxShown, PAGE } = await import("../web/src/data");
