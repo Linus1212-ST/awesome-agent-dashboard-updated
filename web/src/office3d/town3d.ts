@@ -266,6 +266,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     put(id["cutbase:" + st], trs(h.x, h.y, 0));
     const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
     for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
+    put(id["plate:" + st], trs(h.x, h.y, 0)); // the floor in the house's own shape (round in a round house)
     put(id.cutin, trs(ox, oy, zf - 0.03 * k, 0, 0, k));
     const f = c.floor.tick(t);
     c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;

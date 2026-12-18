@@ -69,7 +69,8 @@ BASE = {"core": mat("core", "#3a3a40", 0.9), "glass": mat("glass", "#4f7fae", 0.
 # below the roof or dome) and the room set on that cut: half width and centre, from the body's size in build_styles.py
 STY = {  # pier (wall face), band (sill and head), glass, cut height, room half, room centre x, y
     "core":      ("#f4e4cc", "#ead5b6", ("glass", "#4f7fae"), 1.55, 1.2, 0, 0),       # tower body +-1.2
-    "hayaku":    ("#f4f2ee", "#e4e2de", ("domeglass", "#9fd2f0"), 0.55, 0.95, 0, 0),  # round lab r 1.05
+    "hayaku":    ("#f4f2ee", "#e4e2de", ("domeglass", "#9fd2f0"), 0.55, 0.8, 0, 0),   # round lab r 1.05: a round room
+
     "choinao":   ("#c8342a", "#a0764c", ("paper", "#fbeed2"), 0.45, 0.85, 0, 0),      # red column ring +-0.85
     "phetho":    ("#cdbb9c", "#b9a688", ("slit", "#2e3236"), 0.5, 1.05, 0, 0),        # keep walls +-1.05
     "doantau":   ("#b5624a", "#cdbb9c", ("roofglass", "#8fb8d8"), 0.45, 0.85, 0, 0),  # brick hall +-1.0 x +-0.7
@@ -91,6 +92,25 @@ def style_mats(hid):
     elif gname == "slit": m["glass"] = mat("slit-" + hid, gcol, 0.5)
     else: m["glass"] = mat(gname + "glass-" + hid, gcol, 0.06, 0.2)
     return m
+
+# a round house gets a round room (the owner, 2026-12-18: "round room too and push it"): its wall is a ring, cut in four
+# quarters named like the sides (S faces -y, E +x, N +y, W -x) so the two nearest the camera go low the same way
+ROUND = {"hayaku": 1.0}       # inner radius of the room's ring wall
+def ring(m, a0, a1, r0, r1, z0, z1, cx=0.0, cy=0.0):
+    P = lambda a, r, z: (cx + r * math.cos(a), cy + r * math.sin(a), z)
+    m.add([P(a0, r0, z0), P(a1, r0, z0), P(a1, r1, z0), P(a0, r1, z0), P(a0, r0, z1), P(a1, r0, z1), P(a1, r1, z1), P(a0, r1, z1)],
+          [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+def round_wall(M, sd, top, zf, R, cx, cy):
+    mid = {"S": -math.pi / 2, "E": 0.0, "N": math.pi / 2, "W": math.pi}[sd]; z0 = zf + 0.03; top = z0 + top; t = 0.07
+    n = 12; a = [mid - math.pi / 4 + k * (math.pi / 2) / n for k in range(n + 1)]
+    sill = min(top, z0 + LOW)
+    for k in range(n):
+        ring(M["spandrel"], a[k], a[k + 1], R, R + t + 0.02, z0, sill, cx, cy); ring(M["wallin"], a[k], a[k + 1], R - 0.005, R, z0, sill, cx, cy)
+        ring(M["cut"], a[k], a[k + 1], R, R + t + 0.02, top, top + 0.012, cx, cy)
+        if top > z0 + LOW + 0.01:
+            if k % 3 == 0: ring(M["pier"], a[k], a[k] + 0.06, R, R + t + 0.03, sill, top, cx, cy)      # a pier every third piece
+            ring(M["glass"], a[k], a[k + 1], R + 0.03, R + 0.04, sill + 0.02, top - 0.08, cx, cy)
+            ring(M["spandrel"], a[k], a[k + 1], R, R + t + 0.02, top - 0.08, top, cx, cy)
 
 def wall(M, side, top, zf):
     nm, a, b, n = side; t = 0.07; z0 = zf + 0.03; top = z0 + top
@@ -133,7 +153,10 @@ for hid in STY:
     export("cutbase:" + hid, slice_below(zf))
     for sd in sides(hw, cx, cy):
         for kind, h in (("full", WH), ("low", LOW)):
-            root, M = kit(mats, f"{hid}{sd[0]}{kind}"); wall(M, sd, h, zf - 0.03); export(f"cutwall:{hid}:{sd[0]}:{kind}", finish(root, M))
+            root, M = kit(mats, f"{hid}{sd[0]}{kind}")
+            if hid in ROUND: round_wall(M, sd[0], h, zf - 0.03, ROUND[hid], cx, cy)
+            else: wall(M, sd, h, zf - 0.03)
+            export(f"cutwall:{hid}:{sd[0]}:{kind}", finish(root, M))
 
 # ---- the office inside, at z = 0 (the engine lifts it to the floor) ----
 INM = {"wood": mat("floorwood", "#e9c193", 0.7), "grass": mat("dockgrass", "#a9d48a", 0.9), "desk": mat("desk", "#f7f3ec", 0.4), "leg": mat("leg", "#4a4f55", 0.4, 0.6),
@@ -142,8 +165,7 @@ INM = {"wood": mat("floorwood", "#e9c193", 0.7), "grass": mat("dockgrass", "#a9d
        "dock": mat("dock", "#d9dde2", 0.35, 0.4), "glow": mat("dockglow", "#ffffff", 0.3, 0, "#ffffff")}
 ROW = 0.48; SEAT = 0.2; DX = [-0.85, -0.32, 0.21]; CX = 0.62; DOCKX = 0.98; DY = {"PO": -0.92, "Leader": -0.46, "Dev": 0.0, "DBA": 0.46, "QA": 0.92}
 root, M = kit(INM, "in")
-M["wood"].box(-IN, -IN, 0, IN, IN, 0.03); z = 0.03
-M["grass"].box(CX + 0.12, -IN, z, IN, IN, z + 0.004)
+z = 0.03   # the floor plate is each house's own (plate:<id>, below): square, or round in a round house
 for s in (-1, 1):
     ry = s * ROW
     for dx in DX:
@@ -158,6 +180,16 @@ for px, py in ((-IN + 0.12, IN - 0.12), (-IN + 0.12, -IN + 0.12), (CX + 0.05, IN
     M["pot"].cyl(px, py, z, z + 0.1, 0.06, 12); M["leaf"].cyl(px, py, z + 0.1, z + 0.28, 0.09, 10)
 M["board"].box(-0.9, IN - 0.012, z + 0.25, 0.3, IN - 0.002, z + 0.5)
 export("cutin", finish(root, M))
+for hid in STY:   # floor plates in the house's place (not scaled by the engine): wood, and the charging corner in grass
+    zf, hw, cx, cy = STY[hid][3:]; k = hw / F2; root, M = kit(INM, "plate" + hid)
+    if hid in ROUND:
+        R = ROUND[hid]; M["wood"].cyl(cx, cy, zf, zf + 0.03, R, 48)
+        x0 = (CX + 0.12) * k; th = math.acos(min(1, x0 / R)); n = 16
+        arc = [(cx + R * math.cos(-th + 2 * th * i / n), cy + R * math.sin(-th + 2 * th * i / n), zf + 0.034) for i in range(n + 1)]
+        M["grass"].add(arc, [tuple(range(n + 1))])
+    else:
+        M["wood"].box(cx - IN * k, cy - IN * k, zf, cx + IN * k, cy + IN * k, zf + 0.03); M["grass"].box(cx + (CX + 0.12) * k, cy - IN * k, zf + 0.03, cx + IN * k, cy + IN * k, zf + 0.034)
+    export("plate:" + hid, finish(root, M))
 root, M = kit(INM, "seg"); M["route"].box(-0.5, -0.5, 0, 0.5, 0.5, 1); export("seg", finish(root, M))
 root, M = kit(INM, "dock"); M["dock"].cyl(0, 0, 0, 0.03, 0.12, 28); M["dock"].box(0.16, -0.04, 0, 0.2, 0.04, 0.22); export("dock", finish(root, M))
 root, M = kit(INM, "dockglow"); M["glow"].cyl(0, 0, 0.03, 0.036, 0.09, 28); M["glow"].box(0.155, -0.025, 0.17, 0.16, 0.025, 0.2); export("dockglow", finish(root, M))
