@@ -84,10 +84,6 @@
 .app.split.full .ow-town .ow-stage { border-radius: 0; }
 /* a tall phone: the whole town across the width, in the room between the town bar and the note */
 .app.split.full .ow-town .ow-stagebox[data-fit="contain"] { padding: var(--ow-top, 0px) 0 var(--ow-bot, 0px); box-sizing: border-box; }
-/* the house: the sky and the floors cover the whole Office; the floors start under the head and the key sticks under it */
-.app.split.full .ow-zoom > .ow > .ow-hdbox { position: static; border-radius: 0; }
-.app.split.full .ow-hdbox .ow-hdsky, .app.split.full .ow-hdbox .ow-hdmap { z-index: 1; }
-.app.split.full .ow-hdbox .ow-hdmap { padding-top: var(--ow-top, 0px); }
 
 /* D (the owner, 2026-12-17: "I want the map in building office to be bigger so the text and label can easier to look and
    feel"; "D: C + Office wider (62/38)"): in Split the Fullscreen chip sits on the Office's own head instead of a strip

@@ -8,9 +8,10 @@
 // alert only when the owner is needed; the full title and status in the row's title.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { onTod, todNow, type Tod } from "./office3d/styles";
-import { useVersionSteps, type PlanStep } from "./data";
-import type { HouseFloor } from "./OfficeHouse";
+import { useVersionSteps, type Plan, type PlanStep } from "./data";
 
+/** one floor of a house: its plan, its number (1 = ground), XP, sessions at work, waits for the owner */
+export type HouseFloor = { plan: Plan; n: number; xp: number; working: number; waits: number };
 export type Anchors = (id: string, n: number, minX?: number) => { p: number[]; band: number[][] }[] | null;
 type Row = { f: HouseFloor; y: number; a: number[]; band: number[][] };
 type Lay = { rows: Row[]; x: number; w: number; h: number; W: number; H: number; fs: number; phone: boolean };
