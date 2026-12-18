@@ -98,6 +98,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const hr = new Date().getHours();
   const view = { tx: 0, ty: 0, tz: 0.8, yaw: -Math.PI / 4, pitch: 0.7, dist: 30, to: -Math.PI / 4, spin: null as null | { from: number; to: number; t0: number },
     tod: (hr >= 6 && hr < 18 ? "noon" : "night") as Tod, wx: "clear" as Wx, aspect: VW / VH };
+  // drag, pan and zoom move a goal; each frame eases the view to it, so mouse events that come out of step with the
+  // frames never jerk the camera (the owner, 2026-12-18: "the town view got shuttering effect when drag and rotate")
+  const goal = { tx: view.tx, ty: view.ty, yaw: view.yaw, pitch: view.pitch, dist: view.dist };
+  const syncGoal = () => { goal.tx = view.tx; goal.ty = view.ty; goal.yaw = view.yaw; goal.pitch = view.pitch; goal.dist = view.dist; };
+  let lastNow = 0;
   const HOME = { tx: 0, ty: 0, tz: 0.8, pitch: 0.7, dist: 30 }, WHOLE = { tx: 0, ty: 0, tz: 0, pitch: 0.9, dist: 58 };
   // levels in one world (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"): the town,
   // the street in front of a house (its approved front stands on the page over it, "B. Approved front, live town behind"),
@@ -125,11 +130,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const ground = (vx: number, vy: number): V3 | null => { const { o, d } = ray(vx, vy); if (d[2] > -1e-3) return null; const s = -o[2] / d[2]; return [o[0] + d[0] * s, o[1] + d[1] * s, 0]; };
   // a box narrower than 16 : 9 (a phone, a tall column) backs the camera off so the town keeps its width (capped at 2.4x)
   const wide = () => { const c = st.canvas, a = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH; return Math.min(2.4, Math.max(1, VW / VH / a)); };
-  const clampView = () => {
-    if (focus.kind === "cut") { view.pitch = Math.max(0.35, Math.min(1.5, view.pitch)); view.dist = Math.max(2.5, Math.min(12 * wide(), view.dist)); return; }
+  const clampCam = (c: { tx: number; ty: number; pitch: number; dist: number }) => {
+    if (focus.kind === "cut") { c.pitch = Math.max(0.35, Math.min(1.5, c.pitch)); c.dist = Math.max(2.5, Math.min(12 * wide(), c.dist)); return; }
     if (focus.kind === "street") return;
-    view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115 * wide(), view.dist));
-    const lim = R.half; view.tx = Math.max(-lim, Math.min(lim, view.tx)); view.ty = Math.max(-lim, Math.min(lim, view.ty)); };
+    c.pitch = Math.max(0.14, Math.min(1.53, c.pitch)); c.dist = Math.max(7, Math.min(115 * wide(), c.dist));
+    const lim = R.half; c.tx = Math.max(-lim, Math.min(lim, c.tx)); c.ty = Math.max(-lim, Math.min(lim, c.ty)); };
+  const clampView = () => clampCam(view), clampGoal = () => clampCam(goal);
 
   // ---- light: noon and night ----
   const SUN = norm([-0.656, -0.349, 0.669]);
@@ -196,6 +202,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       else { view.yaw = f.yaw + (g.yaw - f.yaw) * k; view.pitch = f.pitch + (g.pitch - f.pitch) * k; view.dist = f.dist * Math.pow(g.dist / f.dist, k); }
       flyU = u; if (u >= 1) { fly = null; landT = now; landCb?.(focus.kind, focus.id); } }
     if (view.spin) { const u = Math.min(1, (now - view.spin.t0) / 450), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; view.yaw = view.spin.from + (view.spin.to - view.spin.from) * e; if (u >= 1) { view.yaw = view.spin.to; view.spin = null; } }
+    const dt = lastNow ? Math.min(100, now - lastNow) : 16; lastNow = now;
+    if (fly || view.spin) syncGoal();
+    else { const a = 1 - Math.exp(-dt / 70); // 70 ms time constant: the view follows the hand, without the steps
+      view.tx += (goal.tx - view.tx) * a; view.ty += (goal.ty - view.ty) * a; view.yaw += (goal.yaw - view.yaw) * a; view.pitch += (goal.pitch - view.pitch) * a;
+      view.dist *= Math.pow(goal.dist / view.dist, a); }
     // the canvas draws at the screen's own pixels (the town is sharp at any size)
     const cv = st.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.max(64, Math.min(2560, Math.round(cv.clientWidth * dpr))), Hh = Math.max(36, Math.min(1440, Math.round(cv.clientHeight * dpr)));
@@ -290,7 +301,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   };
   raf = requestAnimationFrame(frame);
 
-  const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); };
+  const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); syncGoal(); };
   return {
     /** go to a level: the town, the street before a house (its front is on the page), or the house's floor cut open */
     focus: (kind: "town" | "street" | "cut", tid = "") => {
@@ -330,10 +341,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     weather: (w: Wx) => { view.wx = w; },
     state: () => ({ tod: view.tod, wx: view.wx }),
     /** drag: move the target over the ground (view units) */
-    pan: (dx: number, dy: number) => { if (focus.kind !== "town") return; const a = ground(VW / 2, VH / 2), b = ground(VW / 2 - dx, VH / 2 - dy); if (a && b) { view.tx += b[0] - a[0]; view.ty += b[1] - a[1]; clampView(); } },
+    pan: (dx: number, dy: number) => { if (focus.kind !== "town" || fly) return; const a = ground(VW / 2, VH / 2), b = ground(VW / 2 - dx, VH / 2 - dy); if (a && b) { goal.tx += b[0] - a[0]; goal.ty += b[1] - a[1]; clampGoal(); } },
     /** drag: turn and tilt round the target (the owner: "drag to change the angle view like the galaxy style") */
-    orbit: (dx: number, dy: number) => { if (focus.kind === "street" || fly) return; view.spin = null; view.yaw -= dx * 0.006; view.pitch += dy * 0.005; clampView(); },
-    zoomAt: (f: number, vx: number, vy: number) => { if (focus.kind === "cut") { view.dist /= f; clampView(); return; } if (focus.kind !== "town") return; const g0 = ground(vx, vy); view.dist /= f; if (g0) { const k = 1 - 1 / f; view.tx += (g0[0] - view.tx) * k; view.ty += (g0[1] - view.ty) * k; } clampView(); },
+    orbit: (dx: number, dy: number) => { if (focus.kind === "street" || fly) return; if (view.spin) { view.yaw = view.spin.to; view.spin = null; syncGoal(); } goal.yaw -= dx * 0.006; goal.pitch += dy * 0.005; clampGoal(); },
+    zoomAt: (f: number, vx: number, vy: number) => { if (fly) return; if (focus.kind === "cut") { goal.dist /= f; clampGoal(); return; } if (focus.kind !== "town") return; const g0 = ground(vx, vy); goal.dist /= f; if (g0) { const k = 1 - 1 / f; goal.tx += (g0[0] - goal.tx) * k; goal.ty += (g0[1] - goal.ty) * k; } clampGoal(); },
     fit: () => go({ ...WHOLE, dist: WHOLE.dist * wide() }),
     home: () => go({ ...HOME, dist: HOME.dist * wide() }),
     stop: () => { alive = false; cancelAnimationFrame(raf); },
