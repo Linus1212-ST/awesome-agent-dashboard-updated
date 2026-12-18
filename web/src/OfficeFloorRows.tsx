@@ -18,12 +18,16 @@ type Lay = { rows: Row[]; x: number; w: number; h: number; W: number; H: number;
 const VW = 1280, VH = 720;
 const COL: Record<string, string> = { work: "#ffc94d", wait: "#ff8a3d", idle: "#f4f1ea", done: "#7fe0a8", closed: "#a3abb5" };
 
-// at most 4 title words, and only as many as fit the row's room (measured in the row's own font): no cut text
+// the title, short (the owner, 2026-12-18: "no 2 line keep the title short so check if anything can be shorter then
+// shorten it"): one line; the words that carry meaning first (no text in brackets, no filler words such as "the", "and",
+// "for", no trailing ":" or ","), at most 4 of them, and only as many as fit the row's room, measured in its own font
 let ctx: CanvasRenderingContext2D | null = null;
+const FILL = new Set(["a", "an", "the", "and", "or", "for", "with", "from", "of", "to", "in", "on", "by", "via", "at", "into", "as", "is", "are", "be", "then", "so", "but", "that", "this", "+", "&", "-", "–", "—"]);
+const shortTitle = (t: string) => t.replace(/\([^)]*\)?|\[[^\]]*\]?/g, " ").split(/\s+/).map((w) => w.replace(/[:,;.!?]+$/, "")).filter((w, i) => w && !(i > 0 && FILL.has(w.toLowerCase())));
+const measure = (text: string, font: string) => { ctx ??= document.createElement("canvas").getContext("2d"); if (!ctx) return text.length * 8; ctx.font = font; return ctx.measureText(text).width; };
 const words = (t: string, n: number, px: number, font: string) => {
-  ctx ??= document.createElement("canvas").getContext("2d"); const w = t.split(/\s+/).filter(Boolean).slice(0, n);
-  if (!ctx || !px) return w.join(" "); ctx.font = font;
-  while (w.length > 1 && ctx.measureText(w.join(" ")).width > px) w.pop();
+  const w = shortTitle(t).slice(0, n);
+  while (w.length > 1 && measure(w.join(" "), font) > px) w.pop();
   return w.join(" ");
 };
 
@@ -94,10 +98,12 @@ function FloorRow({ f, steps, lay, style, on, onHover, onPick }: { f: HouseFloor
   const p = f.plan, list = useVersionSteps(p.id, p.current) ?? [];
   const mine = steps.filter((s) => s.planId === p.id), state = (sid: string) => mine.find((s) => s.stepId === sid)?.state;
   const done = list.filter((s) => state(s.id) === "done").length, total = list.length;
-  const st = stateOf(f), word = st === "work" ? "At work" : st === "closed" ? "Closed" : total && done === total ? "All done" : "Idle";
+  const st = stateOf(f), word = st === "work" ? "Work" : st === "closed" ? "Closed" : total && done === total ? "Done" : "Idle";
   const k = st === "idle" && total && done === total ? "done" : st;
-  // the room for the title: the row less its padding, number, status word and waits chip (bold Tahoma at the row's size)
-  const em = lay.fs, sw = (word.length * 0.56 + 1) * em + (f.waits ? 4.2 * em : 0), room = lay.w - 1.4 * em - 5 - 2.2 * em - sw;
+  // the room left for the title: the row less its padding (2 x 0.5em), edge (5 px), gaps (0.4em each), number, status
+  // word and waits chip, each measured in its own font
+  const em = lay.fs, fam = `${em}px Tahoma, sans-serif`, wt = f.waits ? `${f.waits} wait${f.waits === 1 ? "" : "s"}` : "";
+  const room = lay.w - em - 5 - (wt ? 3 : 2) * 0.4 * em - measure(String(f.n), "bold " + fam) - measure(word, fam) - (wt ? measure(wt, "bold " + fam) + 0.8 * em : 0) - 2;
   const title = words(p.title, 4, room, `bold ${em}px Tahoma, sans-serif`);
   return (
     <button className={"ow-fr-row " + k + (on ? " on" : "")} data-plan={p.id} data-n={f.n} style={{ ...style, ["--c" as string]: COL[k] }}
