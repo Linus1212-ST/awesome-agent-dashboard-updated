@@ -7,6 +7,8 @@
 // the carousel and the globe turning, noon and night (lamps on), rain and snow. One house per project, nothing else.
 import type { Stage } from "./stage";
 import { styleOf, type Tod } from "./styles";
+import { makeFloor, ROLE_RGB, type CutMan } from "./cutFloor";
+import type { RoleNow } from "./floorSim";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
 export type Wx = "clear" | "rain" | "snow";
@@ -39,6 +41,10 @@ const trs = (x: number, y: number, z: number, rz = 0, ry = 0, s = 1) => { const 
   // R = Rz * Ry
   MT[0] = cz * cy * s; MT[1] = sz * cy * s; MT[2] = -sy * s; MT[3] = 0; MT[4] = -sz * s; MT[5] = cz * s; MT[6] = 0; MT[7] = 0;
   MT[8] = cz * sy * s; MT[9] = sz * sy * s; MT[10] = cy * s; MT[11] = 0; MT[12] = x; MT[13] = y; MT[14] = z; MT[15] = 1; return MT; };
+/** a turn round z with its own scale on each axis (a route piece stretched to its length) */
+const trsS = (x: number, y: number, z: number, rz: number, sx: number, sy: number, sz: number) => { const c = Math.cos(rz), s = Math.sin(rz);
+  MT[0] = c * sx; MT[1] = s * sx; MT[2] = 0; MT[3] = 0; MT[4] = -s * sy; MT[5] = c * sy; MT[6] = 0; MT[7] = 0;
+  MT[8] = 0; MT[9] = 0; MT[10] = sz; MT[11] = 0; MT[12] = x; MT[13] = y; MT[14] = z; MT[15] = 1; return MT; };
 const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); };
 
 /** a mesh made here (rain streak, snow flake): boxes in the engine's vertex layout; flag 3 = drawn unlit, no shadow */
@@ -65,6 +71,17 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   for (const m of man.meshes) { mesh[m.name] = m; id[m.name] = eng.add_mesh(new Uint8Array(bin, m.v0, m.nv * 24), new Uint32Array(bin, man.vbytes + m.i0, m.ni)); }
   const rainM = boxMesh(0.012, 0.012, 0.32, [0.85, 0.9, 1], 0.6), snowM = boxMesh(0.05, 0.05, 0.05, [1, 1, 1], 1.2);
   const rainId = eng.add_mesh(rainM.v, rainM.i), snowId = eng.add_mesh(snowM.v, snowM.i);
+  // the floor inside its house (topless cut, near walls low), loaded the first time a floor opens
+  let cut: { man: CutMan; floor: ReturnType<typeof makeFloor> } | null = null, cutLoading = false, roles: RoleNow[] = [];
+  let botTags: Record<string, HTMLElement | null> = {};
+  const loadCut = async () => {
+    if (cut || cutLoading) return; cutLoading = true;
+    try {
+      const [cm, cb] = await Promise.all([fetch(base + "cut.json").then((r) => r.json() as Promise<CutMan>), fetch(base + "cut.bin").then((r) => r.arrayBuffer())]);
+      for (const m of cm.meshes) { mesh[m.name] = m as M3; id[m.name] = eng.add_mesh(new Uint8Array(cb, m.v0, m.nv * 24), new Uint32Array(cb, cm.vbytes + m.i0, m.ni)); }
+      cut = { man: cm, floor: makeFloor(cm) }; cut.floor.set(roles); lampKey = "";
+    } finally { cutLoading = false; }
+  };
   const R = man.rings;
 
   // ---- houses: each project on its slot of the ring (its own house where the city has it, else the next free slot) ----
@@ -82,6 +99,15 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const view = { tx: 0, ty: 0, tz: 0.8, yaw: -Math.PI / 4, pitch: 0.7, dist: 30, to: -Math.PI / 4, spin: null as null | { from: number; to: number; t0: number },
     tod: (hr >= 6 && hr < 18 ? "noon" : "night") as Tod, wx: "clear" as Wx, aspect: VW / VH };
   const HOME = { tx: 0, ty: 0, tz: 0.8, pitch: 0.7, dist: 30 }, WHOLE = { tx: 0, ty: 0, tz: 0, pitch: 0.9, dist: 58 };
+  // levels in one world (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"): the town,
+  // the street in front of a house (its approved front stands on the page over it, "B. Approved front, live town behind"),
+  // and the house's floor cut open ("B. Near walls low"); a move between them is one camera flight
+  type Cam = { tx: number; ty: number; tz: number; yaw: number; pitch: number; dist: number };
+  let focus: { kind: "town" | "street" | "cut"; id: string } = { kind: "town", id: "" };
+  let fly: { from: Cam; to: Cam; t0: number; ms: number } | null = null, flyU = 1, townCam: Cam | null = null;
+  const camNow = (): Cam => ({ tx: view.tx, ty: view.ty, tz: view.tz, yaw: view.yaw, pitch: view.pitch, dist: view.dist });
+  const flyTo = (to: Cam, ms = 900) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    fly = { from, to: { ...to, yaw: from.yaw + d }, t0: performance.now(), ms }; flyU = 0; view.spin = null; };
   const eyeOf = (): V3 => [view.tx + view.dist * Math.cos(view.pitch) * Math.cos(view.yaw), view.ty + view.dist * Math.cos(view.pitch) * Math.sin(view.yaw), view.tz + view.dist * Math.sin(view.pitch)];
   let VP: number[] = [];
   const proj = (p: V3) => { const c = xf(VP, [...p, 1]); return c[3] <= 0.01 ? null : [(c[0] / c[3] * 0.5 + 0.5) * VW, (0.5 - c[1] / c[3] * 0.5) * VH]; };
@@ -94,7 +120,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const ground = (vx: number, vy: number): V3 | null => { const { o, d } = ray(vx, vy); if (d[2] > -1e-3) return null; const s = -o[2] / d[2]; return [o[0] + d[0] * s, o[1] + d[1] * s, 0]; };
   // a box narrower than 16 : 9 (a phone, a tall column) backs the camera off so the town keeps its width (capped at 2.4x)
   const wide = () => { const c = st.canvas, a = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH; return Math.min(2.4, Math.max(1, VW / VH / a)); };
-  const clampView = () => { view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115 * wide(), view.dist));
+  const clampView = () => {
+    if (focus.kind === "cut") { view.pitch = Math.max(0.35, Math.min(1.5, view.pitch)); view.dist = Math.max(2.5, Math.min(12 * wide(), view.dist)); return; }
+    if (focus.kind === "street") return;
+    view.pitch = Math.max(0.14, Math.min(1.53, view.pitch)); view.dist = Math.max(7, Math.min(115 * wide(), view.dist));
     const lim = R.half; view.tx = Math.max(-lim, Math.min(lim, view.tx)); view.ty = Math.max(-lim, Math.min(lim, view.ty)); };
 
   // ---- light: noon and night ----
@@ -104,6 +133,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     if (view.tod !== "night") return out;
     for (const l of man.lights) { const c = hex(l[4]); out.push(l[0], l[1], l[2], Math.min(6, 1.0 + Math.sqrt(l[3]) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + l[3] / 250)); }
     H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 3.5, 1, 0.72, 0.38, 0.5); });
+    // the open floor's own ceiling lamps, first so they always fit
+    const ch = cut && focus.kind === "cut" ? H.find((h) => h.t.id === focus.id) : undefined;
+    if (ch && cut) { const zf = cut.man.floor[ch.style] ?? 1.03; for (const [dx, dy] of [[-0.6, -0.45], [-0.6, 0.45], [0.15, 0], [0.95, 0]]) out.unshift(ch.x + dx, ch.y + dy, zf + 0.55, 1.3, 1, 0.86, 0.66, 0.9); }
     return out.slice(0, 64 * 8);
   };
   // the camera block for the engine (mesh.wgsl U), one buffer for the whole run: 56 floats of camera and sun, 64 lamps,
@@ -111,7 +143,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const LAMP0 = 56, GRID0 = LAMP0 + 512, CELL0 = GRID0 + 4, GN = 32, CAM = new Float32Array(CELL0 + GN * GN * 2), CAMU = new Uint32Array(CAM.buffer);
   let lampKey = "", lampN = 0, lampDrop = 0;
   const lampGrid = () => {
-    const key = view.tod + H.map((h) => (h.t.floors.some((f) => f.working > 0) ? 1 : 0)).join("");
+    const key = view.tod + focus.kind + focus.id + (cut ? 1 : 0) + H.map((h) => (h.t.floors.some((f) => f.working > 0) ? 1 : 0)).join("");
     if (key === lampKey) return; lampKey = key;
     const L = lights(); lampN = L.length / 8; CAM.fill(0, LAMP0, GRID0); CAM.set(L, LAMP0);
     const x0 = -R.half - 1, cs = (2 * R.half + 2) / GN; CAM[GRID0] = x0; CAM[GRID0 + 1] = x0; CAM[GRID0 + 2] = cs; CAM[GRID0 + 3] = GN;
@@ -141,11 +173,18 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const carsByMesh = [...cars].sort((a, b) => a.mesh - b.mesh);
   const SUNC_N = [0.30, 0.36, 0.55, 0.55], SUNC_D = [1.25, 1.14, 0.98, 1], SKY_N = [0.07, 0.085, 0.16, 1], SKY_D = [0.48, 0.52, 0.6, 1];
   const GND_N = [0.02, 0.025, 0.045, 0.004], GND_D = [0.26, 0.24, 0.2, 0.0015], FOG_N = [0.012, 0.016, 0.035], FOG_D = [0.82, 0.71, 0.53];
+  const put = (m: number | undefined, M: number[], glow = 0, ph = 0, tr = 1, tg = 1, tb = 1) => { if (m === undefined) return;
+      if ((iN + 1) * INST > IB.length) { const nb = new Float32Array(IB.length * 2); nb.set(IB); IB = nb; }
+      const o = iN * INST; IB[o] = m; for (let j = 0; j < 16; j++) IB[o + 1 + j] = M[j]; IB[o + 17] = tr; IB[o + 18] = tg; IB[o + 19] = tb; IB[o + 20] = 1;
+      IB[o + 21] = glow; IB[o + 22] = ph; IB[o + 23] = 0; iN++; };
   const tagSize = new WeakMap<HTMLElement, number[]>(); let fno = 0;
   let raf = 0, alive = true;
   const frame = (now: number) => {
     if (!alive) return;
     const t = now / 1000;
+    if (fly) { const u = Math.min(1, (now - fly.t0) / fly.ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, f = fly.from, g = fly.to;
+      view.tx = f.tx + (g.tx - f.tx) * k; view.ty = f.ty + (g.ty - f.ty) * k; view.tz = f.tz + (g.tz - f.tz) * k; view.yaw = f.yaw + (g.yaw - f.yaw) * k;
+      view.pitch = f.pitch + (g.pitch - f.pitch) * k; view.dist = f.dist * Math.pow(g.dist / f.dist, k); flyU = u; if (u >= 1) fly = null; }
     if (view.spin) { const u = Math.min(1, (now - view.spin.t0) / 450), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; view.yaw = view.spin.from + (view.spin.to - view.spin.from) * e; if (u >= 1) { view.yaw = view.spin.to; view.spin = null; } }
     // the canvas draws at the screen's own pixels (the town is sharp at any size)
     const cv = st.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -162,13 +201,14 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     eng.set_cam3(CAM);
     // instances, grouped by mesh
     iN = 0;
-    const put = (m: number | undefined, M: number[], glow = 0, ph = 0) => { if (m === undefined) return;
-      if ((iN + 1) * INST > IB.length) { const nb = new Float32Array(IB.length * 2); nb.set(IB); IB = nb; }
-      const o = iN * INST; IB[o] = m; for (let j = 0; j < 16; j++) IB[o + 1 + j] = M[j]; IB[o + 17] = 1; IB[o + 18] = 1; IB[o + 19] = 1; IB[o + 20] = 1;
-      IB[o + 21] = glow; IB[o + 22] = ph; IB[o + 23] = 0; iN++; };
+
     const ID = trs(0, 0, 0);
     put(id.static, ID);
-    H.forEach((h, k) => { const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), at ? 1 : 0, k * 1.3); });
+    let botAt: { role: string; x: number; y: number; z: number }[] = [];
+    H.forEach((h, k) => {
+      if (focus.id === h.t.id && focus.kind === "street" && flyU > 0.55) return; // its front stands on the page now
+      if (focus.id === h.t.id && focus.kind === "cut" && cut) { botAt = drawCut(h, t, e); return; }
+      const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), at ? 1 : 0, k * 1.3); });
     const [fx, fy, fz] = man.ferris; const fa = t * 0.12;
     put(id.ferris, trs(fx, fy, fz, 0, fa));
     for (const c of man.cabins) { const dx = c.x - fx, dz = c.z - fz, x = dx * Math.cos(fa) + dz * Math.sin(fa), z = -dx * Math.sin(fa) + dz * Math.cos(fa); put(id["cabin:" + c.col], trs(fx + x, c.y, fz + z)); }
@@ -184,9 +224,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     }
     for (const r of robots) { const a = t * 0.5 + r.ph, x = r.x + Math.cos(a) * r.r, y = r.y + Math.sin(a) * r.r; put(id.robot, trs(x, y, 0.04 + 0.04 * Math.sin(t * 3 + r.ph), a + Math.PI / 2 + Math.PI / 4)); }
     if (view.wx !== "clear") {
-      const snow = view.wx === "snow", span = Math.min(26, view.dist * 0.7);
-      for (const d of drops) { const z = fr(d.z - t * (snow ? 0.06 : 0.9) * d.s) * 14; const sw = snow ? Math.sin(t + d.x * 9) * 0.4 : 0;
-        put(snow ? snowId : rainId, trs(view.tx + d.x * span + sw, view.ty + d.y * span, z, 0, 0, snow ? 1 : 1)); }
+      // drops keep their size on screen: a close view (a floor, a street) gets smaller drops in a smaller box round the camera
+      const snow = view.wx === "snow", span = Math.min(26, view.dist * 0.7), ds = Math.max(0.12, Math.min(1, view.dist / 30)), zt = 14 * Math.max(0.3, ds);
+      for (const d of drops) { const z = fr(d.z - t * (snow ? 0.06 : 0.9) * d.s / Math.max(0.3, ds)) * zt; const sw = snow ? Math.sin(t + d.x * 9) * 0.4 * ds : 0;
+        put(snow ? snowId : rainId, trs(view.tx + d.x * span + sw, view.ty + d.y * span, z, 0, 0, ds)); }
     }
     eng.set_inst3(IB.subarray(0, iN * INST));
     eng.frame(now, W, Hh);
@@ -197,6 +238,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const busy = h.t.floors.reduce((a, f) => a + f.waits * 10 + f.working, 0), d = Math.hypot(h.x - e[0], h.y - e[1]); return { h, top, foot, key: -busy * 100 + d }; }).sort((a, b) => a.key - b.key);
     for (const o of order) {
       const el = tags[o.h.t.id]; if (!el) continue; const p = o.top;
+      if (focus.kind !== "town") { el.style.visibility = "hidden"; continue; }
       if (!p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
       // tag sizes are read from the page twice a second, not every frame (each read forces a layout)
       let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30) { sz = [el.offsetWidth, el.offsetHeight, fno]; tagSize.set(el, sz); }
@@ -206,17 +248,55 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
     }
+    // the robots' role tags on the floor, above each head
+    for (const [role, el] of Object.entries(botTags)) {
+      if (!el) continue; const b = botAt.find((x) => x.role === role), p = b && proj([b.x, b.y, b.z]);
+      if (!p || flyU < 0.7) { el.style.visibility = "hidden"; continue; }
+      el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (p[1] / 7.2) + "%";
+    }
     raf = requestAnimationFrame(frame);
+  };
+  /** the house's floor cut open: its lower storeys, its walls (the two nearest the camera cut low), the office inside */
+  const SIDE: [string, number, number][] = [["S", 0, -1], ["E", 1, 0], ["N", 0, 1], ["W", -1, 0]];
+  const drawCut = (h: { x: number; y: number; style: string }, t: number, e: V3) => {
+    const c = cut!, st = mesh["cutbase:" + h.style] ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man;
+    put(id["cutbase:" + st], trs(h.x, h.y, 0));
+    const ex = e[0] - h.x, ey = e[1] - h.y, el = Math.hypot(ex, ey) || 1;
+    for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
+    put(id.cutin, trs(h.x, h.y, zf - 0.03));
+    const f = c.floor.tick(t);
+    c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;
+      put(id.seg, trsS(h.x + (a[0] + b[0]) / 2, h.y + (a[1] + b[1]) / 2, zf, Math.atan2(b[1] - a[1], b[0] - a[0]), L + 0.05, 0.05, 0.006), 0, 0, g, g, g); });
+    for (const [role, y] of Object.entries(M.dock_y)) { const [r, g, b] = ROLE_RGB[role], p = 1.3 + 0.5 * Math.sin(t * 3 + y * 4);
+      put(id.dock, trs(h.x + M.dock_x, h.y + y, zf)); put(id.dockglow, trs(h.x + M.dock_x, h.y + y, zf), 0, 0, r * p, g * p, b * p); }
+    const at: { role: string; x: number; y: number; z: number }[] = [];
+    for (const b of f.bots) { const x = h.x + b.x, y = h.y + b.y, z = zf + b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
+      put(id["bot:" + b.role], trs(x, y, z, b.rz)); put(id["boteye:" + b.role], trs(x, y, z, b.rz), 0, 0, r * 1.6, g * 1.6, bl * 1.6);
+      at.push({ role: b.role, x, y, z: z + 0.42 }); }
+    return at;
   };
   raf = requestAnimationFrame(frame);
 
   const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); };
   return {
+    /** go to a level: the town, the street before a house (its front is on the page), or the house's floor cut open */
+    focus: (kind: "town" | "street" | "cut", tid = "") => {
+      const h = H.find((x) => x.t.id === tid);
+      if (focus.kind === "town" && kind !== "town") townCam = camNow();
+      focus = { kind, id: tid }; lampKey = "";
+      if (kind === "town" || !h) { flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }); focus = { kind: "town", id: "" }; return; }
+      const toward = Math.atan2(-h.y, -h.x); // the side that faces the plaza
+      if (kind === "street") flyTo({ tx: h.x, ty: h.y, tz: 1.4, yaw: toward + 0.35, pitch: 0.14, dist: 8.5 });
+      else { void loadCut(); flyTo({ tx: h.x, ty: h.y, tz: 1.2, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.95, dist: 5.4 * wide() }); }
+    },
+    /** the floor's roles (one robot each) and their tags */
+    roles: (r: RoleNow[], els: Record<string, HTMLElement | null>) => { roles = r; botTags = els; cut?.floor.set(r); },
     set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id)) { T = next; H = place(); } },
     /** lamps lit now, cells that had more than 8 lamps (0 expected), instances last frame: for the frame-cost check */
     stats: () => ({ lamps: lampN, lampDrop, inst: iN }),
     /** the house under a point of the view (1280 x 720 units): the nearest box the ray enters */
     hit: (vx: number, vy: number) => {
+      if (focus.kind !== "town") return null;
       const { o, d } = ray(vx, vy); let best: string | null = null, bt = 1e9;
       for (const h of H) { const m = mesh["house:" + h.style]; if (!m) continue;
         const lo = [m.lo[0] + h.x - 0.3, m.lo[1] + h.y - 0.3, 0], hi = [m.hi[0] + h.x + 0.3, m.hi[1] + h.y + 0.3, m.hi[2] + 0.4]; let t0 = 0, t1 = 1e9, ok = true;
@@ -235,10 +315,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     weather: (w: Wx) => { view.wx = w; },
     state: () => ({ tod: view.tod, wx: view.wx }),
     /** drag: move the target over the ground (view units) */
-    pan: (dx: number, dy: number) => { const a = ground(VW / 2, VH / 2), b = ground(VW / 2 - dx, VH / 2 - dy); if (a && b) { view.tx += b[0] - a[0]; view.ty += b[1] - a[1]; clampView(); } },
+    pan: (dx: number, dy: number) => { if (focus.kind !== "town") return; const a = ground(VW / 2, VH / 2), b = ground(VW / 2 - dx, VH / 2 - dy); if (a && b) { view.tx += b[0] - a[0]; view.ty += b[1] - a[1]; clampView(); } },
     /** drag: turn and tilt round the target (the owner: "drag to change the angle view like the galaxy style") */
-    orbit: (dx: number, dy: number) => { view.spin = null; view.yaw -= dx * 0.006; view.pitch += dy * 0.005; clampView(); },
-    zoomAt: (f: number, vx: number, vy: number) => { const g0 = ground(vx, vy); view.dist /= f; if (g0) { const k = 1 - 1 / f; view.tx += (g0[0] - view.tx) * k; view.ty += (g0[1] - view.ty) * k; } clampView(); },
+    orbit: (dx: number, dy: number) => { if (focus.kind === "street" || fly) return; view.spin = null; view.yaw -= dx * 0.006; view.pitch += dy * 0.005; clampView(); },
+    zoomAt: (f: number, vx: number, vy: number) => { if (focus.kind === "cut") { view.dist /= f; clampView(); return; } if (focus.kind !== "town") return; const g0 = ground(vx, vy); view.dist /= f; if (g0) { const k = 1 - 1 / f; view.tx += (g0[0] - view.tx) * k; view.ty += (g0[1] - view.ty) * k; } clampView(); },
     fit: () => go({ ...WHOLE, dist: WHOLE.dist * wide() }),
     home: () => go({ ...HOME, dist: HOME.dist * wide() }),
     stop: () => { alive = false; cancelAnimationFrame(raf); },

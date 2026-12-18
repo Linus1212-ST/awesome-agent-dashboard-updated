@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useVersionSteps, type Plan, type PlanStep } from "./data";
 import { level } from "./office3d/model";
-import { onTod, setTod, todNow, type Tod } from "./office3d/styles";
+import { onTod, onWx, setTod, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
 import FRONTS from "./office3d/fronts.json";
 import "./office3d/fronts.css";
 import "./office-house.css";
@@ -76,19 +76,20 @@ function Base({ h, hid, name, lvl }: { h: Front; hid: string; name: string; lvl:
 }
 
 /** The house of one project with its floors; hid is the house style (office3d/styles.ts styleOf). */
-export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; name: string; floors: HouseFloor[]; steps: PlanStep[]; ago: (iso?: string) => string;
-  onPick: (f: HouseFloor, el: HTMLElement) => void }) {
+export function House({ hid, name, floors, steps, ago, onPick, live = false }: { hid: string; name: string; floors: HouseFloor[]; steps: PlanStep[]; ago: (iso?: string) => string;
+  onPick: (f: HouseFloor, el: HTMLElement) => void; live?: boolean }) {
   const h = HD[hid] ?? HD.core, id = HD[hid] ? hid : "core";
   const [tod, setT] = useState<Tod>(todNow);
   useEffect(() => onTod(setT), []);
   // T switches noon and night here too, the same as in the town
   useEffect(() => {
+    if (live) return; // over the live town the town's own keys switch noon and night
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null; if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
       if (e.key.toLowerCase() === "t") { e.preventDefault(); setTod(todNow() === "noon" ? "night" : "noon"); }
     };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
-  }, []);
+  }, [live]);
   const stepsOf = (planId: string) => steps.filter((s) => s.planId === planId);
   const d = [...floors].sort((a, b) => b.n - a.n);
   const lvl = level(floors.reduce((a, f) => a + f.xp, 0)), title = `${name} · ${floors.length} floor${floors.length === 1 ? "" : "s"}`;
@@ -124,8 +125,8 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
   const storeys = (fs: HouseFloor[], from: number) => fs.map((f, i) => <Storey key={f.plan.id} f={f} i={i + from} steps={stepsOf(f.plan.id)} ago={ago} onPick={onPick} />);
   const up = id === "core" ? d.filter((f) => f.n >= CORE_SETBACK) : [], low = id === "core" ? d.filter((f) => f.n < CORE_SETBACK) : d;
   return (
-    <div ref={box} className={"ow-fill ow-hdbox" + (tod === "night" ? " night" : "")} data-house={id} data-tod={tod}>
-      <div className="ow-hdsky" />
+    <div ref={box} className={"ow-fill ow-hdbox" + (tod === "night" ? " night" : "") + (live ? " live" : "")} data-house={id} data-tod={tod}>
+      {live ? <WxLayer /> : <div className="ow-hdsky" />}
       <div className="ow-hdmap ow-body" data-scroll="floors" data-floors={floors.length}>
         <div className={`hd h-${id} ${tod}`} style={{ ["--P" as string]: h.P }}>
           {id === "core" ? (
@@ -152,4 +153,28 @@ export function House({ hid, name, floors, steps, ago, onPick }: { hid: string; 
       </div>
     </div>
   );
+}
+
+/** Rain or snow over the front, the same as in the town behind it (the owner's pick 2026-12-18: "B. Approved front, live
+ * town behind"; the preview: "rain also drawn over the front"). A light 2D layer: streaks or flakes, nothing when clear. */
+function WxLayer() {
+  const cv = useRef<HTMLCanvasElement>(null);
+  const [wx, setW] = useState<Wx>(wxNow);
+  useEffect(() => onWx(setW), []);
+  useEffect(() => {
+    const c = cv.current; if (!c || wx === "clear") return;
+    const g = c.getContext("2d")!; let raf = 0;
+    const N = 160, d = Array.from({ length: N }, (_, i) => ({ x: (Math.sin(i * 12.99) * 43758.5) % 1, y: (Math.sin(i * 78.23) * 24634.6) % 1, s: 0.6 + ((Math.sin(i * 3.7) * 9173.1) % 1) * 0.4 }));
+    const draw = (now: number) => {
+      const W = c.clientWidth, H = c.clientHeight; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      g.clearRect(0, 0, W, H); const t = now / 1000, snow = wx === "snow";
+      g.strokeStyle = "rgba(220, 232, 255, 0.55)"; g.fillStyle = "rgba(255, 255, 255, 0.9)"; g.lineWidth = 1.2; g.beginPath();
+      for (const p of d) { const x = ((Math.abs(p.x) + (snow ? Math.sin(t + p.y * 9) * 0.01 : 0)) % 1) * W, y = ((Math.abs(p.y) + t * (snow ? 0.05 : 0.9) * p.s) % 1) * H;
+        if (snow) { g.moveTo(x + 2.2 * p.s, y); g.arc(x, y, 2.2 * p.s, 0, Math.PI * 2); } else { g.moveTo(x, y); g.lineTo(x - 3, y + 22 * p.s); } }
+      if (snow) g.fill(); else g.stroke();
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf);
+  }, [wx]);
+  return <canvas ref={cv} className="ow-hdwx" aria-hidden="true" />;
 }

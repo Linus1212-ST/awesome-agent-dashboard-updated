@@ -19,3 +19,12 @@ export function todNow(): Tod {
 }
 export function setTod(t: Tod) { try { sessionStorage.setItem(TOD_KEY, t); } catch { /* no storage */ } subs.forEach((f) => f(t)); }
 export function onTod(f: (t: Tod) => void) { subs.add(f); return () => { subs.delete(f); }; }
+
+/** Clear, rain or snow: shared by the town and the house fronts over it (the owner, 2026-12-18: "the floor list need to
+ * match the 3D style of the town with the environment and the effect on"), kept for this tab. */
+export type Wx = "clear" | "rain" | "snow";
+const WX_KEY = "aad.office.wx";
+const wsubs = new Set<(w: Wx) => void>();
+export function wxNow(): Wx { try { const v = sessionStorage.getItem(WX_KEY); if (v === "rain" || v === "snow") return v; } catch { /* no storage */ } return "clear"; }
+export function setWx(w: Wx) { try { sessionStorage.setItem(WX_KEY, w); } catch { /* no storage */ } wsubs.forEach((f) => f(w)); }
+export function onWx(f: (w: Wx) => void) { wsubs.add(f); return () => { wsubs.delete(f); }; }
