@@ -292,7 +292,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const xp = useMemo(() => (results && steps && checks ? xpOfPlans(plans, steps, checks, results, now) : null), [plans, steps, checks, results, now]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
-  const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back to the town</button></div>;
+  const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back</button></div>;
   if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
@@ -329,7 +329,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
             <div className="ow-head ow-head-c">
               <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
-              <button className="ow-cm-t" title="Back to the town" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>{tower.name}</button>
+              <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
               floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
@@ -487,10 +487,10 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
   useEffect(() => () => link?.current.setBots?.(null), [link]);
   return (
     <div className={link ? "ow-over ow-over-f" : "ow"} data-office={link ? undefined : "floor"} data-plan={plan.id} data-view={view}>
-      {/* the corner: ≡ and ‹ the plan's title, back to its building (the owner, 2026-12-17: "do it, the floor screen too") */}
+      {/* the corner: ≡ and ‹ Back to its building; every back button says only "Back" (the owner, 2026-12-18: "the back button using the plan name is too long, just keep the text back is enough with all of this button in all the screens") */}
       <div className="ow-head ow-head-c">
         <OfficeMenu items={waits} plans={[plan]} stats={game} />
-        <button className="ow-cm-t" title="Back to the building" onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>{plan.title}</button>
+        <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>
