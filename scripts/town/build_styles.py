@@ -38,10 +38,17 @@ def ring_windows(M, cx, cy, r, z0, z1, n, mat_glass, mat_frame):
 F2 = FOOT / 2
 
 def style_tower(M, n, H, col, lit):  # core: the company tower, setback crown
-    x0, y0, x1, y1 = -F2, -F2, F2, F2; cut = round(n * 0.65); h1 = H * cut / n; ins = 0.32
+    # wider than the other houses and a tall top storey, so the office on the top floor shows at full size (the owner,
+    # 2026-12-18: "B. Taller top storey", "make the building wider and if the office is small then zoom bigger to display
+    # the office with full size"): body +-1.45 (was +-1.2), crown set in 0.15 (was 0.32), top storey 0.45 (was 0.15)
+    W = F2 + 0.25; x0, y0, x1, y1 = -W, -W, W, W; cut = round(n * 0.65); h1 = H * cut / n; ins = 0.15; TOPH = 0.45
+    fh = (H - h1 - 0.05) / (n - cut); hs = H - fh                      # the crown's storeys keep their height, the last is tall
     facade(M, x0, y0, x1, y1, 0.03, h1, cut, True, lit); roof(M, x0, y0, x1, y1, h1, False, 0)
-    facade(M, x0 + ins, y0 + ins, x1 - ins, y1 - ins, h1 + 0.05, H, n - cut, False, {r - cut for r in lit}); roof(M, x0 + ins, y0 + ins, x1 - ins, y1 - ins, H, True, 1)
-    return H
+    up = {r - cut for r in lit}
+    facade(M, x0 + ins, y0 + ins, x1 - ins, y1 - ins, h1 + 0.05, hs, n - cut - 1, False, up)
+    facade(M, x0 + ins, y0 + ins, x1 - ins, y1 - ins, hs, hs + TOPH, 1, False, {0} if (n - cut - 1) in up else set())
+    roof(M, x0 + ins, y0 + ins, x1 - ins, y1 - ins, hs + TOPH, True, 1)
+    return hs + TOPH
 
 def style_lab(M, n, H, col, lit):  # hayaku: robot lab, white walls, round windows, glass dome, dish
     M["white"].cyl(0, 0, 0.03, 0.9, 1.05, 48); M["accent"].cyl(0, 0, 0.9, 0.96, 1.1, 48)

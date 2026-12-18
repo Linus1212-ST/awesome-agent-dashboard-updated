@@ -76,9 +76,9 @@ BASE = {"core": mat("core", "#3a3a40", 0.9), "glass": mat("glass", "#4f7fae", 0.
 T = 0.07                     # wall thickness shown at a cut
 SPAN = 1.13                  # the office's half size at scale 1 (desks to the docks)
 TALL = 0.45                  # the room height the office needs at scale 1 (robots 0.34, desks 0.33, head room)
-_core_f = (3.133 - (3.133 * 13 / 20 + 0.05)) / 7     # core: the 7 setback storeys (build_styles style_tower)
+_core_f = (3.133 - (3.133 * 13 / 20 + 0.05)) / 7     # core: a crown storey (build_styles style_tower); the top one is 0.45
 TOP = {  # zf, zr, (half x, half y, cx, cy), round
-    "core":      (3.133 - _core_f, 3.133, (0.84, 0.84, 0, 0), False),   # top storey of the setback crown, inner block +-0.84
+    "core":      (3.133 - _core_f, 3.133 - _core_f + 0.45, (1.26, 1.26, 0, 0), False),  # the tall top storey, inner block +-1.26
     "hayaku":    (0.03, 0.96, (1.05, 1.05, 0, 0), True),                 # round lab r 1.05 + its top band, dome above
     "choinao":   (0.18, 0.75, (0.73, 0.73, 0, 0), False),                # paper hall +-0.73 on the stone base, roofs above
     "phetho":    (0.0, 0.9, (1.05, 1.05, 0, 0), False),                  # keep walls +-1.05, battlements and towers stay

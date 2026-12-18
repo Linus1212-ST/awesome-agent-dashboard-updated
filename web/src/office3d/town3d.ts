@@ -115,9 +115,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   let landCb: ((kind: string, id: string) => void) | null = null, landT = 0;
   // the floor rows ride on the live 3D house (the owner's pick 2026-12-18: "A. The 3D house carries the floor rows"):
   // each style's body, where its floors sit (z0 to z1, its walls: a box hx x hy or round r); measured from build_styles.py.
-  // core has real storeys: 13 to 2.036, then the setback (0.32 in) to 3.133
+  // core has real storeys: 13 to 2.036, then the setback (0.15 in) to 3.433, its top storey 0.45 tall for the office
   const BODY: Record<string, { z0: number; z1: number; hx: number; hy: number; round?: boolean; set?: [number, number] }> = {
-    core: { z0: 0.03, z1: 3.133, hx: 1.46, hy: 1.46, set: [2.036, 0.32] }, hayaku: { z0: 0.06, z1: 0.9, hx: 1.05, hy: 1.05, round: true },
+    core: { z0: 0.03, z1: 3.433, hx: 1.71, hy: 1.71, set: [2.036, 0.15] }, hayaku: { z0: 0.06, z1: 0.9, hx: 1.05, hy: 1.05, round: true },
     choinao: { z0: 0.2, z1: 1.22, hx: 1.11, hy: 1.11 }, phetho: { z0: 0.06, z1: 0.88, hx: 1.31, hy: 1.31 }, doantau: { z0: 0.1, z1: 0.74, hx: 1.26, hy: 0.7 },
     toangtown: { z0: 0.05, z1: 0.78, hx: 1.36, hy: 1.36 }, falling: { z0: 0.12, z1: 0.98, hx: 1.36, hy: 1.36 }, kpi: { z0: 0.2, z1: 0.92, hx: 1.11, hy: 1.06 },
     ivss: { z0: 0.5, z1: 1.98, hx: 0.32, hy: 0.32, round: true } };
@@ -375,8 +375,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   /** the camera over a house's top floor: aimed at its floor, as far as its size needs */
   const cutCam = (h: { x: number; y: number; style: string }, yaw: number): Cam => {
     const b = BODY[h.style] ?? BODY.core, tp = cut?.man.top?.[cut.man.top[h.style] ? h.style : "core"], rm = cut?.man.room?.[h.style];
-    const zf = tp ? tp[0] : b.z1 * 0.9, half = tp ? tp[2] : Math.max(b.hx, b.hy);
-    return { tx: h.x + (rm?.[1] ?? 0), ty: h.y + (rm?.[2] ?? 0), tz: zf + 0.05, yaw, pitch: 0.8, dist: (2.6 + 3.2 * half) * wide() }; // near enough to read the floor, far enough to see the house round it
+    const zf = tp ? tp[0] : b.z1 * 0.9, office = 1.13 * (rm?.[0] ?? 1);
+    // as near as the office needs: a small office gets a close camera so it shows full size (the owner, 2026-12-18: "if
+    // the office is small then zoom bigger to display the office with full size")
+    return { tx: h.x + (rm?.[1] ?? 0), ty: h.y + (rm?.[2] ?? 0), tz: zf + 0.05, yaw, pitch: 0.8, dist: (0.8 + 4.4 * office) * wide() };
   };
   const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); syncGoal(); };
   return {
