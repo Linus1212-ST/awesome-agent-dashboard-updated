@@ -23,7 +23,7 @@ import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level,
 import type { Stage } from "./office3d/stage";
 import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
 import type { RoleNow } from "./office3d/floorSim";
-import { House } from "./OfficeHouse";
+import { FloorRows, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
@@ -45,7 +45,7 @@ type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor
 /** The live town under every level (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"):
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
-type WorldLink = { setBots?: (b: Bots) => void; setLanded?: (at: string) => void };
+type WorldLink = { setBots?: (b: Bots) => void; setLanded?: (at: string) => void; anchors?: Anchors; canvas?: () => HTMLCanvasElement | null };
 type Level = { kind: "town" | "street" | "cut"; id: string };
 const KEY = "aad.office.where";
 // the Office theme (the owner, 2026-12-17: "create this theme into my office to use as galaxy theme"): town or galaxy
@@ -331,7 +331,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
               <button className="ow-cm-t" title="Back to the town" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>{tower.name}</button>
             </div>
-            <House live hid={styleOf(tower.id, towers.indexOf(tower))} name={tower.name} steps={steps ?? []} ago={ago}
+            <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
               floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
               onPick={(f) => go({ at: "floor", project: tower.id, plan: f.plan.id, view: "office" })} />
           </div>
@@ -373,6 +373,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
     if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id);
     scene.current.roles(botsRef.current?.roles ?? [], botTags.current);
     scene.current.land((k, id) => link?.current.setLanded?.(k + ":" + id));
+    if (link) { link.current.anchors = (id, n, mx) => scene.current?.anchors(id, n, mx) ?? null; link.current.canvas = () => box.current?.querySelector("canvas") ?? null; }
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);
@@ -382,7 +383,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const [whole, setWhole] = useState(false);
   const fitTown = () => { kind.current = "fit"; setWhole(true); place(); };
   const homeTown = () => { kind.current = "home"; setWhole(false); place(); };
-  const place = () => { const s = scene.current; if (!s || lvRef.current.kind !== "town") return; if (kind.current === "home") s.home(); else s.fit(); };
+  const place = () => { const s = scene.current; if (!s) return; if (lvRef.current.kind === "street") { s.reframe(); return; } if (lvRef.current.kind !== "town") return; if (kind.current === "home") s.home(); else s.fit(); };
   useLayoutEffect(() => {
     const b = box.current; if (!b || sample) return;
     let last = "";
@@ -433,10 +434,10 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
           <span className="ow-cm-t ow-tc-t" title="A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.">Town · {side}</span>
         </div>
       )}
-      {!sample && lv.kind !== "street" && (
+      {!sample && (
         <div className="ow-town-bar" role="toolbar" aria-label="Town view">
-          <button className="ow-chip" title="Turn left 90° (Q)" aria-label="Turn left" onClick={() => turn(-1)}>⟲</button>
-          <button className="ow-chip" title="Turn right 90° (E)" aria-label="Turn right" onClick={() => turn(1)}>⟳</button>
+          {lv.kind !== "street" && <button className="ow-chip" title="Turn left 90° (Q)" aria-label="Turn left" onClick={() => turn(-1)}>⟲</button>}
+          {lv.kind !== "street" && <button className="ow-chip" title="Turn right 90° (E)" aria-label="Turn right" onClick={() => turn(1)}>⟳</button>}
           <button className="ow-chip" title="Noon or night (T)" onClick={nextTod}>{tod === "noon" ? "☀ Noon" : "☾ Night"}</button>
           <button className="ow-chip" title="Clear, rain or snow (W)" onClick={nextWx}>{wx === "clear" ? "Clear" : wx === "rain" ? "🌧 Rain" : "❄ Snow"}</button>
           {atTown && (whole ? <button className="ow-chip" title="Back to the close view" onClick={homeTown}>Zoom in</button>

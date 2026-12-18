@@ -113,7 +113,14 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // directly into the building then the floor list will show up as the details, not rotate then zoom")
   let fly: { from: Cam; to: Cam; t0: number; ms: number; line: boolean } | null = null, flyU = 1, townCam: Cam | null = null;
   let landCb: ((kind: string, id: string) => void) | null = null, landT = 0;
-  const FRONT_MS = 350; // the approved front fades in over the live house after the camera lands; then the house goes
+  // the floor rows ride on the live 3D house (the owner's pick 2026-12-18: "A. The 3D house carries the floor rows"):
+  // each style's body, where its floors sit (z0 to z1, its walls: a box hx x hy or round r); measured from build_styles.py.
+  // core has real storeys: 13 to 2.036, then the setback (0.32 in) to 3.133
+  const BODY: Record<string, { z0: number; z1: number; hx: number; hy: number; round?: boolean; set?: [number, number] }> = {
+    core: { z0: 0.03, z1: 3.133, hx: 1.46, hy: 1.46, set: [2.036, 0.32] }, hayaku: { z0: 0.06, z1: 0.9, hx: 1.05, hy: 1.05, round: true },
+    choinao: { z0: 0.2, z1: 1.22, hx: 1.11, hy: 1.11 }, phetho: { z0: 0.06, z1: 0.88, hx: 1.31, hy: 1.31 }, doantau: { z0: 0.1, z1: 0.74, hx: 1.26, hy: 0.7 },
+    toangtown: { z0: 0.05, z1: 0.78, hx: 1.36, hy: 1.36 }, falling: { z0: 0.12, z1: 0.98, hx: 1.36, hy: 1.36 }, kpi: { z0: 0.2, z1: 0.92, hx: 1.11, hy: 1.06 },
+    ivss: { z0: 0.5, z1: 1.98, hx: 0.32, hy: 0.32, round: true } };
   const camNow = (): Cam => ({ tx: view.tx, ty: view.ty, tz: view.tz, yaw: view.yaw, pitch: view.pitch, dist: view.dist });
   const flyTo = (to: Cam, ms = 900, line = false) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
     fly = { from, to: { ...to, yaw: from.yaw + d }, t0: performance.now(), ms, line }; flyU = 0; landT = 0; view.spin = null; };
@@ -227,7 +234,6 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     put(id.static, ID);
     let botAt: { role: string; x: number; y: number; z: number }[] = [];
     H.forEach((h, k) => {
-      if (focus.id === h.t.id && focus.kind === "street" && !fly && landT && now - landT > FRONT_MS) return; // its front stands on the page now
       if (focus.id === h.t.id && focus.kind === "cut" && cut) { botAt = drawCut(h, t, e); return; }
       const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), at ? 1 : 0, k * 1.3); });
     const [fx, fy, fz] = man.ferris; const fa = t * 0.12;
@@ -301,6 +307,71 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   };
   raf = requestAnimationFrame(frame);
 
+  /** the street view of a house: all of it in the frame, right of the middle; the floor rows take the left */
+  const streetCam = (h: { x: number; y: number; style: string }, yaw: number): Cam => {
+    // the body fills the rows' height, so each leader runs near flat to its band; the house's left side starts just right
+    // of the rows (desktop: rows 40%, the whole house fits; phone: rows 62%, the house's far side may run off the edge)
+    const b = BODY[h.style] ?? BODY.core, c = st.canvas, asp = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH, phone = asp < 1;
+    const th = Math.tan(FOV / 2), rx = -Math.sin(yaw), ry = Math.cos(yaw), rr = b.round ? b.hx * 1.15 : Math.abs(rx) * b.hx + Math.abs(ry) * b.hy; // half its width on screen
+    // the body is as tall on screen as its rows need (about 36 px a floor, 35% to 80% of the height), and the house with
+    // its roof stays in the frame. Desktop: the whole house fits the right half. Phone (narrow): a house of up to 8 floors
+    // shows whole across 90% of the width, its right part beside the rows; a tower fills the height, centred right of
+    // the rows, its sides may run off
+    const hpx = c.clientHeight || VH, n = (H.find((x) => x.x === h.x && x.y === h.y)?.t.floors.length ?? 1), tall = phone && n > 8;
+    const fill = Math.max(0.35, Math.min(phone ? 0.6 : 0.8, n * 36 / hpx)), top = mesh["house:" + h.style]?.hi[2] ?? b.z1;
+    const dist = Math.max(3.2, (b.z1 - b.z0) / (2 * th * fill), (top + 0.2) / (2 * th * 0.95), tall ? 0 : 2 * rr / (2 * th * asp * (phone ? 0.9 : 0.42)));
+    // the house's left edge as the camera will see it (its near corner looks bigger): project its corners, move the
+    // target sideways until that edge sits where it should (NDC: desktop -0.08, phone 0.3); 4 passes settle it
+    const want = -0.08, span = 0.45, cam: Cam = { tx: h.x, ty: h.y, tz: (b.z0 + b.z1) / 2, yaw, pitch: phone && !tall ? 0.34 : 0.16, dist }; // a little from above: trees and lamps in front drop below the house
+    // one ring of points per block (core: the main block and the setback above it)
+    const ring = (ins: number, z: number): V3[] => b.round ? Array.from({ length: 16 }, (_, i) => [h.x + b.hx * Math.cos(i * Math.PI / 8), h.y + b.hx * Math.sin(i * Math.PI / 8), z] as V3)
+      : [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [h.x + sx * (b.hx - ins), h.y + sy * (b.hy - ins), z] as V3);
+    const blocks = b.set ? [ring(0, (b.z0 + b.set[0]) / 2), ring(b.set[1], (b.set[0] + b.z1) / 2)] : [ring(0, cam.tz)];
+    let k = want + rr / (cam.dist * th * asp);
+    if (phone) { const kk = tall ? 0.62 : 0.1, hw2 = cam.dist * th * asp; cam.tx = h.x - rx * kk * hw2; cam.ty = h.y - ry * kk * hw2; return cam; } // centre at 81% or 55% of the width
+    for (let it = 0; it < 12; it++) {
+      const hw2 = cam.dist * th * asp; cam.tx = h.x - rx * k * hw2; cam.ty = h.y - ry * k * hw2;
+      const o = offOf(cam), M = mul(persp(FOV, asp, 0.3, 400), look([cam.tx + o[0], cam.ty + o[1], cam.tz + o[2]], [cam.tx, cam.ty, cam.tz]));
+      const lefts = blocks.map((ps) => Math.min(...ps.map((q) => { const c4 = xf(M, [...q, 1]); return c4[0] / c4[3]; })));
+      const lo = Math.min(...lefts), hiL = Math.max(...lefts);
+      // every block's left edge on screen, between the rows and the right side: if they spread too far, step back
+      if (hiL - lo > span) cam.dist *= 1.08;
+      k += (want - lo) * 0.9;
+    }
+    { const hw2 = cam.dist * th * asp; cam.tx = h.x - rx * k * hw2; cam.ty = h.y - ry * k * hw2; }
+    return cam;
+  };
+  /** floor n of N (1 = ground) on the house's face toward the camera: the point a leader ends on (the face's end nearest the
+   * rows, the screen left) and the band of that storey on the face, in view units (1280 x 720) */
+  const floorAnchors = (tid: string, N: number, minX = 0) => {
+    const h = H.find((x) => x.t.id === tid); if (!h || !N) return null;
+    const b = BODY[h.style] ?? BODY.core, e = eyeOf(), dx = e[0] - h.x, dy = e[1] - h.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+    const out: { p: number[]; band: number[][] }[] = [];
+    for (let i = 0; i < N; i++) {
+      const z0 = b.z0 + (b.z1 - b.z0) * i / N, z1 = b.z0 + (b.z1 - b.z0) * (i + 1) / N, zm = (z0 + z1) / 2, ins = b.set && zm > b.set[0] ? b.set[1] : 0;
+      const hx = b.hx - ins, hy = b.hy - ins;
+      // the face: a round wall's chord square to the view, or a box side the camera sees (it sees one or two); the one
+      // that looks most at the camera, unless that one ends under the rows (a phone): then the other seen side
+      type Face = { cx: number; cy: number; tx: number; ty: number; w: number };
+      let faces: Face[];
+      if (b.round) faces = [{ cx: h.x + ux * hx * 0.92, cy: h.y + uy * hx * 0.92, tx: -uy, ty: ux, w: hx * 0.8 }];
+      else faces = ([[1, 0, Math.abs(ux)], [0, 1, Math.abs(uy)]] as number[][]).filter((q) => q[2] > 0.08).sort((p2, q) => q[2] - p2[2])
+        .map(([ax]) => ax ? { cx: h.x + Math.sign(ux) * hx, cy: h.y, tx: 0, ty: 1, w: hy } : { cx: h.x, cy: h.y + Math.sign(uy) * hy, tx: 1, ty: 0, w: hx });
+      let pick: { f: Face; L: number[]; Rt: number[] } | null = null;
+      for (const f of faces) {
+        const A = proj([f.cx - f.tx * f.w, f.cy - f.ty * f.w, zm]), B = proj([f.cx + f.tx * f.w, f.cy + f.ty * f.w, zm]); if (!A || !B) continue;
+        const [L, Rt] = A[0] <= B[0] ? [A, B] : [B, A], c = { f, L, Rt };
+        if (!pick || (pick.Rt[0] < minX + 20 && Rt[0] > pick.Rt[0])) pick = c;
+      }
+      if (!pick) return null;
+      const { f: F, L, Rt } = pick, q = (u: number, z: number) => proj([F.cx + F.tx * F.w * u, F.cy + F.ty * F.w * u, z]) ?? [0, 0];
+      // 14% in from the face's left end, or (a face that starts under the rows) the first point right of the rows
+      const u = Math.min(0.9, Math.max(0.14, Rt[0] > L[0] ? (minX - L[0]) / (Rt[0] - L[0]) : 0.14)), p = [L[0] + (Rt[0] - L[0]) * u, L[1] + (Rt[1] - L[1]) * u];
+      // the band's corners follow the face's own direction: u = -1 at one end, 1 at the other
+      out.push({ p, band: [q(-1, z0 + 0.004), q(1, z0 + 0.004), q(1, z1 - 0.004), q(-1, z1 - 0.004)] });
+    }
+    return out;
+  };
   const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); syncGoal(); };
   return {
     /** go to a level: the town, the street before a house (its front is on the page), or the house's floor cut open */
@@ -310,9 +381,13 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       focus = { kind, id: tid }; lampKey = "";
       if (kind === "town" || !h) { const back = focus.kind === "street"; focus = { kind: "town", id: "" }; flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }, 900, back); return; }
       // straight in at the heading you look from now: no turn to another side first
-      if (kind === "street") flyTo({ tx: h.x, ty: h.y, tz: 1.4, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.14, dist: 8.5 }, 900, true);
+      if (kind === "street") flyTo(streetCam(h, fly ? fly.to.yaw : view.yaw), 900, true);
       else { void loadCut(); flyTo({ tx: h.x, ty: h.y, tz: 1.2, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.95, dist: 5.4 * wide() }); }
     },
+    /** the floors' points and bands on a house (the street view's leaders) */
+    anchors: floorAnchors,
+    /** the street view framed again for a new box size (a resize, Split or fullscreen) */
+    reframe: () => { if (focus.kind !== "street" || fly) return; const h = H.find((x) => x.t.id === focus.id); if (h) { Object.assign(view, streetCam(h, view.yaw)); syncGoal(); } },
     /** called once each time the camera lands (its level and house) */
     land: (cb: ((kind: string, id: string) => void) | null) => { landCb = cb; },
     /** the floor's roles (one robot each) and their tags */

@@ -178,3 +178,31 @@
 .ow-world .ow-town[data-tod="night"] ~ .ow-over-f[data-view="office"] .ow-head-c .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
 @media (prefers-reduced-motion: reduce) { .ow-over-b { animation: none; } }
 .ow-over-b > .ow-head-c { right: 0; }
+
+/* the building view: the live 3D house carries its floor rows (the owner's pick 2026-12-18: "A. The 3D house carries the
+   floor rows", note "but the lines need to have a better effect and clear for eyes to read them") */
+.ow-over-b > .ow-fr { position: absolute; inset: 0; pointer-events: none; }
+.ow-fr-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.ow-fr-lead path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity .15s, stroke-width .15s; }
+.ow-fr-lead .halo { stroke: rgba(12, 16, 26, .55); stroke-width: 5.5px; }
+.ow-fr-lead .line { stroke: var(--c); stroke-width: 2.2px; }
+.ow-fr-lead .end { fill: var(--c); stroke: #1a1a1a; stroke-width: 2px; transition: r .15s; }
+.ow-fr-lead .pulse { fill: none; stroke: var(--c); stroke-width: 2px; transform-box: fill-box; transform-origin: center; animation: ow-fr-pulse 1.6s ease-out infinite; }
+@keyframes ow-fr-pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
+.ow-fr-lead.on .line { stroke-width: 3.6px; }
+.ow-fr-lead.on .halo { stroke-width: 7.5px; }
+.ow-fr-lead.dim { opacity: .3; }
+.ow-fr-band { fill: var(--c); fill-opacity: .38; stroke: var(--c); stroke-width: 2px; filter: drop-shadow(0 0 6px var(--c)); }
+.ow-fr-row { position: absolute; pointer-events: auto; display: flex; align-items: center; gap: .45em; box-sizing: border-box; padding: 0 .7em;
+  font-weight: bold; font-family: Tahoma, sans-serif; line-height: 1; color: #1a1a1a; background: rgba(255, 250, 240, .93); border: 0; border-left: 5px solid var(--c);
+  border-radius: 10px; box-shadow: 0 3px 10px rgba(30, 20, 10, .22); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; }
+.ow-fr-row .n { min-width: 1.6em; text-align: right; }
+.ow-fr-row .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; }
+.ow-fr-row .s { flex: none; font-weight: normal; color: #4a4a4a; }
+.ow-fr-row.work .s { color: #8a5a00; font-weight: bold; }
+.ow-fr-row .w { flex: none; text-decoration: none; color: #fff; background: #d9480f; border-radius: 8px; padding: .15em .4em; }
+.ow-fr-row.on, .ow-fr-row:focus-visible { outline: 3px solid var(--c); outline-offset: 1px; background: #fff; }
+.ow-fr[data-tod="night"] .ow-fr-row { background: rgba(26, 30, 44, .9); color: #f8f8f8; }
+.ow-fr[data-tod="night"] .ow-fr-row .s { color: #c9cdd6; }
+.ow-fr[data-tod="night"] .ow-fr-row.work .s { color: #ffc94d; }
+.ow-fr[data-tod="night"] .ow-fr-row.on { background: #262b3d; }
