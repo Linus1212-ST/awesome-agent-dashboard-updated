@@ -191,7 +191,8 @@ export class Engine {
     /**
      * 3D mode camera and light (mesh.wgsl struct U): view-projection 16, sun view-projection 16, eye xyz + time,
      * sun direction + night, sun colour + shadow strength, sky ambient + exposure, ground ambient + fog density,
-     * fog colour + light count, then up to 64 lights (position + radius, colour + intensity)
+     * fog colour + light count, then 64 lights (position + radius, colour + intensity; pad to 512 floats), then the lamp
+     * grid: x0, y0, cell size, cells per side, and 32 x 32 cells of 8 lamp indices as bytes (2 u32 each, sent as f32 bits)
      * @param {Float32Array | number[]} data
      */
     set_cam3(data) {
