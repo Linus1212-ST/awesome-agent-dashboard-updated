@@ -12,7 +12,7 @@ const busyRole = (r: RoleNow) => r.now > 0 || (r.role === "PO" && (r.wait ?? 0) 
 
 export type CutMan = { meshes: { name: string; v0: number; nv: number; i0: number; ni: number; lo: number[]; hi: number[] }[]; vbytes: number;
   wall_h: number; low: number; half: number; inside: number; floor: Record<string, number>; row: number; seat: number; desk_x: number[]; cx: number;
-  dock_x: number; dock_y: Record<string, number> };
+  dock_x: number; dock_y: Record<string, number>; room?: Record<string, number[]> };
 type P2 = [number, number];
 type Desk = { spot: P2; side: number; x: number };
 type Node = { desk?: Desk; role?: string };

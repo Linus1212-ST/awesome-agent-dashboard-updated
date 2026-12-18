@@ -11,10 +11,10 @@
 import sys, os, math, json, struct
 argv = sys.argv[sys.argv.index("--") + 1:]
 TOWN, SPECP, OUTD = argv[0], argv[1], argv[2]
-sys.argv = [sys.argv[0], "--", OUTD, SPECP]
-exec(open(os.path.join(TOWN, "build_town.py"), encoding="utf-8").read().split("def building(")[0])
+# the town's own house models (ring_preview.py lot_house -> build_styles.py STYLES), the same the town draws
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ring_preview.py"), encoding="utf-8").read().split("# ---------- the scene ----------")[0])
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Vector, Matrix
 os.makedirs(OUTD, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 F2 = FOOT / 2
@@ -65,22 +65,25 @@ SPEC_B = {b["id"]: b for b in SPEC["buildings"]}
 BASE = {"core": mat("core", "#3a3a40", 0.9), "glass": mat("glass", "#4f7fae", 0.06, 0.2), "lit": mat("lit", "#ffd98a", 0.3, 0, "#ffcf70"),
         "shopglass": mat("shopglass", "#f6dca6", 0.2, 0, "#f3c879"), "frame": mat("frame", "#e9dcc6", 0.4), "door": mat("door", "#5a3a1e", 0.6),
         "awn2": mat("awn2", "#fff4e2", 0.6), "plinth": mat("plinth", "#d8c3a2", 0.8), "cut": mat("cutface", "#c9b79c", 0.9), "wallin": mat("wallin", "#fff1dc", 0.8)}
-# each house's own wall parts, from the materials of its town model (ring_preview.py lot_house, build_styles.py)
-STY = {  # pier (wall face), band (sill and head), glass, lower storeys at, floor z
-    "core":      ("#f4e4cc", "#ead5b6", ("glass", "#4f7fae"), 10, 1.55),
-    "hayaku":    ("#f4f2ee", "#e4e2de", ("domeglass", "#9fd2f0"), 6, 1.0),
-    "choinao":   ("#c8342a", "#a0764c", ("paper", "#fbeed2"), 6, 1.0),
-    "phetho":    ("#cdbb9c", "#b9a688", ("slit", "#2e3236"), 6, 1.0),
-    "doantau":   ("#b5624a", "#cdbb9c", ("roofglass", "#8fb8d8"), 6, 1.0),
-    "toangtown": ("#8d9590", "#6f7772", ("slit", "#2e3236"), 6, 1.0),
-    "falling":   ("#2e3236", None,      ("shopglass", "#f6dca6"), 6, 1.0),
-    "kpi":       ("#f4f2ee", "#cdbb9c", ("glass", "#4f7fae"), 6, 1.0),
-    "ivss":      ("#f4f2ee", "#cdbb9c", ("cabglass", "#5f9fcf"), 6, 1.0),
+# each house's own wall parts, from the materials of its town model; where its body is cut (zf: through the main walls,
+# below the roof or dome) and the room set on that cut: half width and centre, from the body's size in build_styles.py
+STY = {  # pier (wall face), band (sill and head), glass, cut height, room half, room centre x, y
+    "core":      ("#f4e4cc", "#ead5b6", ("glass", "#4f7fae"), 1.55, 1.2, 0, 0),       # tower body +-1.2
+    "hayaku":    ("#f4f2ee", "#e4e2de", ("domeglass", "#9fd2f0"), 0.55, 0.95, 0, 0),  # round lab r 1.05
+    "choinao":   ("#c8342a", "#a0764c", ("paper", "#fbeed2"), 0.45, 0.85, 0, 0),      # red column ring +-0.85
+    "phetho":    ("#cdbb9c", "#b9a688", ("slit", "#2e3236"), 0.5, 1.05, 0, 0),        # keep walls +-1.05
+    "doantau":   ("#b5624a", "#cdbb9c", ("roofglass", "#8fb8d8"), 0.45, 0.85, 0, 0),  # brick hall +-1.0 x +-0.7
+    "toangtown": ("#8d9590", "#6f7772", ("slit", "#2e3236"), 0.45, 1.1, 0, 0),        # metal walls +-1.1
+    "falling":   ("#2e3236", None,      ("shopglass", "#f6dca6"), 0.55, 1.1, 0, 0),   # arcade hall +-1.1
+    "kpi":       ("#f4f2ee", "#cdbb9c", ("glass", "#4f7fae"), 0.55, 0.85, 0, 0.1),    # bank body x +-0.85, y -0.6..0.9
+    "ivss":      ("#f4f2ee", "#cdbb9c", ("cabglass", "#5f9fcf"), 0.45, 1.0, 0, 0),    # tower base +-1.0
 }
-SIDES = [("S", (-F2, -F2), (F2, -F2), (0, -1)), ("E", (F2, -F2), (F2, F2), (1, 0)), ("N", (F2, F2), (-F2, F2), (0, 1)), ("W", (-F2, F2), (-F2, -F2), (-1, 0))]
+def sides(hw, cx, cy):
+    return [("S", (cx - hw, cy - hw), (cx + hw, cy - hw), (0, -1)), ("E", (cx + hw, cy - hw), (cx + hw, cy + hw), (1, 0)),
+            ("N", (cx + hw, cy + hw), (cx - hw, cy + hw), (0, 1)), ("W", (cx - hw, cy + hw), (cx - hw, cy - hw), (-1, 0))]
 
 def style_mats(hid):
-    pier, band, (gname, gcol), _, _ = STY[hid]; col = SPEC_B[hid]["colour"]
+    pier, band, (gname, gcol) = STY[hid][:3]; col = SPEC_B[hid]["colour"]
     m = dict(BASE)
     m["pier"] = mat("pier-" + hid, pier, 0.55); m["spandrel"] = mat("band-" + hid, band or col, 0.6); m["ledge"] = mat("ledge-" + hid, band or col, 0.5)
     m["accent"] = mat("accent-" + hid, col, 0.45)
@@ -108,16 +111,29 @@ def wall(M, side, top, zf):
         bx("spandrel", 0, L, -t, 0.04, top - 0.08, top)
     bx("cut", 0, L, -t, 0.04, top, top + 0.012)          # the cut: a flat section on top of the wall
 
+def slice_below(zf):
+    """Cut every part of the house at zf: what is above goes (the topless cut), each cut is capped so walls read solid."""
+    keep = []
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        bm = bmesh.new(); bm.from_mesh(o.data); bm.transform(o.matrix_world)
+        zs = [v.co.z for v in bm.verts]
+        if not zs or min(zs) >= zf - 1e-4: bm.free(); bpy.data.objects.remove(o); continue
+        if max(zs) > zf + 1e-4:
+            r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, zf), plane_no=(0, 0, 1), clear_outer=True)
+            cut = [e for e in r["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+            if cut: bmesh.ops.holes_fill(bm, edges=cut, sides=0)
+        me = bpy.data.meshes.new(o.name + "-cut"); bm.to_mesh(me); bm.free()
+        for m in o.data.materials: me.materials.append(m)
+        o.data = me; o.parent = None; o.matrix_world = Matrix.Identity(4); keep.append(o)
+    return keep
+
 for hid in STY:
-    _, _, _, nlow, zf = STY[hid]; mats = style_mats(hid)
-    root, M = kit(mats, hid)
-    M["plinth"].box(-F2 - 0.06, -F2 - 0.06, 0, F2 + 0.06, F2 + 0.06, 0.03)
-    facade(M, -F2, -F2, F2, F2, 0.03, zf, nlow, True, {1, nlow - 2})
-    M["ledge"].box(-F2 - 0.03, -F2 - 0.03, zf - 0.01, F2 + 0.03, F2 + 0.03, zf + 0.03)
-    export("cutbase:" + hid, finish(root, M))
-    for sd in SIDES:
+    zf, hw, cx, cy = STY[hid][3:]; mats = style_mats(hid)
+    clear(); lot_house(SPEC_B[hid], 0, 0, False)                     # the house as the town draws it
+    export("cutbase:" + hid, slice_below(zf))
+    for sd in sides(hw, cx, cy):
         for kind, h in (("full", WH), ("low", LOW)):
-            root, M = kit(mats, f"{hid}{sd[0]}{kind}"); wall(M, sd, h, zf); export(f"cutwall:{hid}:{sd[0]}:{kind}", finish(root, M))
+            root, M = kit(mats, f"{hid}{sd[0]}{kind}"); wall(M, sd, h, zf - 0.03); export(f"cutwall:{hid}:{sd[0]}:{kind}", finish(root, M))
 
 # ---- the office inside, at z = 0 (the engine lifts it to the floor) ----
 INM = {"wood": mat("floorwood", "#e9c193", 0.7), "grass": mat("dockgrass", "#a9d48a", 0.9), "desk": mat("desk", "#f7f3ec", 0.4), "leg": mat("leg", "#4a4f55", 0.4, 0.6),
@@ -187,7 +203,7 @@ def robot(role):
 for r in ("PO", "Leader", "Dev", "DBA", "QA"): robot(r)
 
 man = {"meshes": MESHES, "vbytes": len(V), "wall_h": WH, "low": LOW, "half": F2, "inside": IN,
-       "floor": {h: STY[h][4] + 0.03 for h in STY}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
+       "floor": {h: STY[h][3] + 0.03 for h in STY}, "room": {h: [STY[h][4] / F2, STY[h][5], STY[h][6]] for h in STY}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
 open(os.path.join(OUTD, "cut.bin"), "wb").write(bytes(V) + bytes(I))
 json.dump(man, open(os.path.join(OUTD, "cut.json"), "w"), indent=0)
 print("DONE cut", len(V), len(I), len(MESHES))

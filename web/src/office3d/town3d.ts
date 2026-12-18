@@ -135,7 +135,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 3.5, 1, 0.72, 0.38, 0.5); });
     // the open floor's own ceiling lamps, first so they always fit
     const ch = cut && focus.kind === "cut" ? H.find((h) => h.t.id === focus.id) : undefined;
-    if (ch && cut) { const zf = cut.man.floor[ch.style] ?? 1.03; for (const [dx, dy] of [[-0.6, -0.45], [-0.6, 0.45], [0.15, 0], [0.95, 0]]) out.unshift(ch.x + dx, ch.y + dy, zf + 0.55, 1.3, 1, 0.86, 0.66, 0.9); }
+    if (ch && cut) { const st = cut.man.floor[ch.style] !== undefined ? ch.style : "core", zf = cut.man.floor[st], [k, rx, ry] = cut.man.room?.[st] ?? [1, 0, 0];
+      for (const [dx, dy] of [[-0.6, -0.45], [-0.6, 0.45], [0.15, 0], [0.95, 0]]) out.unshift(ch.x + rx + dx * k, ch.y + ry + dy * k, zf + 0.55 * k, 1.3 * k, 1, 0.86, 0.66, 0.9); }
     return out.slice(0, 64 * 8);
   };
   // the camera block for the engine (mesh.wgsl U), one buffer for the whole run: 56 floats of camera and sun, 64 lamps,
@@ -259,20 +260,22 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   /** the house's floor cut open: its lower storeys, its walls (the two nearest the camera cut low), the office inside */
   const SIDE: [string, number, number][] = [["S", 0, -1], ["E", 1, 0], ["N", 0, 1], ["W", -1, 0]];
   const drawCut = (h: { x: number; y: number; style: string }, t: number, e: V3) => {
-    const c = cut!, st = mesh["cutbase:" + h.style] ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man;
+    // the house's own body cut at its floor (the town model, cut_floor.py), the room set on it at the body's size (k) and centre
+    const c = cut!, st = mesh["cutbase:" + h.style] ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man, [k, rx, ry] = M.room?.[st] ?? [1, 0, 0];
+    const ox = h.x + rx, oy = h.y + ry;
     put(id["cutbase:" + st], trs(h.x, h.y, 0));
-    const ex = e[0] - h.x, ey = e[1] - h.y, el = Math.hypot(ex, ey) || 1;
+    const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
     for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
-    put(id.cutin, trs(h.x, h.y, zf - 0.03));
+    put(id.cutin, trs(ox, oy, zf - 0.03 * k, 0, 0, k));
     const f = c.floor.tick(t);
     c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;
-      put(id.seg, trsS(h.x + (a[0] + b[0]) / 2, h.y + (a[1] + b[1]) / 2, zf, Math.atan2(b[1] - a[1], b[0] - a[0]), L + 0.05, 0.05, 0.006), 0, 0, g, g, g); });
+      put(id.seg, trsS(ox + k * (a[0] + b[0]) / 2, oy + k * (a[1] + b[1]) / 2, zf, Math.atan2(b[1] - a[1], b[0] - a[0]), (L + 0.05) * k, 0.05 * k, 0.006), 0, 0, g, g, g); });
     for (const [role, y] of Object.entries(M.dock_y)) { const [r, g, b] = ROLE_RGB[role], p = 1.3 + 0.5 * Math.sin(t * 3 + y * 4);
-      put(id.dock, trs(h.x + M.dock_x, h.y + y, zf)); put(id.dockglow, trs(h.x + M.dock_x, h.y + y, zf), 0, 0, r * p, g * p, b * p); }
+      put(id.dock, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k)); put(id.dockglow, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k), 0, 0, r * p, g * p, b * p); }
     const at: { role: string; x: number; y: number; z: number }[] = [];
-    for (const b of f.bots) { const x = h.x + b.x, y = h.y + b.y, z = zf + b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
-      put(id["bot:" + b.role], trs(x, y, z, b.rz)); put(id["boteye:" + b.role], trs(x, y, z, b.rz), 0, 0, r * 1.6, g * 1.6, bl * 1.6);
-      at.push({ role: b.role, x, y, z: z + 0.42 }); }
+    for (const b of f.bots) { const x = ox + k * b.x, y = oy + k * b.y, z = zf + k * b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
+      put(id["bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id["boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6);
+      at.push({ role: b.role, x, y, z: z + 0.42 * k }); }
     return at;
   };
   raf = requestAnimationFrame(frame);
