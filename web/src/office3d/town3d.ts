@@ -220,7 +220,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
     view.aspect = W / Hh;
     const e = eyeOf();
-    VP = mul(persp(FOV, view.aspect, 0.3, 400), look(e, [view.tx, view.ty, view.tz]));
+    // the near plane follows the camera's height over the town's top (rain tops out at 14): the street layers sit 2 mm apart
+    // (walk 0.008, road 0.010, avenue 0.014 to 0.018), and with near fixed at 0.3 the depth steps at 100 units grew past
+    // 2 mm, so from high up the roads fought the grass and flickered (the owner, 2026-12-18: "the town view got shuttering
+    // and broken frame when the view goes higher and when view from top then all the street is broken"). Nothing sits
+    // between the eye and that top, and half the height keeps the near plane clear of the frame's corners.
+    VP = mul(persp(FOV, view.aspect, Math.max(0.3, (e[2] - 15) * 0.5), 400), look(e, [view.tx, view.ty, view.tz]));
     const night = view.tod === "night" ? 1 : 0;
     lampGrid();
     CAM.set(VP, 0); CAM.set(shadowVP, 16); CAM.set(e, 32); CAM[35] = t; CAM.set(SUN, 36); CAM[39] = night;
