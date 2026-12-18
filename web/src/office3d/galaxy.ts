@@ -8,13 +8,15 @@
 // must has up and down as a 3D space", "the phenomenon is the center of a system, and each system is separate from the
 // blackhole, not blackhole at the center"; picked "Keep my 7 picks", "I want to see all phenomenon in the vast far galaxy",
 // "Keep two views", "Build into the Office"): no hub at the centre; each system sits alone in the disk, above or below it,
-// round its own centre phenomenon (phenomena.ts); far galaxies along filaments hold all 31 phenomena, one each.
+// round its own centre phenomenon (phenomena.ts); far galaxies along filaments hold all 31 phenomena, one each. Far space is
+// made of stars (farStars.ts, the owner, 2026-12-18): galaxies of four kinds, superclusters and star streams.
 // Drawn with plain WebGL: our engine (stage.ts) draws sprites only and has no shader of its own for the ray-traced hole.
 // Movement (the owner's picks B and D, 2026-12-17): Drone, the arrows rise, fall and turn, W A S D fly level, R F tilt, the
 // horizon stays level, a held key speeds up; the Navigator panel (map, compass, Prev Next In Out) hides at the side until asked. Tags follow the owner's tag rule (lessons/CORE.md): at most
 // 6 words, in two columns outside the scene with leader lines, each a button; all, alerts or off; search, hide, pin.
-import { BGFS, GALFS, PFS, QVS } from "./galaxyShaders";
+import { BGFS, PFS, QVS } from "./galaxyShaders";
 import { PH as PHS, PHI, PICKS, PICK_WHY, phenomenaGL } from "./phenomena";
+import { farStarsGL } from "./farStars";
 
 export type GAgent = { t: string; runs: number; live: boolean; m: number };
 export type GPlan = { id: string; t: string; proj: string; projId: string; state: string; open: boolean; v: string; m: number; n: number;
@@ -117,7 +119,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   const bg = cvs("bg"), orb = cvs("orb"), phc = cvs("ph"), pl = cvs("pl"), fx = cvs("fx");
   const ox = orb.getContext("2d")!, fxc = fx.getContext("2d")!;
   const bgl = bg.getContext("webgl", { antialias: false })!; const B = prog(bgl, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}", BGFS);
-  const pgl = phc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false })!; const GX = prog(pgl, QVS, GALFS); const PX = phenomenaGL(pgl);
+  const pgl = phc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false })!; const PX = phenomenaGL(pgl);
   const PG = planetGL(pl);
   const RM = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const FOV = 0.42, BS = 3.2, LW = 250, HR = 300; // HR: the home galaxy's radius in the background shader
@@ -147,13 +149,15 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   // ---------- far galaxies: all 31 phenomena, one in each, plus plain ones, along three filaments in 3D ----------
   type Far = { c: V3; r: number; n: V3; seed: number; ell: boolean; ph?: string; pp: V3; x: number; y: number; z: number; k: number };
   const far: Far[] = []; let farOn = true, farTurn = 0;
+  let FIL: V3[][] = [];
   { let sd = 20261217; const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; }; const gs = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(6.2832 * rnd());
-    const FIL: V3[][] = [[[-1000, -260, -300], [-350, 300, 120], [300, -200, -220], [1000, 240, 320]], [[-650, 360, 560], [-120, -140, 220], [220, 260, -420], [760, -300, -640]], [[-220, -420, -760], [40, 40, 0], [120, 460, 420], [-320, 200, 950]]].map((F) => F.map((p) => mul(p as V3, 9)));
+    FIL = [[[-1000, -260, -300], [-350, 300, 120], [300, -200, -220], [1000, 240, 320]], [[-650, 360, 560], [-120, -140, 220], [220, 260, -420], [760, -300, -640]], [[-220, -420, -760], [40, 40, 0], [120, 460, 420], [-320, 200, 950]]].map((F) => F.map((p) => mul(p as V3, 9)));
     const bz = (P: V3[], t: number): V3 => { const m = 1 - t; return [0, 1, 2].map((i) => m * m * m * P[0][i] + 3 * m * m * t * P[1][i] + 3 * m * t * t * P[2][i] + t * t * t * P[3][i]) as V3; };
     const place = (r: number): V3 => { for (let k = 0; k < 800; k++) { const c = add(bz(FIL[Math.floor(rnd() * 3)], rnd()), [gs() * 600, gs() * 600, gs() * 600]); if (Math.hypot(...c) > HR + r + 900 && far.every((g) => Math.hypot(...sub(g.c, c)) > g.r + r + 500)) return c; } return [rnd() * 16000 - 8000, rnd() * 6000 - 3000, rnd() * 16000 - 8000]; };
     const one = (ph?: string) => { const r = 240 + rnd() * 380, n = nrm([gs(), gs(), gs()]), c = place(r); const e1 = nrm(crs(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), e2 = crs(n, e1); const a = rnd() * 6.28, rr = r * (0.3 + 0.25 * rnd());
       far.push({ c, r, n, seed: rnd() * 9, ell: rnd() < 0.22, ph, pp: ph ? add(c, add(mul(e1, Math.cos(a) * rr), mul(e2, Math.sin(a) * rr))) : c, x: 0, y: 0, z: 0, k: 0 }); };
     PHS.forEach((p) => one(p.id)); for (let i = 0; i < 24; i++) one(); }
+  const FST = farStarsGL(pgl, far, FIL, HR);
   // ---------- data ----------
   let data = data0, plans: P[] = [], projNames: string[] = [], view: "status" | "project" = (localStorage.getItem("aad.galaxy.view") as "project") || "status";
   let systems: Sys[] = [], focus: Sys | null = null, sel: P | null = null, simT = 40, GA = 0;
@@ -519,11 +523,8 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     for (const id of new Set(phList.map((s) => s.ph))) PX.render("s:" + id, id, 256, t);
     if (farOn) { const t0 = performance.now(); for (let n = 0; n < 4 && performance.now() - t0 < 8; n++) { const g = far[farTurn++ % far.length]; if (g.ph) PX.render("f:" + g.ph, g.ph, 128, t); } }
     pgl.bindFramebuffer(pgl.FRAMEBUFFER, null); pgl.viewport(0, 0, phc.width, phc.height);
-    if (farOn) { pgl.useProgram(GX.p); pgl.bindBuffer(pgl.ARRAY_BUFFER, GX.b); const la = pgl.getAttribLocation(GX.p, "a"); pgl.enableVertexAttribArray(la); pgl.vertexAttribPointer(la, 2, pgl.FLOAT, false, 0, 0);
-      pgl.enable(pgl.BLEND); pgl.blendFuncSeparate(pgl.ONE, pgl.ONE, pgl.ONE, pgl.ONE); pgl.uniform2f(GX.u("R"), phc.width, phc.height);
-      for (const g of far) { const p = proj(g.c); g.x = p[0]; g.y = p[1]; g.z = p[2]; g.k = p[3]; if (g.z <= 1) continue; const sz = g.r * p[3] * DPR; if (sz < 1.5 || g.x < -sz || g.x > W + sz) continue;
-        const nv: V3 = [dot(g.n, rt), dot(g.n, up), dot(g.n, fw)]; const inc = Math.abs(nv[2]), ang = Math.atan2(nv[1], nv[0]) + Math.PI / 2;
-        pgl.uniform2f(GX.u("P"), g.x * DPR, phc.height - g.y * DPR); pgl.uniform1f(GX.u("S"), sz); pgl.uniform1f(GX.u("ANG"), -ang); pgl.uniform1f(GX.u("INC"), inc); pgl.uniform1f(GX.u("SEED"), g.seed); pgl.uniform1f(GX.u("ELL"), g.ell ? 1 : 0); pgl.uniform1f(GX.u("FADE"), 0.9); pgl.drawArrays(pgl.TRIANGLE_STRIP, 0, 4); }
+    if (farOn) { for (const g of far) { const p = proj(g.c); g.x = p[0]; g.y = p[1]; g.z = p[2]; g.k = p[3]; }
+      FST.draw(C.p, fw, rt, up, W, H, cx(), H / 2 / FOV, DPR); pgl.blendFuncSeparate(pgl.ONE, pgl.ONE, pgl.ONE, pgl.ONE);
       for (const g of far) { if (!g.ph) continue; const p = proj(g.pp); g.x = p[0]; g.y = p[1]; g.z = p[2]; g.k = p[3]; if (g.z <= 1) continue; const sz = Math.max(10, g.r * 0.3 * p[3]) * DPR; PX.blit("f:" + g.ph, phc.width, phc.height, g.x * DPR, phc.height - g.y * DPR, sz, farF === g ? 1.2 : 1); } }
     for (const s of phList.sort((a, b) => b.z - a.z)) { const sz = Math.max(focus ? 26 : 30, s.size * 6 * s.k) * DPR; PX.blit("s:" + s.ph, phc.width, phc.height, s.x * DPR, phc.height - s.y * DPR, sz, focus && s !== focus ? 0.7 : 1); }
     const draw: Body[] = [];
@@ -568,6 +569,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     state: () => ({ view, focus: focus?.key ?? null, sel: sel?.id ?? null, cam: C.p.map((v) => Math.round(v)), systems: systems.map((s) => [s.key, s.ph, s.list.length]), far: farF?.ph ?? null }),
     fly: (k: string) => { const s = systems.find((x) => x.key === k); if (s) fly(s); },
     select: (id: string) => { const p = plans.find((x) => x.id === id); if (p) select(p); },
+    farStats: () => FST.stats,
     setView, galaxy, flyFar: (id: string) => { const g = far.find((x) => x.ph === id); if (g) flyFar(g); },
   };
 }

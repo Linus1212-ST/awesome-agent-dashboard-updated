@@ -1,7 +1,7 @@
 // The galaxy theme's shaders (the owner, 2026-12-17: "look good, now create this theme into my office to use as galaxy theme"),
 // taken as they are from the approved preview cc/dashboard/frontend-design-preview/mission-control/mission-control-v6.html.
 // The ray-traced black hole left the galaxy centre (the owner, 2026-12-17: "each system is separate from the blackhole, not
-// blackhole at the center"); it is now the done system's centre, drawn from phenomena.ts. GALFS draws one far galaxy.
+// blackhole at the center"); it is now the done system's centre, drawn from phenomena.ts. Far galaxies are star points (farStars.ts).
 /* eslint-disable */
 export const NOISE = `
 float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -117,12 +117,3 @@ void main(){vec2 u=q*Q;float r2=dot(u,u);vec4 o=vec4(0.);vec3 at=atmC();
  else{float r=sqrt(r2);vec3 nn=normalize(vec3(u,0.));float w=max(dot(nn,L)*.6+.4,0.);float h=exp(-(r-1.)*12.)*(.25+.9*GLOW)*w;o+=vec4(at*h,h*.6);}
  if(rg.a>0.)o=rg+o*(1.-rg.a);
  gl_FragColor=o*FADE;}`;
-
-/** One far galaxy as a picture on a quad: a spiral (or elliptical) seen at its tilt; ANG turns it, INC squashes it. */
-export const GALFS = `precision highp float;varying vec2 q;uniform float ANG,INC,SEED,FADE,ELL;${NOISE}
-void main(){float c=cos(ANG),s=sin(ANG);vec2 u=mat2(c,-s,s,c)*q;u.y/=max(INC,.12);float r=length(u),a=atan(u.y,u.x);vec3 col;
- if(ELL>.5){col=vec3(1.,.82,.62)*(exp(-r*5.)*1.2+exp(-r*12.)*1.5)*(.85+.3*f2(u*6.+SEED));}
- else{float ph=a-log(max(r,.02)/.9)*2.6+SEED;float arm=pow(.5+.5*cos(2.*ph+f2(u*3.+SEED)*1.6),3.);float n=f2(u*5.+SEED),n2=f2(u*13.+SEED*2.);
-  float fall=exp(-r*3.2)*smoothstep(1.,.55,r);float dust=smoothstep(.45,.75,f2(u*8.+ph))*(.4+.6*arm);
-  col=(mix(vec3(.35,.5,1.),vec3(1.,.45,.7),smoothstep(.62,.8,n2)*arm)*(arm*.9+.08)*(.5+n)+vec3(1.,.8,.55)*exp(-r*9.)*2.)*fall*(1.-dust*.6)+vec3(1.,.6,.8)*pow(n2,6.)*arm*fall*5.;}
- col*=smoothstep(1.,.8,length(q))*FADE;gl_FragColor=vec4(col,max(col.r,max(col.g,col.b)));}`;
