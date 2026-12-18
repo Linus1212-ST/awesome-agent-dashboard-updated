@@ -309,8 +309,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
 
   /** the street view of a house: all of it in the frame, right of the middle; the floor rows take the left */
   const streetCam = (h: { x: number; y: number; style: string }, yaw: number): Cam => {
-    // the body fills the rows' height, so each leader runs near flat to its band; the house's left side starts just right
-    // of the rows (desktop: rows 40%, the whole house fits; phone: rows 62%, the house's far side may run off the edge)
+    // the house stands right of the rows (desktop: rows take 40% of the width, phone 62%), framed as below
     const b = BODY[h.style] ?? BODY.core, c = st.canvas, asp = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH, phone = asp < 1;
     const th = Math.tan(FOV / 2), rx = -Math.sin(yaw), ry = Math.cos(yaw), rr = b.round ? b.hx * 1.15 : Math.abs(rx) * b.hx + Math.abs(ry) * b.hy; // half its width on screen
     // the body is as tall on screen as its rows need (about 36 px a floor, 35% to 80% of the height), and the house with
