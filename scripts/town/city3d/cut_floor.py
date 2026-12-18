@@ -271,80 +271,17 @@ INM = {"wood": mat("floorwood", "#e9c193", 0.7), "grass": mat("dockgrass", "#a9d
        "pot": mat("pot", "#b5624a", 0.8), "leaf": mat("leaf", "#4f9a4a", 0.8), "board": mat("board", "#2b1d14", 0.6), "route": mat("route", "#cfc6b8", 0.8),
        "dock": mat("dock", "#d9dde2", 0.35, 0.4), "glow": mat("dockglow", "#ffffff", 0.3, 0, "#ffffff")}
 ROW = 0.48; SEAT = 0.2; DX = [-0.85, -0.32, 0.21]; CX = 0.62; DOCKX = 0.98; DY = {"PO": -0.92, "Leader": -0.46, "Dev": 0.0, "DBA": 0.46, "QA": 0.92}
-root, M = kit(INM, "in")
-z = 0.03   # the floor plate is each house's own (plate:<id>, below): square, or round in a round house
-for s in (-1, 1):
-    ry = s * ROW
-    for dx in DX:
-        M["desk"].box(dx - 0.2, ry - 0.11, z + 0.2, dx + 0.2, ry + 0.11, z + 0.225)
-        for sx in (-0.18, 0.18):
-            for sy in (-0.09, 0.09): M["leg"].box(dx + sx - 0.01, ry + sy - 0.01, z, dx + sx + 0.01, ry + sy + 0.01, z + 0.2)
-        M["mon"].box(dx - 0.08, ry + s * 0.03 - 0.01, z + 0.225, dx + 0.08, ry + s * 0.03 + 0.01, z + 0.33)
-        M["screen"].box(dx - 0.07, ry + s * 0.03 - s * 0.012 - 0.002, z + 0.235, dx + 0.07, ry + s * 0.03 - s * 0.012 + 0.002, z + 0.32)
-        cy = s * (SEAT - 0.02)
-        M["chair"].cyl(dx, cy + s * 0.0, z + 0.1, z + 0.12, 0.06, 12); M["leg"].cyl(dx, cy, z, z + 0.1, 0.01, 6)
-for px, py in ((-IN + 0.12, IN - 0.12), (-IN + 0.12, -IN + 0.12), (CX + 0.05, IN - 0.1), (CX + 0.05, -IN + 0.1)):
-    M["pot"].cyl(px, py, z, z + 0.1, 0.06, 12); M["leaf"].cyl(px, py, z + 0.1, z + 0.28, 0.09, 10)
-M["board"].box(-0.9, IN - 0.012, z + 0.25, 0.3, IN - 0.002, z + 0.5)
-export("cutin", finish(root, M))
 PT = 0.015   # the floor plate on the cut floor
-for hid in TOP:   # floor plates in the house's place (not scaled by the engine): wood, and the charging corner in grass
-    zf = TOP[hid][0]; cx, cy = TOP[hid][2][2:]; k = scale_of(hid); root, M = kit(INM, "plate" + hid)
-    hx, hy = TOP[hid][2][0] - T, TOP[hid][2][1] - T
-    if TOP[hid][3]:
-        R = hx; M["wood"].cyl(cx, cy, zf, zf + PT, R, 48)
-        x0 = cx + (CX + 0.12) * k; th = math.acos(max(-1, min(1, (x0 - cx) / R))); n = 16
-        arc = [(cx + R * math.cos(-th + 2 * th * i / n), cy + R * math.sin(-th + 2 * th * i / n), zf + PT + 0.003) for i in range(n + 1)]
-        M["grass"].add(arc, [tuple(range(n + 1))])
-    else:
-        M["wood"].box(cx - hx, cy - hy, zf, cx + hx, cy + hy, zf + PT); M["grass"].box(cx + (CX + 0.12) * k, cy - IN * k, zf + PT, cx + (DOCKX + 0.15) * k, cy + IN * k, zf + PT + 0.003)
-    export("plate:" + hid, finish(root, M))
+LOTZ = 0.03  # the lot plinth (ring_preview lot_house) is 3 cm: a ground-floor office stands on it, not under it
+# the office inside, its floor plate and its workers are each house's own now: interiors.py (rooms/<style>.bin)
 root, M = kit(INM, "seg"); M["route"].box(-0.5, -0.5, 0, 0.5, 0.5, 1); export("seg", finish(root, M))
 root, M = kit(INM, "dock"); M["dock"].cyl(0, 0, 0, 0.03, 0.12, 28); M["dock"].box(0.16, -0.04, 0, 0.2, 0.04, 0.22); export("dock", finish(root, M))
 root, M = kit(INM, "dockglow"); M["glow"].cyl(0, 0, 0.03, 0.036, 0.09, 28); M["glow"].box(0.155, -0.025, 0.17, 0.16, 0.025, 0.2); export("dockglow", finish(root, M))
 
-# ---- the five role robots (front = +x), white EVE style; eyes are their own mesh, white light the engine colours ----
-RB = {"w": mat("eve", "#f6f8fb", 0.18), "v": mat("visor", "#0b0f18", 0.1), "d": mat("tread", "#3a3f46", 0.6), "e": mat("eyew", "#ffffff", 0.2, 0, "#ffffff"), "m": mat("botmetal", "#c9ced4", 0.3, 0.7)}
-def ball(m, x, y, z, r, sx=1, sy=1, sz=1, seg=24, ring=12):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=ring, radius=r, location=(x, y, z)); o = bpy.context.object; o.scale = (sx, sy, sz)
-    o.data.materials.append(m); [setattr(p, "use_smooth", True) for p in o.data.polygons]; return o
-def cyl(m, x, y, z0, z1, r, seg=24, rot=None):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=seg, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2)); o = bpy.context.object
-    if rot: o.rotation_euler = rot
-    o.data.materials.append(m); return o
-def box(m, x0, y0, z0, x1, y1, z1, bev=0.0):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)); o = bpy.context.object; o.scale = (x1 - x0, y1 - y0, z1 - z0)
-    if bev: bpy.ops.object.transform_apply(scale=True); md = o.modifiers.new("b", "BEVEL"); md.width = bev; md.segments = 3
-    o.data.materials.append(m); return o
-def visor_eyes(z, r, fx):
-    v = ball(RB["v"], fx - r * 0.35, 0, z, r * 0.75, 0.55, 1, 0.62)
-    eyes = [ball(RB["e"], fx + r * 0.02, s * r * 0.3, z + r * 0.02, r * 0.17, 0.5, 1, 0.7, 12, 6) for s in (-1, 1)]
-    return v, eyes
-def robot(role):
-    clear(); body, eyes = [], []
-    if role == "PO":      # floater: an egg that hovers, a head on top, two small fins
-        body += [ball(RB["w"], 0, 0, 0.13, 0.055, 1, 1, 1.35), ball(RB["w"], 0, 0, 0.23, 0.05, 1.05, 1.05, 0.78)]
-        for s in (-1, 1): body.append(ball(RB["w"], 0, s * 0.06, 0.13, 0.015, 1, 0.6, 2.2, 12, 6))
-        v, e = visor_eyes(0.232, 0.05, 0.03); body.append(v); eyes += e
-    elif role == "Leader":   # planner: tall, a head, holds a tablet, a short antenna
-        body += [ball(RB["w"], 0, 0, 0.12, 0.06, 1, 1, 1.6), ball(RB["w"], 0, 0, 0.255, 0.052, 1.05, 1.05, 0.8), box(RB["v"], 0.05, -0.045, 0.09, 0.062, 0.045, 0.16)]
-        body.append(cyl(RB["m"], 0, 0, 0.29, 0.33, 0.004, 8)); body.append(ball(RB["e"], 0, 0, 0.335, 0.008, 1, 1, 1, 10, 6))
-        v, e = visor_eyes(0.257, 0.052, 0.032); body.append(v); eyes += e
-    elif role == "Dev":      # tread: a box body on two treads, a head on a neck
-        for s in (-1, 1): body.append(box(RB["d"], -0.06, s * 0.05 - 0.018, 0.0, 0.06, s * 0.05 + 0.018, 0.045, 0.012))
-        body += [box(RB["w"], -0.05, -0.045, 0.045, 0.05, 0.045, 0.15, 0.02), cyl(RB["m"], 0, 0, 0.15, 0.175, 0.012, 10), ball(RB["w"], 0, 0, 0.205, 0.048, 1.1, 1.05, 0.75)]
-        v, e = visor_eyes(0.206, 0.048, 0.03); body.append(v); eyes += e
-    elif role == "DBA":      # cube: a rounded cube that hops, a band of lights, a small head
-        body += [box(RB["w"], -0.065, -0.065, 0.0, 0.065, 0.065, 0.13, 0.025), box(RB["v"], 0.064, -0.05, 0.05, 0.068, 0.05, 0.08), ball(RB["w"], 0, 0, 0.165, 0.042, 1.1, 1.1, 0.75)]
-        v, e = visor_eyes(0.166, 0.042, 0.026); body.append(v); eyes += e
-    else:                     # QA scrub: a low round body with a brush ring and a dome head
-        body += [cyl(RB["w"], 0, 0, 0.02, 0.075, 0.085, 32), cyl(RB["d"], 0, 0, 0.0, 0.02, 0.075, 32), ball(RB["w"], 0, 0, 0.1, 0.055, 1, 1, 0.7)]
-        v, e = visor_eyes(0.105, 0.055, 0.03); body.append(v); eyes += e
-    export("bot:" + role, body, smooth=True); export("boteye:" + role, eyes, smooth=True)
-for r in ("PO", "Leader", "Dev", "DBA", "QA"): robot(r)
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "interiors.py"), encoding="utf-8").read())
 
 man = {"meshes": MESHES, "vbytes": len(V), "wall_h": WH, "low": LOW, "half": F2, "inside": IN,
-       "floor": {h: TOP[h][0] + PT for h in TOP}, "room": {h: [scale_of(h), TOP[h][2][2], TOP[h][2][3]] for h in TOP},
+       "floor": {h: max(TOP[h][0], LOTZ) + PT for h in TOP}, "room": {h: [scale_of(h), TOP[h][2][2], TOP[h][2][3]] for h in TOP},
        "top": {h: [TOP[h][0], TOP[h][1], max(TOP[h][2][0], TOP[h][2][1])] for h in TOP}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
 open(os.path.join(OUTD, "cut.bin"), "wb").write(bytes(V) + bytes(I))
 json.dump(man, open(os.path.join(OUTD, "cut.json"), "w"), indent=0)

@@ -100,6 +100,21 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       cut = { man: cm, floor: makeFloor(cm) }; cut.floor.set(roles); lampKey = "";
     } finally { cutLoading = false; }
   };
+  // each house's own office and workers (the owner, 2026-12-18: "the office view need the inferior design different in
+  // each kind of building, and the avatar need another kind of workers inside each type of building too ... more variant
+  // to randomly display each time come into the office"): rooms/<style>-<v>.bin (the inside, variant v of 3) and
+  // rooms/<style>-bots.bin (its 5 workers), loaded when the floor opens; a new variant at random on every visit
+  const roomPick: Record<string, number> = {}, roomFile: Record<string, Promise<void> | "ok"> = {};
+  const loadRoom = (name: string) => {
+    if (roomFile[name]) return roomFile[name] === "ok" ? Promise.resolve() : roomFile[name] as Promise<void>;
+    const p = Promise.all([fetch(base + "rooms/" + name + ".json").then((r) => r.json()), fetch(base + "rooms/" + name + ".bin").then((r) => r.arrayBuffer())])
+      .then(([rm, rb]) => { for (const m of rm.meshes) id[name + "|" + m.name] = eng.add_mesh(new Uint8Array(rb, m.v0, m.nv * 24), new Uint32Array(rb, rm.vbytes + m.i0, m.ni)); roomFile[name] = "ok"; })
+      .catch(() => { delete roomFile[name]; });
+    roomFile[name] = p; return p;
+  };
+  const pickRoom = (style: string) => { const was = roomPick[style]; let v = Math.floor(Math.random() * 3); if (v === was) v = (v + 1 + Math.floor(Math.random() * 2)) % 3;
+    roomPick[style] = v; st.canvas.dataset.room = `${style}-${v}`; // read by the floor checks
+    void loadRoom(`${style}-${v}`); void loadRoom(`${style}-bots`); };
   const R = man.rings;
 
   // ---- houses: each project on its slot of the ring (its own house where the city has it, else the next free slot) ----
@@ -145,6 +160,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // in the shader (the same bands the floor rows' leaders point at), the two walls nearest the camera cut low; the floor
   // plate on the band's floor; the office at the scale that fits the band's walls (cut_floor.py: half size 1.13, wall 0.07). The top floor keeps the prebuilt cut (roof off, known parts whole).
   type Open = { top: boolean; zf: number; k: number; rx: number; ry: number; z0?: number; z1?: number; low?: number; hx?: number; hy?: number; round?: boolean };
+  const LOTZ = 0.03; // the lot plinth under every house (ring_preview lot_house): a ground floor stands on it, not under it
   const openOf = (h: { t: TownTower; style: string }): Open => {
     const top = (): Open => { const st = cut && cut.man.floor[h.style] !== undefined ? h.style : "core", [k, rx, ry] = cut?.man.room?.[st] ?? [1, 0, 0];
       return { top: true, zf: cut?.man.floor[st] ?? (BODY[h.style] ?? BODY.core).z1 * 0.9, k, rx, ry }; };
@@ -155,7 +171,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // the office fills the floor's walls like the top floor's (at most its scale 1): nothing stands above the cut, so a short
     // storey (core: 21 bands of 0.16) never shrinks it (the owner, 2026-12-18: "display the office with full size")
     const k = Math.round(Math.min(1, (Math.min(hx, hy) - 0.03) / (1.13 * (b.round ? 1.33 : 1))) * 1000) / 1000;
-    return { top: false, zf: z0 + 0.015, k, rx: 0, ry: 0, z0, z1, low: z0 + Math.min(0.2, 0.25 * (z1 - z0)), hx, hy, round: b.round };
+    return { top: false, zf: Math.max(z0, LOTZ) + 0.015, k, rx: 0, ry: 0, z0, z1, low: z0 + Math.min(0.2, 0.25 * (z1 - z0)), hx, hy, round: b.round };
   };
   const camNow = (): Cam => ({ tx: view.tx, ty: view.ty, tz: view.tz, yaw: view.yaw, pitch: view.pitch, dist: view.dist });
   const flyTo = (to: Cam, ms = 900, line = false) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
@@ -330,21 +346,22 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const drawCut = (h: { t: TownTower; x: number; y: number; style: string }, t: number, e: V3) => {
     const c = cut!, st = c.man.floor[h.style] !== undefined ? h.style : "core", M = c.man, O = openOf(h), { zf, k } = O;
     const ox = h.x + O.rx, oy = h.y + O.ry;
+    const rv = `${st}-${roomPick[st] ?? 0}|`, rb = `${st}-bots|`;
     if (O.top) {
       // the whole house as the town draws it, its roof off and its top floor open (cut_floor.py): below the floor, then the
       // top floor's own walls; the office set on the floor at the scale (k) that fits inside those walls and under the roof
       if (id["cutbase:" + st] !== undefined) put(id["cutbase:" + st], trs(h.x, h.y, 0)); // a house whose top floor is its ground floor has none
       const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
       for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
-      put(id["plate:" + st], trs(h.x, h.y, 0)); // the floor in the house's own shape (round in a round house)
+      if (id[rv + "plate"] !== undefined) put(id[rv + "plate"], trs(h.x, h.y, 0)); // the floor in the house's own shape and theme
     } else {
       // a lower floor: the town's own house, all above the band cut off, the near walls low; the plate on the band's floor
       // in the house's shape, the charging corner in grass under the docks
       put(id["house:" + h.style], trs(h.x, h.y, 0), 0, 0, 1, 1, 1, O.z1!, O.low!);
-      put(O.round ? woodRd : woodSq, trsS(h.x, h.y, O.z0!, 0, O.hx!, O.hy!, 0.015));
+      put(O.round ? woodRd : woodSq, trsS(h.x, h.y, Math.max(O.z0!, LOTZ), 0, O.hx!, O.hy!, 0.015));
       put(grassSq, trsS(ox + k * (M.cx + 0.12 + M.dock_x + 0.15) / 2, oy, zf, 0, k * (M.dock_x + 0.15 - M.cx - 0.12) / 2, k * M.inside, 0.003));
     }
-    put(id.cutin, trs(ox, oy, zf - 0.03 * k, 0, 0, k));
+    if (id[rv + "cutin"] !== undefined) put(id[rv + "cutin"], trs(ox, oy, zf - 0.03 * k, 0, 0, k)); // this visit's inside (its house's own, interiors.py)
     const f = c.floor.tick(t);
     c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;
       put(id.seg, trsS(ox + k * (a[0] + b[0]) / 2, oy + k * (a[1] + b[1]) / 2, zf, Math.atan2(b[1] - a[1], b[0] - a[0]), (L + 0.05) * k, 0.05 * k, 0.006), 0, 0, g, g, g); });
@@ -352,7 +369,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       put(id.dock, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k)); put(id.dockglow, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k), 0, 0, r * p, g * p, b * p); }
     const at: { role: string; x: number; y: number; z: number }[] = [];
     for (const b of f.bots) { const x = ox + k * b.x, y = oy + k * b.y, z = zf + k * b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
-      put(id["bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id["boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6);
+      if (id[rb + "bot:" + b.role] !== undefined) { put(id[rb + "bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id[rb + "boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6); }
       at.push({ role: b.role, x, y, z: z + 0.42 * k }); }
     return at;
   };
@@ -441,7 +458,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       // straight in at the heading you look from now: no turn to another side first
       if (kind === "street") flyTo(streetCam(h, fly ? fly.to.yaw : view.yaw), 900, true);
       else { // down onto the picked floor (the top floor: under the roof; its height and size come with the cut)
-        const yaw = fly ? fly.to.yaw : view.yaw; flyTo(cutCam(h, yaw));
+        const yaw = fly ? fly.to.yaw : view.yaw; flyTo(cutCam(h, yaw)); pickRoom(h.style);
         if (!cut) void loadCut().then(() => { if (fly && focus.kind === "cut" && focus.id === tid) fly.to = { ...cutCam(h, fly.to.yaw) }; }); }
     },
     /** the floors' points and bands on a house (the street view's leaders) */
