@@ -7,7 +7,7 @@
 // the carousel and the globe turning, noon and night (lamps on), rain and snow. One house per project, nothing else.
 import type { Stage } from "./stage";
 import { styleOf, type Tod } from "./styles";
-import { makeFloor, ROLE_RGB, type CutMan } from "./cutFloor";
+import { makeFloor, ROLE_RGB, type CutMan, type Nav } from "./cutFloor";
 import type { RoleNow } from "./floorSim";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
@@ -104,11 +104,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // each kind of building, and the avatar need another kind of workers inside each type of building too ... more variant
   // to randomly display each time come into the office"): rooms/<style>-<v>.bin (the inside, variant v of 3) and
   // rooms/<style>-bots.bin (its 5 workers), loaded when the floor opens; a new variant at random on every visit
+  const navOf: Record<string, Nav> = {};
   const roomPick: Record<string, number> = {}, roomFile: Record<string, Promise<void> | "ok"> = {};
   const loadRoom = (name: string) => {
     if (roomFile[name]) return roomFile[name] === "ok" ? Promise.resolve() : roomFile[name] as Promise<void>;
     const p = Promise.all([fetch(base + "rooms/" + name + ".json").then((r) => r.json()), fetch(base + "rooms/" + name + ".bin").then((r) => r.arrayBuffer())])
-      .then(([rm, rb]) => { for (const m of rm.meshes) id[name + "|" + m.name] = eng.add_mesh(new Uint8Array(rb, m.v0, m.nv * 24), new Uint32Array(rb, rm.vbytes + m.i0, m.ni)); roomFile[name] = "ok"; })
+      .then(([rm, rb]) => { if (rm.nav) navOf[name] = rm.nav; for (const m of rm.meshes) id[name + "|" + m.name] = eng.add_mesh(new Uint8Array(rb, m.v0, m.nv * 24), new Uint32Array(rb, rm.vbytes + m.i0, m.ni)); roomFile[name] = "ok"; })
       .catch(() => { delete roomFile[name]; });
     roomFile[name] = p; return p;
   };
@@ -334,10 +335,20 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
     }
     // the robots' role tags on the floor, above each head
-    for (const [role, el] of Object.entries(botTags)) {
-      if (!el) continue; const b = botAt.find((x) => x.role === role), p = b && proj([b.x, b.y, b.z]);
+    // workers walk free now (2026-12-19), so two can stand close: a tag that meets another is lifted above it, with a
+    // lead line down to its head, never on top of another (nearest worker first)
+    const btags = Object.entries(botTags).map(([role, el]) => { const b = botAt.find((x) => x.role === role); return { el, p: b ? proj([b.x, b.y, b.z]) : null }; })
+      .sort((a, b) => (b.p ? b.p[1] : 0) - (a.p ? a.p[1] : 0));
+    const bplaced: number[][] = [];
+    for (const { el, p } of btags) {
+      if (!el) continue;
       if (!p || flyU < 0.7) { el.style.visibility = "hidden"; continue; }
-      el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (p[1] / 7.2) + "%";
+      let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30) { sz = [el.offsetWidth, el.offsetHeight, fno]; tagSize.set(el, sz); }
+      const w = sz[0] / cw * VW, hh = sz[1] / chh * VH; let y = p[1];
+      for (let k = 0; k < 12; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = bplaced.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
+      bplaced.push([p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]);
+      el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
+      const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
     }
     raf = requestAnimationFrame(frame);
   };
@@ -359,14 +370,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       // in the house's shape, the charging corner in grass under the docks
       put(id["house:" + h.style], trs(h.x, h.y, 0), 0, 0, 1, 1, 1, O.z1!, O.low!);
       put(O.round ? woodRd : woodSq, trsS(h.x, h.y, Math.max(O.z0!, LOTZ), 0, O.hx!, O.hy!, 0.015));
-      put(grassSq, trsS(ox + k * (M.cx + 0.12 + M.dock_x + 0.15) / 2, oy, zf, 0, k * (M.dock_x + 0.15 - M.cx - 0.12) / 2, k * M.inside, 0.003));
     }
     if (id[rv + "cutin"] !== undefined) put(id[rv + "cutin"], trs(ox, oy, zf - 0.03 * k, 0, 0, k)); // this visit's inside (its house's own, interiors.py)
+    c.floor.useNav(navOf[`${st}-${roomPick[st] ?? 0}`]); // this visit's walk map (no route lines, the owner 2026-12-19)
     const f = c.floor.tick(t);
-    c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;
-      put(id.seg, trsS(ox + k * (a[0] + b[0]) / 2, oy + k * (a[1] + b[1]) / 2, zf, Math.atan2(b[1] - a[1], b[0] - a[0]), (L + 0.05) * k, 0.05 * k, 0.006), 0, 0, g, g, g); });
-    for (const [role, y] of Object.entries(M.dock_y)) { const [r, g, b] = ROLE_RGB[role], p = 1.3 + 0.5 * Math.sin(t * 3 + y * 4);
-      put(id.dock, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k)); put(id.dockglow, trs(ox + k * M.dock_x, oy + k * y, zf, 0, 0, k), 0, 0, r * p, g * p, b * p); }
     const at: { role: string; x: number; y: number; z: number }[] = [];
     for (const b of f.bots) { const x = ox + k * b.x, y = oy + k * b.y, z = zf + k * b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
       if (id[rb + "bot:" + b.role] !== undefined) { put(id[rb + "bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id[rb + "boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6); }

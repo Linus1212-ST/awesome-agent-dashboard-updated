@@ -2,8 +2,8 @@
 # different in each kind of building, and the avatar need another kind of workers inside each type of building too,
 # make all with high poly 3D standard and more variant to randomly display each time come into the office."
 # / "no keep of the route trace and robot like wall-e film style").
-# Kept from the approved v5 floor: the route network (dock line, main line, square branches; white while ridden, grey
-# when not), the two rows of shared desks at the same spots, one dock per role, one robot per role (PO floater, Leader
+# 2026-12-19: no route network, no dock line; the room plan (desk pairs, lounge, request board) and a walk map per
+# room (see DESKS). Still from the v5 floor: one robot per role (PO floater, Leader
 # planner, Dev tread, DBA cube, QA scrub), our own robots in the style and idea of the Wall-E film (sleek EVE-like
 # shells, round visors, glowing eyes). New: per house style a theme (floor, desks, wall and corner props, dock pad) in
 # 3 variants (the engine picks one at random each time the floor opens) and a worker family (shell colour, finish and
@@ -426,11 +426,73 @@ def theme(hid, v):
                         CY(P["dark"], x, Z0 + 0.27, wy(s, 0.14), wy(s, 0.3), 0.025, 0.018, 32, 0.003, axis="y")
     return P, f, D, decor
 
+# ---------- the room plan (the owner, 2026-12-19: "the inferior design is not too good in view arrangement" / "remove the
+# route line so avatar can move freely but with some path to the work station or roaming free or notify the request") ----------
+# Worker spots (x, y, facing): three desk pairs face each other across the middle (faces turn to the camera side), a
+# lounge in the open corner by the low walls (rest), a request board in the near corner (notify). No dock line, no route.
+DESKS = [(x, s * 0.42, (-math.pi / 2 if s > 0 else math.pi / 2)) for x in (-0.8, -0.25, 0.3) for s in (-1, 1)]
+LOUNGE_C = (0.8, 0.3)
+REST = [(LOUNGE_C[0] + 0.24 * math.cos(a), LOUNGE_C[1] + 0.24 * math.sin(a), a + math.pi) for a in [math.radians(d) for d in (90, 150, 210, 270, 330)]]
+ASK = (0.72, -0.5, -math.pi / 4)      # the worker stands here, facing the board in the near corner
+BOARD = (0.9, -0.68)
+SPOTS = DESKS + REST + [ASK]
+
+def place_desk(D, P, v, x, y, rz):
+    """build a theme desk at the old row spot (dx 0, side +1), then carry it so its worker spot is (x, y) facing rz"""
+    n0 = len(PARTS); D(P, 0.0, 1, v)
+    M = Matrix.Translation((x, y, 0)) @ RZ(rz - math.pi / 2) @ Matrix.Translation((0, -SEAT, 0))
+    for o in PARTS[n0:]: o.data.transform(M)      # only this desk's new parts
+
+def lounge(P, hid, v):
+    """rest corner: a round rug, a low round table, five poufs round it (each worker's rest seat), in the theme's colours"""
+    soft = P.get("sofa") or P.get("cushion") or P.get("bench") or M_(f"pouf{hid}{v}", "#8c6a4a", 0.8)
+    top = P.get("desk") or P["dark"]
+    cx, cy = LOUNGE_C
+    CY(P.get("carpet") or M_(f"lrug{hid}{v}", "#c9b79a", 1.0), cx, cy, Z0, Z0 + 0.004, 0.34, None, 72, smooth=False)
+    CY(P["metal"], cx, cy, Z0, Z0 + 0.09, 0.015, None, 24); CY(top, cx, cy, Z0 + 0.09, Z0 + 0.105, 0.1, None, 64, 0.004)
+    for (x, y, _) in REST: CY(soft, x, y, Z0, Z0 + 0.045, 0.045, None, 40, 0.012)
+
+def ask_board(P, hid, v):
+    """the request board: a standing board with a bell lamp on top; a worker comes here when a run waits for the owner"""
+    x, y = BOARD; r = RZ(math.radians(-45 + 90))
+    BX(P["metal"], x - 0.006, y - 0.006, Z0, x + 0.006, y + 0.006, Z0 + 0.3, 0.002, 1)
+    BX(P["dark"], x - 0.12, y - 0.01, Z0 + 0.16, x + 0.12, y + 0.01, Z0 + 0.32, 0.004, 2, r)
+    BX(P.get("paper") or M_(f"apaper{hid}{v}", "#efe5cf", 0.8), x - 0.1, y - 0.013, Z0 + 0.18, x + 0.1, y - 0.011, Z0 + 0.3, 0, 1, r)
+    SP(M_(f"abell{hid}{v}", "#ffb02e", 0.3, 0, "#ffb02e"), x, y, Z0 + 0.34, 0.018, 1, 1, 1, 24, 12)
+
+NAV_X0, NAV_C, NAV_N = -1.2, 0.04, 60
+def nav_of(objs, hid, rad=0.06):
+    """walk map: 0.04 cells over the room; a cell is shut by anything standing on the floor (taller than 3 cm, lower
+    than the walls' top), grown by the worker's radius, and by the room's own edge (square or round)"""
+    g = [[0] * NAV_N for _ in range(NAV_N)]; lim = IN - 0.05; rnd_ = TOP[hid][3]
+    for j in range(NAV_N):
+        for i in range(NAV_N):
+            x = NAV_X0 + (i + 0.5) * NAV_C; y = NAV_X0 + (j + 0.5) * NAV_C
+            if (math.hypot(x, y) > lim) if rnd_ else (abs(x) > lim or abs(y) > lim): g[j][i] = 1
+    for o in objs:
+        vs = [o.matrix_world @ vv.co for vv in o.data.vertices]
+        if not vs: continue
+        z0 = min(q.z for q in vs); z1 = max(q.z for q in vs)
+        if z1 < Z0 + 0.03 or z0 > Z0 + 0.25: continue      # rugs, cushions, plates; lamps and shelves high up
+        bx0 = min(q.x for q in vs); bx1 = max(q.x for q in vs); by0 = min(q.y for q in vs); by1 = max(q.y for q in vs)
+        if bx1 - bx0 < 0.2 and by1 - by0 < 0.2 and any(bx0 - 0.02 <= p[0] <= bx1 + 0.02 and by0 - 0.02 <= p[1] <= by1 + 0.02 for p in SPOTS): continue  # the worker's own seat
+        x0 = min(q.x for q in vs) - rad; x1 = max(q.x for q in vs) + rad; y0 = min(q.y for q in vs) - rad; y1 = max(q.y for q in vs) + rad
+        for j in range(max(0, int((y0 - NAV_X0) / NAV_C)), min(NAV_N, int((y1 - NAV_X0) / NAV_C) + 1)):
+            for i in range(max(0, int((x0 - NAV_X0) / NAV_C)), min(NAV_N, int((x1 - NAV_X0) / NAV_C) + 1)): g[j][i] = 1
+    cell = lambda x, y: (int((x - NAV_X0) / NAV_C), int((y - NAV_X0) / NAV_C))
+    shut = [p for p in SPOTS if g[cell(p[0], p[1])[1]][cell(p[0], p[1])[0]]]
+    for p in SPOTS:   # the spot stays open, and a way in from behind the worker up to the nearest open cell
+        for k in range(0, 9):
+            i, j = cell(p[0] - math.cos(p[2]) * k * NAV_C, p[1] - math.sin(p[2]) * k * NAV_C)
+            if not (0 <= i < NAV_N and 0 <= j < NAV_N): break
+            if k > 1 and g[j][i] == 0: break
+            g[j][i] = 0
+    return {"x0": NAV_X0, "c": NAV_C, "n": NAV_N, "g": "".join("".join(map(str, r)) for r in g)}, len(shut)
+
 def build_room(hid, v):
     P, fcol, D, decor = theme(hid, v)
-    for s in SIDES:
-        for dx in DX: D(P, dx, s, v)
-    decor()
+    for (x, y, rz) in DESKS: place_desk(D, P, v, x, y, rz)
+    decor(); lounge(P, hid, v); ask_board(P, hid, v)
     return take(), P, fcol
 
 def plate(hid, v, fcol, P):
@@ -519,6 +581,7 @@ def robot_fam(hid, role):
     body = take(); return body, eyes
 
 # ---------- write one file per house ----------
+NAV = {}
 def house_file(hid):
     """rooms/<style>-<v>.bin (cutin + plate of variant v) and rooms/<style>-bots.bin (the 5 workers): a floor visit loads two"""
     global V, I, MESHES
@@ -526,11 +589,12 @@ def house_file(hid):
     def write(name):
         global V, I, MESHES
         open(os.path.join(OUTD, "rooms", name + ".bin"), "wb").write(bytes(V) + bytes(I))
-        json.dump({"meshes": MESHES, "vbytes": len(V)}, open(os.path.join(OUTD, "rooms", name + ".json"), "w"), indent=0)
+        extra = {"nav": NAV[int(name[-1])][0], "shut": NAV[int(name[-1])][1]} if name[-1].isdigit() else {}
+        json.dump({"meshes": MESHES, "vbytes": len(V), **extra}, open(os.path.join(OUTD, "rooms", name + ".json"), "w"), indent=0)
         size.append(f"{name} {(len(V) + len(I)) / 1e6:.2f} MB {sum(m['ni'] for m in MESHES) // 3} tris"); V, I, MESHES = bytearray(), bytearray(), []
     V, I, MESHES = bytearray(), bytearray(), []
     for v in range(3):
-        clear(); objs, P, fcol = build_room(hid, v); export("cutin", objs, smooth=True)
+        clear(); objs, P, fcol = build_room(hid, v); NAV[v] = nav_of(objs, hid); export("cutin", objs, smooth=True)
         clear(); export("plate", plate(hid, v, fcol, P), smooth=True); write(f"{hid}-{v}")
     for role in ("PO", "Leader", "Dev", "DBA", "QA"):
         clear(); body, eyes = robot_fam(hid, role); export("bot:" + role, body, smooth=True); export("boteye:" + role, eyes, smooth=True)

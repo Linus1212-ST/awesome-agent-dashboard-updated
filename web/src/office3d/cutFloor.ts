@@ -1,90 +1,127 @@
 // The floor inside its building, topless cut, in the 3D town (the owner, 2026-12-18: "the office floor (inside layer) need
 // to render the building, the town outside, the environment, use the topless cut style to display the wall the
 // environment outside then inside is the office inferior"; picked "B. Near walls low"). Meshes: scripts/town/city3d/
-// cut_floor.py (public/town3d/cut.bin + cut.json). The robots keep the approved v5 floor's rules (office3d/floorSim.ts):
-// one robot per role ("I only want the avatar as roles not run"), two rows of shared desks ("the robot will come at random
-// desk"), a charging dock per role, paths from the dock to one line, then square branches to the desks; a path piece is
-// white while a robot rides it, grey when none. A role with a run going works at a free desk and moves between free
-// desks; a role with nothing going rides to its dock and charges; PO works while something waits for you.
+// cut_floor.py + interiors.py. The workers (the owner, 2026-12-19: "remove the route line so avatar can move freely but
+// with some path to the work station or roaming free or notify the request"): no route lines, no docks; each walks its
+// own free path round the furniture on the room's walk map (rooms/<style>-<v>.json nav) to a desk (a run going), to the
+// request board (something waits for the owner), to a lounge seat or a free spot on the floor (nothing going: rest or roam).
 import type { RoleNow } from "./floorSim";
 const ROLES = ["PO", "Leader", "Dev", "DBA", "QA"] as const;
 const busyRole = (r: RoleNow) => r.now > 0 || (r.role === "PO" && (r.wait ?? 0) > 0);
 
 export type CutMan = { meshes: { name: string; v0: number; nv: number; i0: number; ni: number; lo: number[]; hi: number[] }[]; vbytes: number;
-  wall_h: number; low: number; half: number; inside: number; floor: Record<string, number>; row: number; seat: number; desk_x: number[]; cx: number;
-  dock_x: number; dock_y: Record<string, number>; room?: Record<string, number[]>;
+  wall_h: number; low: number; half: number; inside: number; floor: Record<string, number>; room?: Record<string, number[]>;
+  /** worker spots in the room's own coordinates: [x, y, facing] */
+  desks: number[][]; rest: number[][]; ask: number[]; board: number[];
   /** per house: the top floor's floor, where the roof starts, the room's outer half size */
   top?: Record<string, number[]> };
+export type Nav = { x0: number; c: number; n: number; g: string };
 type P2 = [number, number];
-type Desk = { spot: P2; side: number; x: number };
-type Node = { desk?: Desk; role?: string };
-type Bot = { role: string; data: RoleNow; ph: "charge" | "work" | "move"; at: Node; to?: Node; until: number; path?: P2[]; L?: number; t0?: number; c0?: number };
+type Spot = { x: number; y: number; rz: number; kind: "desk" | "rest" | "ask" | "roam" };
+type Bot = { role: string; data: RoleNow; ph: "work" | "rest" | "ask" | "roam" | "move"; at: Spot; to?: Spot; until: number; path?: P2[]; L?: number; t0?: number; rz: number };
 export const ROLE_RGB: Record<string, number[]> = { PO: [0.48, 0.3, 0.76], Leader: [0.76, 0.26, 0.1], Dev: [0.18, 0.44, 0.69], DBA: [0.75, 0.54, 0.07], QA: [0.11, 0.56, 0.45] };
 const EYE: Record<string, number[]> = { PO: [0.71, 0.55, 1], Leader: [0.35, 0.72, 1], Dev: [0.35, 0.72, 1], DBA: [0.35, 0.72, 1], QA: [0.35, 0.72, 1] };
-const SPD = 0.34; // units a second
+const SPD = 0.3; // units a second
 
 const plen = (p: P2[]) => p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
 const along = (p: P2[], d: number): [number, number, number] => {
   for (let i = 0; i < p.length - 1; i++) { const [x0, y0] = p[i], [x1, y1] = p[i + 1], l = Math.hypot(x1 - x0, y1 - y0);
-    if (d <= l) return [x0 + (x1 - x0) * d / l, y0 + (y1 - y0) * d / l, Math.atan2(y1 - y0, x1 - x0)]; d -= l; }
-  const n = p.length - 1; return [p[n][0], p[n][1], Math.atan2(p[n][1] - p[n - 1][1], p[n][0] - p[n - 1][0])];
+    if (d <= l && l > 0) return [x0 + (x1 - x0) * d / l, y0 + (y1 - y0) * d / l, Math.atan2(y1 - y0, x1 - x0)]; d -= l; }
+  const n = p.length - 1; return [p[n][0], p[n][1], Math.atan2(p[n][1] - p[Math.max(0, n - 1)][1], p[n][0] - p[Math.max(0, n - 1)][0])];
 };
-const dedup = (p: P2[]) => p.filter((q, i) => !i || q[0] !== p[i - 1][0] || q[1] !== p[i - 1][1]);
-const onSeg = (m: P2, a: P2, b: P2) => { const cr = (b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0]); if (Math.abs(cr) > 1e-6) return false;
-  const d = (m[0] - a[0]) * (b[0] - a[0]) + (m[1] - a[1]) * (b[1] - a[1]); return d >= -1e-6 && d <= (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 + 1e-6; };
 const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const turn = (a: number, b: number, k: number) => { const d = ((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; return a + d * k; };
 
-/** One floor's robots and route pieces, in the house's own coordinates (x across, y deep, z up from the floor). */
+/** A free path on the walk map: A* over 8 neighbours (no corner cutting), pulled straight where the line of sight is
+ *  clear, then its corners rounded (Chaikin, kept only where the rounded point is still on a free cell). */
+export function walk(nav: Nav, a: P2, b: P2): P2[] {
+  const { x0, c, n, g } = nav, at = (i: number, j: number) => i < 0 || j < 0 || i >= n || j >= n || g.charCodeAt(j * n + i) === 49;
+  const cell = (p: P2) => [Math.min(n - 1, Math.max(0, Math.floor((p[0] - x0) / c))), Math.min(n - 1, Math.max(0, Math.floor((p[1] - x0) / c)))];
+  const mid = (i: number, j: number): P2 => [x0 + (i + 0.5) * c, x0 + (j + 0.5) * c];
+  const free = (p: P2) => { const [i, j] = cell(p); return !at(i, j); };
+  const [si, sj] = cell(a), [ti, tj] = cell(b), S = sj * n + si, T = tj * n + ti;
+  const gs = new Float32Array(n * n).fill(Infinity), from = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n), open: number[] = [S];
+  const h = (k: number) => Math.hypot((k % n) - ti, Math.floor(k / n) - tj); gs[S] = 0;
+  while (open.length) {
+    let bi = 0; for (let q = 1; q < open.length; q++) if (gs[open[q]] + h(open[q]) < gs[open[bi]] + h(open[bi])) bi = q;
+    const k = open.splice(bi, 1)[0]; if (k === T) break; if (done[k]) continue; done[k] = 1;
+    const i = k % n, j = Math.floor(k / n);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ni = i + di, nj = j + dj, m = nj * n + ni;
+      if (at(ni, nj) && m !== T) continue; if (di && dj && (at(i + di, j) || at(i, j + dj))) continue;
+      const w = gs[k] + (di && dj ? 1.414 : 1); if (w < gs[m]) { gs[m] = w; from[m] = k; open.push(m); }
+    }
+  }
+  if (from[T] < 0 && S !== T) return [a, b];
+  const cells: P2[] = []; for (let k = T; k >= 0 && k !== S; k = from[k]) cells.push(mid(k % n, Math.floor(k / n)));
+  const raw: P2[] = [a, ...cells.reverse().slice(0, -1), b];
+  const sight = (p: P2, q: P2) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.ceil(L / (c * 0.4)); for (let u = 1; u < m; u++) if (!free([p[0] + (q[0] - p[0]) * u / m, p[1] + (q[1] - p[1]) * u / m])) return false; return true; };
+  const pull: P2[] = [raw[0]]; let i0 = 0;
+  while (i0 < raw.length - 1) { let j = raw.length - 1; while (j > i0 + 1 && !sight(raw[i0], raw[j])) j--; pull.push(raw[j]); i0 = j; }
+  let p = pull;
+  for (let it = 0; it < 2; it++) { const q: P2[] = [p[0]]; for (let k = 0; k < p.length - 1; k++) { const A = p[k], B = p[k + 1];
+      const u: P2 = [A[0] * 0.75 + B[0] * 0.25, A[1] * 0.75 + B[1] * 0.25], v: P2 = [A[0] * 0.25 + B[0] * 0.75, A[1] * 0.25 + B[1] * 0.75];
+      if (k > 0 && free(u)) q.push(u); if (k < p.length - 2 && free(v)) q.push(v); } q.push(p[p.length - 1]); p = q; }
+  return p;
+}
+
+/** One floor's workers, in the house's own coordinates (x across, y deep, z up from the floor). */
 export function makeFloor(man: CutMan) {
-  const DX = man.desk_x, CX = man.cx, DK = man.dock_x, DY = man.dock_y, S = man.seat;
-  const desks: Desk[] = [-1, 1].flatMap((s) => DX.map((x) => ({ spot: [x, s * S] as P2, side: s, x })));
-  // route pieces: each dock's spur, the dock line between docks, the main line between desks, a branch to each desk
-  const ys = [...new Set([...Object.values(DY), 0])].sort((a, b) => a - b), xs = [CX, ...[...DX].sort((a, b) => b - a)];
-  const pieces: [P2, P2][] = [
-    ...Object.values(DY).map((y) => [[CX, y], [DK, y]] as [P2, P2]),
-    ...ys.slice(1).map((y, i) => [[CX, ys[i]], [CX, y]] as [P2, P2]),
-    ...xs.slice(1).map((x, i) => [[xs[i], 0], [x, 0]] as [P2, P2]),
-    ...desks.map((d) => [[d.x, 0], d.spot] as [P2, P2]),
-  ];
-  const toMain = (n: Node): P2[] => (n.desk ? [n.desk.spot, [n.desk.x, 0]] : [[DK, DY[n.role!]], [CX, DY[n.role!]], [CX, 0]]);
-  const pathOf = (a: Node, b: Node) => dedup([...toMain(a), ...toMain(b).reverse()]);
-  const busy = new Set<Desk>();
-  const free = (cur?: Desk) => desks.filter((d) => !busy.has(d) && d !== cur);
-  let bots: Bot[] = [];
-  const set = (roles: RoleNow[]) => {
-    if (!bots.length) {
-      bots = ROLES.map((role) => ({ role, data: roles.find((x) => x.role === role) ?? { role, now: 0, failed: 0, runs: 0 }, ph: "charge", at: { role }, until: 1 + Math.random() * 3 }));
-      for (const b of bots.filter((b) => busyRole(b.data))) { const d = rnd(free()); if (!d) break; busy.add(d); b.ph = "work"; b.at = { desk: d }; b.until = 3 + Math.random() * 8; }
-    } else for (const b of bots) b.data = roles.find((x) => x.role === b.role) ?? b.data;
+  const desks: Spot[] = man.desks.map(([x, y, rz]) => ({ x, y, rz, kind: "desk" }));
+  const rest: Spot[] = man.rest.map(([x, y, rz]) => ({ x, y, rz, kind: "rest" }));
+  const ask: Spot = { x: man.ask[0], y: man.ask[1], rz: man.ask[2], kind: "ask" };
+  let nav: Nav | null = null, bots: Bot[] = [];
+  const taken = () => new Set<Spot>(bots.flatMap((b) => [b.at, b.to].filter(Boolean) as Spot[]));
+  const freeOf = (a: Spot[]) => { const t = taken(); return a.filter((d) => !t.has(d)); };
+  const restOf = (b: Bot) => rest[ROLES.indexOf(b.role as typeof ROLES[number]) % rest.length];
+  const roamSpot = (): Spot | null => {
+    if (!nav) return null; const { x0, c, n, g } = nav;
+    for (let k = 0; k < 40; k++) { const i = Math.floor(Math.random() * n), j = Math.floor(Math.random() * n); if (g.charCodeAt(j * n + i) === 49) continue;
+      const x = x0 + (i + 0.5) * c, y = x0 + (j + 0.5) * c; if (bots.some((b) => Math.hypot((b.to ?? b.at).x - x, (b.to ?? b.at).y - y) < 0.25)) continue;
+      return { x, y, rz: Math.random() * 6.28, kind: "roam" }; }
+    return null;
   };
-  const go = (b: Bot, to: Node, t: number) => { b.path = pathOf(b.at, to); b.to = to; b.L = plen(b.path); b.t0 = t; b.ph = "move"; if (to.desk) busy.add(to.desk); };
-  const step = (b: Bot, t: number) => {
-    if (b.ph === "move") { if ((t - b.t0!) * SPD >= b.L!) { b.at = b.to!; if (b.to!.desk) { b.ph = "work"; b.until = t + 8 + Math.random() * 6; } else { b.ph = "charge"; b.c0 = t; b.until = t + 6 + Math.random() * 6; } } return; }
-    if (t < b.until) return;
-    const on = busyRole(b.data);
-    if (b.ph === "work") { busy.delete(b.at.desk!); if (!on || Math.random() < 0.15) go(b, { role: b.role }, t); else { const f = free(b.at.desk); if (f.length) go(b, { desk: rnd(f) }, t); else { busy.add(b.at.desk!); b.until = t + 4; } } }
-    else if (!on) b.until = t + 5; else { const f = free(); if (f.length) go(b, { desk: rnd(f) }, t); else b.until = t + 3; }
+  const waits = (b: Bot) => (b.data.wait ?? 0) > 0;
+  const busy = (b: Bot) => (b.data.now ?? 0) > 0;
+  const go = (b: Bot, to: Spot, t: number) => { b.path = nav ? walk(nav, [b.at.x, b.at.y], [to.x, to.y]) : [[b.at.x, b.at.y], [to.x, to.y]]; b.to = to; b.L = plen(b.path); b.t0 = t; b.ph = "move"; };
+  /** what a worker does next: a wait for the owner -> the request board; a run going -> a free desk; nothing -> rest or roam */
+  const next = (b: Bot, t: number) => {
+    if (waits(b) && (b.at === ask || !taken().has(ask))) { if (b.at !== ask) return go(b, ask, t); b.until = t + 3; return; }
+    if (busy(b)) { if (b.at.kind === "desk" && Math.random() > 0.2) { b.until = t + 6 + Math.random() * 6; return; } const f = freeOf(desks); if (f.length) return go(b, rnd(f), t); }
+    if (!busy(b) && b.at.kind === "desk" || Math.random() < 0.5) { const r = restOf(b); if (b.at !== r) return go(b, r, t); }
+    const s = roamSpot(); if (s) return go(b, s, t); b.until = t + 3;
   };
-  /** where each robot is now: x, y, z lift, turn, state; and which route pieces are lit */
+  const arrive = (b: Bot, t: number) => { b.at = b.to!; b.to = undefined; b.ph = b.at.kind === "desk" ? "work" : b.at.kind; b.until = t + (b.ph === "work" ? 8 + Math.random() * 6 : b.ph === "roam" ? 2 + Math.random() * 3 : 5 + Math.random() * 5); };
+  const start = (roles: RoleNow[]) => {
+    bots = ROLES.map((role) => ({ role, data: roles.find((x) => x.role === role) ?? { role, now: 0, failed: 0, runs: 0 }, ph: "rest", at: rest[0], until: 0, rz: 0 } as Bot));
+    for (const b of bots) { b.at = restOf(b); b.rz = b.at.rz; b.until = 0.5 + Math.random() * 2; }
+    for (const b of bots.filter(busy)) { const d = rnd(freeOf(desks)); if (!d) break; b.at = d; b.ph = "work"; b.rz = d.rz; b.until = 3 + Math.random() * 8; }
+  };
+  let roles0: RoleNow[] = [];
+  const set = (roles: RoleNow[]) => { roles0 = roles; if (!bots.length) start(roles); else for (const b of bots) b.data = roles.find((x) => x.role === b.role) ?? b.data; };
+  /** a new room (a new visit): its walk map; the workers start again at their seats */
+  const useNav = (nv: Nav | undefined) => { if (!nv || nv === nav) return; nav = nv; start(roles0); };
+  let last = 0;
+  /** where each worker is now: x, y, z lift, turn, state */
   const tick = (t: number) => {
+    const dt = Math.min(0.1, Math.max(0, t - (last || t))); last = t;
     const out = bots.map((b, i) => {
-      step(b, t);
-      let x: number, y: number, rz: number, lift = 0;
-      if (b.ph === "move") { [x, y, rz] = along(b.path!, (t - b.t0!) * SPD); }
-      else if (b.ph === "charge") { x = DK - 0.02; y = DY[b.role]; rz = Math.PI; }
-      else { const d = b.at.desk!; x = d.spot[0]; y = d.spot[1]; rz = d.side > 0 ? Math.PI / 2 : -Math.PI / 2; }
+      if (b.ph === "move") { if ((t - b.t0!) * SPD >= b.L!) arrive(b, t); } else if (t >= b.until) next(b, t);
+      let x: number, y: number, face: number, lift = 0;
+      if (b.ph === "move") { [x, y, face] = along(b.path!, (t - b.t0!) * SPD); }
+      else { x = b.at.x; y = b.at.y; face = b.ph === "roam" ? b.at.rz + Math.sin(t * 0.7 + i) * 0.9 : b.at.rz; }
+      b.rz = turn(b.rz, face, Math.min(1, dt * 8));
+      let rz = b.rz;
       const working = b.ph === "work", moving = b.ph === "move";
-      // each kind moves its own way (v5: floater hovers, planner sways, tread shakes, cube hops, scrub spins)
       if (b.role === "PO") lift = 0.03 + Math.sin(t * 2.2 + i) * 0.012;
       else if (b.role === "Leader") rz += Math.sin(t * 1.7 + i) * 0.08;
       else if (b.role === "Dev") lift = working ? Math.abs(Math.sin(t * 10)) * 0.004 : 0;
       else if (b.role === "DBA") lift = working ? Math.abs(Math.sin(t * 6)) * 0.03 : 0;
-      else if (working) rz += t * 1.5;
-      return { role: b.role, x, y, lift, rz, state: b.ph, failed: b.data.failed > 0, moving };
+      else if (working) rz += Math.sin(t * 1.5) * 0.4;
+      if (b.ph === "ask") lift += Math.abs(Math.sin(t * 5)) * 0.02;
+      return { role: b.role, x, y, lift, rz, state: b.ph, failed: b.data.failed > 0, moving, path: moving ? b.path! : null };
     });
-    const live = bots.filter((b) => b.ph === "move").map((b) => b.path!);
-    const lit = pieces.map((pc) => { const m: P2 = [(pc[0][0] + pc[1][0]) / 2, (pc[0][1] + pc[1][1]) / 2]; return live.some((p) => p.some((q, i) => i > 0 && onSeg(m, p[i - 1], q))); });
-    return { bots: out, lit };
+    return { bots: out };
   };
-  return { set, tick, pieces, eye: (role: string, failed: boolean) => (failed ? [1, 0.25, 0.2] : EYE[role]) };
+  return { set, tick, useNav, eye: (role: string, failed: boolean) => (failed ? [1, 0.25, 0.2] : EYE[role]) };
 }

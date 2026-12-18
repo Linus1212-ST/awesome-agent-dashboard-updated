@@ -204,3 +204,6 @@
 .ow-fr[data-tod="night"] .ow-fr-row .s { color: #c9cdd6; }
 .ow-fr[data-tod="night"] .ow-fr-row.work .s { color: #ffc94d; }
 .ow-fr[data-tod="night"] .ow-fr-row.on { background: #262b3d; }
+
+/* a worker tag lifted above another (free walk, 2026-12-19) keeps a lead line down to its head */
+.ow-robot-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--lead, 0px); background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(0, 0, 0, 0.35); transform: translateX(-1px); pointer-events: none; }

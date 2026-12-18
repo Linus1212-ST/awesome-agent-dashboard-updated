@@ -274,15 +274,12 @@ ROW = 0.48; SEAT = 0.2; DX = [-0.85, -0.32, 0.21]; CX = 0.62; DOCKX = 0.98; DY =
 PT = 0.015   # the floor plate on the cut floor
 LOTZ = 0.03  # the lot plinth (ring_preview lot_house) is 3 cm: a ground-floor office stands on it, not under it
 # the office inside, its floor plate and its workers are each house's own now: interiors.py (rooms/<style>.bin)
-root, M = kit(INM, "seg"); M["route"].box(-0.5, -0.5, 0, 0.5, 0.5, 1); export("seg", finish(root, M))
-root, M = kit(INM, "dock"); M["dock"].cyl(0, 0, 0, 0.03, 0.12, 28); M["dock"].box(0.16, -0.04, 0, 0.2, 0.04, 0.22); export("dock", finish(root, M))
-root, M = kit(INM, "dockglow"); M["glow"].cyl(0, 0, 0.03, 0.036, 0.09, 28); M["glow"].box(0.155, -0.025, 0.17, 0.16, 0.025, 0.2); export("dockglow", finish(root, M))
 
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "interiors.py"), encoding="utf-8").read())
 
 man = {"meshes": MESHES, "vbytes": len(V), "wall_h": WH, "low": LOW, "half": F2, "inside": IN,
        "floor": {h: max(TOP[h][0], LOTZ) + PT for h in TOP}, "room": {h: [scale_of(h), TOP[h][2][2], TOP[h][2][3]] for h in TOP},
-       "top": {h: [TOP[h][0], TOP[h][1], max(TOP[h][2][0], TOP[h][2][1])] for h in TOP}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
+       "top": {h: [TOP[h][0], TOP[h][1], max(TOP[h][2][0], TOP[h][2][1])] for h in TOP}, "desks": DESKS, "rest": REST, "ask": ASK, "board": BOARD}
 open(os.path.join(OUTD, "cut.bin"), "wb").write(bytes(V) + bytes(I))
 json.dump(man, open(os.path.join(OUTD, "cut.json"), "w"), indent=0)
 print("DONE cut", len(V), len(I), len(MESHES))
