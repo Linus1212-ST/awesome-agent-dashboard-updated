@@ -414,6 +414,11 @@ export function ModeSwitch() {
       <span className="label">Approvals</span>
       <button className={mode === "manual" ? "tab on" : "tab"} onClick={() => setRunMode("manual")}>Manual</button>
       <button className={mode === "auto" ? "tab on" : "tab"} onClick={() => setRunMode("auto")}>Auto</button>
+      <span className="label">Auto delete</span>
+      <button className={prefs?.autoDelete ? "tab on" : "tab"} onClick={() => setRunPrefs({ autoDelete: true })}
+        title="On: in Auto, a delete runs without asking you; Claude's own auto check decides it. Money still asks.">On</button>
+      <button className={prefs?.autoDelete ? "tab" : "tab on"} onClick={() => setRunPrefs({ autoDelete: false })}
+        title="Off: every delete asks you in the inbox, Auto or Manual">Off</button>
       <span className="label">Fresh with a handoff over</span>
       <select value={prefs?.freshOver ?? 300000} onChange={(e) => setRunPrefs({ freshOver: Number(e.target.value) })} aria-label="fresh session over"
         title="A message to a session whose context is over this size goes to a fresh session with a handoff: faster turns, less of your 5-hour window">

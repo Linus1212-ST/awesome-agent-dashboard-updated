@@ -11,14 +11,25 @@ later) answers permissionDecision "ask", in every permission mode, auto included
 Anything else gets no answer from this hook, so the normal permission rules decide. The hook never allows a call by
 itself, and a broken input never blocks: it answers nothing and exits 0.
 
+Auto delete (the owner, 2026-12-18, picked "B. Auto mode skips the delete gate", note "and the auto delete is a toggle
+I can switch on and off"): when the session runs in auto mode (the event's permission_mode) and the toggle
+meta/runs autoDelete is on (the Runs tab, read live from the dashboard's local database on every call), a delete is
+not asked: Claude Code's own auto check decides it. Money is still asked. Toggle off, a manual session, or a database
+that cannot be read: the gate asks as before.
+
 Run: python -m agent_bridge.dangerhook (no package import beyond the standard library, so it starts fast).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import sqlite3
 import sys
+from pathlib import Path
+
+DB = Path(os.path.expanduser("~")) / ".awesome-agent-dashboard" / "data.sqlite"
 
 # (why, pattern). Each pattern is searched in the command with the git commit message taken out.
 _W = r"(?<![\w.\-/\\])"  # the start of a word, not inside a path or a longer name
@@ -73,15 +84,30 @@ def check(tool: str, tool_input: dict) -> list[str]:
         for why, rx in rules:
             m = rx.search(text)
             if m:
-                out.append(f"{why}: {m.group(0).strip()[:60]}")
+                out.append(f"{'money: ' if kind == 'money' else ''}{why}: {m.group(0).strip()[:60]}")
     return out
 
 
-def answer(event: dict) -> dict | None:
+def auto_delete_on(db: Path | None = None) -> bool:
+    """The owner's toggle meta/runs autoDelete, read now; off when the database cannot be read."""
+    try:
+        con = sqlite3.connect(f"file:{(db or DB).as_posix()}?mode=ro", uri=True, timeout=2)
+        try:
+            row = con.execute("select data from docs where path='meta/runs'").fetchone()
+        finally:
+            con.close()
+        return bool(row and json.loads(row[0]).get("autoDelete") is True)
+    except Exception:
+        return False
+
+
+def answer(event: dict, db: Path | None = None) -> dict | None:
     tool = str(event.get("tool_name") or "")
     if tool not in ("Bash", "PowerShell") and not tool.endswith("job_start"):
         return None
     why = check(tool, event.get("tool_input") or {})
+    if why and event.get("permission_mode") == "auto" and auto_delete_on(db):
+        why = [w for w in why if w.startswith("money:")]
     if not why:
         return None
     return {"hookSpecificOutput": {

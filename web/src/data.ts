@@ -856,16 +856,18 @@ export const DEFAULT_EFFORT = "medium";
 // run takes on that bridge, and per provider the model and effort. The bridge reads boxes.<its name>.claude (run_with).
 export type BoxPick = { model?: string; effort?: string; server?: string };
 export type BoxPrefs = { provider?: ProviderName } & Partial<Record<ProviderName, BoxPick>>;
-export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; boxes: Record<string, BoxPrefs> };
+export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; boxes: Record<string, BoxPrefs> };
 export function useRunPrefs(): RunPrefs | null {
   const [p, setP] = useState<RunPrefs | null>(null);
   useEffect(() => onSnapshot(doc(db, "meta", "runs"), (d) => {
     const x = d.data() ?? {};
-    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
+    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), autoDelete: x.autoDelete === true, boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
   }), []);
   return p;
 }
-export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number }>) =>
+// autoDelete: the owner, 2026-12-18, "B. Auto mode skips the delete gate", "the auto delete is a toggle I can switch on
+// and off"; the delete gate hook (bridge dangerhook.py) reads it on every call, so a switch applies to running runs too
+export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean }>) =>
   setDoc(doc(db, "meta", "runs"), { ...p, changedAt: new Date().toISOString() }, { merge: true });
 // one bridge's run setting: maps merge deep on the bridge (localdb deep_merge), so the other bridges' settings stay
 export const setBoxPrefs = (box: string, p: BoxPrefs) =>
