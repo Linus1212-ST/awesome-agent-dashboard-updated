@@ -211,7 +211,7 @@ export class Engine {
         wasm.engine_set_fx(this.__wbg_ptr, ptr0, len0, val2);
     }
     /**
-     * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgba, glow, phase, -
+     * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgb + low cut (tint.a), glow, phase, cut height (0 = none)
      * @param {Float32Array | number[]} data
      */
     set_inst3(data) {

@@ -62,6 +62,21 @@ function boxMesh(w: number, d: number, h: number, rgb: number[], emit: number) {
   }
   return { v: new Uint8Array(v), i: new Uint32Array(idx) };
 }
+/** a lit slab made here: x, y in -1..1 (a square, or round with 48 sides), z 0..1; colour in sRGB bytes, roughness 0..1 */
+function slabMesh(round: boolean, rgb: number[], rough: number) {
+  const ring: number[][] = round ? Array.from({ length: 48 }, (_, i) => [Math.cos(i * Math.PI / 24), Math.sin(i * Math.PI / 24)]) : [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const vs: number[][] = [], idx: number[] = [], n = ring.length;
+  const at = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => { vs.push([x, y, z, nx, ny, nz]); return vs.length - 1; };
+  const top = ring.map(([x, y]) => at(x, y, 1, 0, 0, 1)), bot = ring.map(([x, y]) => at(x, y, 0, 0, 0, -1));
+  for (let i = 1; i < n - 1; i++) { idx.push(top[0], top[i], top[i + 1], bot[0], bot[i + 1], bot[i]); }
+  for (let i = 0; i < n; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % n], mx = (x0 + x1) / 2, my = (y0 + y1) / 2, l = Math.hypot(mx, my) || 1;
+    const a = at(x0, y0, 0, mx / l, my / l, 0), b = at(x1, y1, 0, mx / l, my / l, 0), c = at(x1, y1, 1, mx / l, my / l, 0), d = at(x0, y0, 1, mx / l, my / l, 0); idx.push(a, b, c, a, c, d); }
+  const v = new ArrayBuffer(vs.length * 24), dv = new DataView(v);
+  vs.forEach((q, k) => { const o = k * 24; for (let j = 0; j < 3; j++) dv.setFloat32(o + j * 4, q[j], true);
+    [q[3], q[4], q[5], 0].forEach((c, j) => dv.setInt8(o + 12 + j, Math.round(c * 127))); [...rgb, 0].forEach((c, j) => dv.setUint8(o + 16 + j, c));
+    [Math.round(rough * 255), 0, 0, 0].forEach((c, j) => dv.setUint8(o + 20 + j, c)); });
+  return { v: new Uint8Array(v), i: new Uint32Array(idx) };
+}
 
 export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<string, HTMLElement | null>) {
   assets ??= Promise.all([fetch(base + "city.json").then((r) => r.json()), fetch(base + "city.bin").then((r) => r.arrayBuffer())]).then(([man, bin]) => ({ man, bin }));
@@ -71,6 +86,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   for (const m of man.meshes) { mesh[m.name] = m; id[m.name] = eng.add_mesh(new Uint8Array(bin, m.v0, m.nv * 24), new Uint32Array(bin, man.vbytes + m.i0, m.ni)); }
   const rainM = boxMesh(0.012, 0.012, 0.32, [0.85, 0.9, 1], 0.6), snowM = boxMesh(0.05, 0.05, 0.05, [1, 1, 1], 1.2);
   const rainId = eng.add_mesh(rainM.v, rainM.i), snowId = eng.add_mesh(snowM.v, snowM.i);
+  // an opened lower floor's plate (cut_floor.py colours: floorwood #e9c193, dockgrass #a9d48a), square or round
+  const slab = (round: boolean, rgb: number[], r: number) => { const m = slabMesh(round, rgb, r); return eng.add_mesh(m.v, m.i); };
+  const woodSq = slab(false, [0xe9, 0xc1, 0x93], 0.7), woodRd = slab(true, [0xe9, 0xc1, 0x93], 0.7), grassSq = slab(false, [0xa9, 0xd4, 0x8a], 0.9);
   // the floor inside its house (topless cut, near walls low), loaded the first time a floor opens
   let cut: { man: CutMan; floor: ReturnType<typeof makeFloor> } | null = null, cutLoading = false, roles: RoleNow[] = [];
   let botTags: Record<string, HTMLElement | null> = {};
@@ -108,7 +126,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // the street in front of a house (its approved front stands on the page over it, "B. Approved front, live town behind"),
   // and the house's floor cut open ("B. Near walls low"); a move between them is one camera flight
   type Cam = { tx: number; ty: number; tz: number; yaw: number; pitch: number; dist: number };
-  let focus: { kind: "town" | "street" | "cut"; id: string } = { kind: "town", id: "" };
+  // the open floor: n of N (1 = ground); the top floor (n = N, or none given) is the prebuilt roof-off cut
+  let focus: { kind: "town" | "street" | "cut"; id: string; n?: number; N?: number } = { kind: "town", id: "" };
   // line: the eye goes on one straight line at one heading, no turn (the owner, 2026-12-18: "I want the camera view zoom
   // directly into the building then the floor list will show up as the details, not rotate then zoom")
   let fly: { from: Cam; to: Cam; t0: number; ms: number; line: boolean } | null = null, flyU = 1, townCam: Cam | null = null;
@@ -121,6 +140,23 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     choinao: { z0: 0.2, z1: 1.22, hx: 1.11, hy: 1.11 }, phetho: { z0: 0.06, z1: 0.88, hx: 1.31, hy: 1.31 }, doantau: { z0: 0.1, z1: 0.74, hx: 1.26, hy: 0.7 },
     toangtown: { z0: 0.05, z1: 0.78, hx: 1.36, hy: 1.36 }, falling: { z0: 0.12, z1: 0.98, hx: 1.36, hy: 1.36 }, kpi: { z0: 0.2, z1: 0.92, hx: 1.11, hy: 1.06 },
     ivss: { z0: 0.5, z1: 1.98, hx: 0.32, hy: 0.32, round: true } };
+  // a lower floor opened in place (the owner, 2026-12-18: "when click the list on which floor will need to open the office
+  // in that floor", picked "A. Cut at the picked floor"): the house as the town draws it, all above floor n's band cut off
+  // in the shader (the same bands the floor rows' leaders point at), the two walls nearest the camera cut low; the floor
+  // plate on the band's floor; the office at the scale that fits the band's walls (cut_floor.py: half size 1.13, wall 0.07). The top floor keeps the prebuilt cut (roof off, known parts whole).
+  type Open = { top: boolean; zf: number; k: number; rx: number; ry: number; z0?: number; z1?: number; low?: number; hx?: number; hy?: number; round?: boolean };
+  const openOf = (h: { t: TownTower; style: string }): Open => {
+    const top = (): Open => { const st = cut && cut.man.floor[h.style] !== undefined ? h.style : "core", [k, rx, ry] = cut?.man.room?.[st] ?? [1, 0, 0];
+      return { top: true, zf: cut?.man.floor[st] ?? (BODY[h.style] ?? BODY.core).z1 * 0.9, k, rx, ry }; };
+    const n = focus.id === h.t.id ? focus.n : undefined, N = focus.N ?? 0;
+    if (!n || !N || n >= N) return top();
+    const b = BODY[h.style] ?? BODY.core, z0 = b.z0 + (b.z1 - b.z0) * (n - 1) / N, z1 = b.z0 + (b.z1 - b.z0) * n / N, zm = (z0 + z1) / 2;
+    const ins = b.set && zm > b.set[0] ? b.set[1] : 0, hx = b.hx - ins - 0.07, hy = b.hy - ins - 0.07;
+    // the office fills the floor's walls like the top floor's (at most its scale 1): nothing stands above the cut, so a short
+    // storey (core: 21 bands of 0.16) never shrinks it (the owner, 2026-12-18: "display the office with full size")
+    const k = Math.round(Math.min(1, (Math.min(hx, hy) - 0.03) / (1.13 * (b.round ? 1.33 : 1))) * 1000) / 1000;
+    return { top: false, zf: z0 + 0.015, k, rx: 0, ry: 0, z0, z1, low: z0 + Math.min(0.2, 0.25 * (z1 - z0)), hx, hy, round: b.round };
+  };
   const camNow = (): Cam => ({ tx: view.tx, ty: view.ty, tz: view.tz, yaw: view.yaw, pitch: view.pitch, dist: view.dist });
   const flyTo = (to: Cam, ms = 900, line = false) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
     fly = { from, to: { ...to, yaw: from.yaw + d }, t0: performance.now(), ms, line }; flyU = 0; landT = 0; view.spin = null; };
@@ -153,7 +189,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 3.5, 1, 0.72, 0.38, 0.5); });
     // the open floor's own ceiling lamps, first so they always fit
     const ch = cut && focus.kind === "cut" ? H.find((h) => h.t.id === focus.id) : undefined;
-    if (ch && cut) { const st = cut.man.floor[ch.style] !== undefined ? ch.style : "core", zf = cut.man.floor[st], [k, rx, ry] = cut.man.room?.[st] ?? [1, 0, 0];
+    if (ch && cut) { const { zf, k, rx, ry } = openOf(ch);
       for (const [dx, dy] of [[-0.6, -0.45], [-0.6, 0.45], [0.15, 0], [0.95, 0]]) out.unshift(ch.x + rx + dx * k, ch.y + ry + dy * k, zf + 0.55 * k, 1.3 * k, 1, 0.86, 0.66, 0.9); }
     return out.slice(0, 64 * 8);
   };
@@ -162,7 +198,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const LAMP0 = 56, GRID0 = LAMP0 + 512, CELL0 = GRID0 + 4, GN = 32, CAM = new Float32Array(CELL0 + GN * GN * 2), CAMU = new Uint32Array(CAM.buffer);
   let lampKey = "", lampN = 0, lampDrop = 0;
   const lampGrid = () => {
-    const key = view.tod + focus.kind + focus.id + (cut ? 1 : 0) + H.map((h) => (h.t.floors.some((f) => f.working > 0) ? 1 : 0)).join("");
+    const key = view.tod + focus.kind + focus.id + ":" + (focus.n ?? "") + (cut ? 1 : 0) + H.map((h) => (h.t.floors.some((f) => f.working > 0) ? 1 : 0)).join("");
     if (key === lampKey) return; lampKey = key;
     const L = lights(); lampN = L.length / 8; CAM.fill(0, LAMP0, GRID0); CAM.set(L, LAMP0);
     const x0 = -R.half - 1, cs = (2 * R.half + 2) / GN; CAM[GRID0] = x0; CAM[GRID0 + 1] = x0; CAM[GRID0 + 2] = cs; CAM[GRID0 + 3] = GN;
@@ -192,10 +228,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const carsByMesh = [...cars].sort((a, b) => a.mesh - b.mesh);
   const SUNC_N = [0.30, 0.36, 0.55, 0.55], SUNC_D = [1.25, 1.14, 0.98, 1], SKY_N = [0.07, 0.085, 0.16, 1], SKY_D = [0.48, 0.52, 0.6, 1];
   const GND_N = [0.02, 0.025, 0.045, 0.004], GND_D = [0.26, 0.24, 0.2, 0.0015], FOG_N = [0.012, 0.016, 0.035], FOG_D = [0.82, 0.71, 0.53];
-  const put = (m: number | undefined, M: number[], glow = 0, ph = 0, tr = 1, tg = 1, tb = 1) => { if (m === undefined) return;
+  // cutAt > 0: the engine drops all above it; low > 0: the walls nearest the camera are cut there (mesh.wgsl clipped)
+  const put = (m: number | undefined, M: number[], glow = 0, ph = 0, tr = 1, tg = 1, tb = 1, cutAt = 0, low = 0) => { if (m === undefined) return;
       if ((iN + 1) * INST > IB.length) { const nb = new Float32Array(IB.length * 2); nb.set(IB); IB = nb; }
-      const o = iN * INST; IB[o] = m; for (let j = 0; j < 16; j++) IB[o + 1 + j] = M[j]; IB[o + 17] = tr; IB[o + 18] = tg; IB[o + 19] = tb; IB[o + 20] = 1;
-      IB[o + 21] = glow; IB[o + 22] = ph; IB[o + 23] = 0; iN++; };
+      const o = iN * INST; IB[o] = m; for (let j = 0; j < 16; j++) IB[o + 1 + j] = M[j]; IB[o + 17] = tr; IB[o + 18] = tg; IB[o + 19] = tb; IB[o + 20] = low;
+      IB[o + 21] = glow; IB[o + 22] = ph; IB[o + 23] = cutAt; iN++; };
   const tagSize = new WeakMap<HTMLElement, number[]>(); let fno = 0;
   let raf = 0, alive = true;
   const frame = (now: number) => {
@@ -290,15 +327,23 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   };
   /** the house's floor cut open: its lower storeys, its walls (the two nearest the camera cut low), the office inside */
   const SIDE: [string, number, number][] = [["S", 0, -1], ["E", 1, 0], ["N", 0, 1], ["W", -1, 0]];
-  const drawCut = (h: { x: number; y: number; style: string }, t: number, e: V3) => {
-    // the whole house as the town draws it, its roof off and its top floor open (cut_floor.py): below the floor, then the
-    // top floor's own walls; the office set on the floor at the scale (k) that fits inside those walls and under the roof
-    const c = cut!, st = c.man.floor[h.style] !== undefined ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man, [k, rx, ry] = M.room?.[st] ?? [1, 0, 0];
-    const ox = h.x + rx, oy = h.y + ry;
-    if (id["cutbase:" + st] !== undefined) put(id["cutbase:" + st], trs(h.x, h.y, 0)); // a house whose top floor is its ground floor has none
-    const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
-    for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
-    put(id["plate:" + st], trs(h.x, h.y, 0)); // the floor in the house's own shape (round in a round house)
+  const drawCut = (h: { t: TownTower; x: number; y: number; style: string }, t: number, e: V3) => {
+    const c = cut!, st = c.man.floor[h.style] !== undefined ? h.style : "core", M = c.man, O = openOf(h), { zf, k } = O;
+    const ox = h.x + O.rx, oy = h.y + O.ry;
+    if (O.top) {
+      // the whole house as the town draws it, its roof off and its top floor open (cut_floor.py): below the floor, then the
+      // top floor's own walls; the office set on the floor at the scale (k) that fits inside those walls and under the roof
+      if (id["cutbase:" + st] !== undefined) put(id["cutbase:" + st], trs(h.x, h.y, 0)); // a house whose top floor is its ground floor has none
+      const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
+      for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
+      put(id["plate:" + st], trs(h.x, h.y, 0)); // the floor in the house's own shape (round in a round house)
+    } else {
+      // a lower floor: the town's own house, all above the band cut off, the near walls low; the plate on the band's floor
+      // in the house's shape, the charging corner in grass under the docks
+      put(id["house:" + h.style], trs(h.x, h.y, 0), 0, 0, 1, 1, 1, O.z1!, O.low!);
+      put(O.round ? woodRd : woodSq, trsS(h.x, h.y, O.z0!, 0, O.hx!, O.hy!, 0.015));
+      put(grassSq, trsS(ox + k * (M.cx + 0.12 + M.dock_x + 0.15) / 2, oy, zf, 0, k * (M.dock_x + 0.15 - M.cx - 0.12) / 2, k * M.inside, 0.003));
+    }
     put(id.cutin, trs(ox, oy, zf - 0.03 * k, 0, 0, k));
     const f = c.floor.tick(t);
     c.floor.pieces.forEach(([a, b], i) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), g = f.lit[i] ? 1.3 : 0.72;
@@ -378,24 +423,24 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     return out;
   };
   /** the camera over a house's top floor: aimed at its floor, as far as its size needs */
-  const cutCam = (h: { x: number; y: number; style: string }, yaw: number): Cam => {
-    const b = BODY[h.style] ?? BODY.core, tp = cut?.man.top?.[cut.man.top[h.style] ? h.style : "core"], rm = cut?.man.room?.[h.style];
-    const zf = tp ? tp[0] : b.z1 * 0.9, office = 1.13 * (rm?.[0] ?? 1);
+  const cutCam = (h: { t: TownTower; x: number; y: number; style: string }, yaw: number): Cam => {
+    const b = BODY[h.style] ?? BODY.core, tp = cut?.man.top?.[cut.man.top[h.style] ? h.style : "core"], rm = cut?.man.room?.[h.style], O = openOf(h);
+    const zf = O.top ? (tp ? tp[0] : b.z1 * 0.9) : O.zf, office = 1.13 * (O.top ? (rm?.[0] ?? 1) : O.k);
     // as near as the office needs: a small office gets a close camera so it shows full size (the owner, 2026-12-18: "if
     // the office is small then zoom bigger to display the office with full size")
-    return { tx: h.x + (rm?.[1] ?? 0), ty: h.y + (rm?.[2] ?? 0), tz: zf + 0.05, yaw, pitch: 0.8, dist: (0.8 + 4.4 * office) * wide() };
+    return { tx: h.x + (O.top ? (rm?.[1] ?? 0) : 0), ty: h.y + (O.top ? (rm?.[2] ?? 0) : 0), tz: zf + 0.05, yaw, pitch: 0.8, dist: (0.8 + 4.4 * office) * wide() };
   };
   const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); syncGoal(); };
   return {
     /** go to a level: the town, the street before a house (its front is on the page), or the house's floor cut open */
-    focus: (kind: "town" | "street" | "cut", tid = "") => {
+    focus: (kind: "town" | "street" | "cut", tid = "", n?: number, N?: number) => {
       const h = H.find((x) => x.t.id === tid);
       if (focus.kind === "town" && kind !== "town") townCam = camNow();
-      focus = { kind, id: tid }; lampKey = "";
+      focus = { kind, id: tid, n, N }; lampKey = "";
       if (kind === "town" || !h) { const back = focus.kind === "street"; focus = { kind: "town", id: "" }; flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }, 900, back); return; }
       // straight in at the heading you look from now: no turn to another side first
       if (kind === "street") flyTo(streetCam(h, fly ? fly.to.yaw : view.yaw), 900, true);
-      else { // down onto the top floor under the roof (its height and size come with the cut; until then from the body)
+      else { // down onto the picked floor (the top floor: under the roof; its height and size come with the cut)
         const yaw = fly ? fly.to.yaw : view.yaw; flyTo(cutCam(h, yaw));
         if (!cut) void loadCut().then(() => { if (fly && focus.kind === "cut" && focus.id === tid) fly.to = { ...cutCam(h, fly.to.yaw) }; }); }
     },

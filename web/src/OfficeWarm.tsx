@@ -46,7 +46,7 @@ type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
 type WorldLink = { setBots?: (b: Bots) => void; setLanded?: (at: string) => void; anchors?: Anchors; canvas?: () => HTMLCanvasElement | null };
-type Level = { kind: "town" | "street" | "cut"; id: string };
+type Level = { kind: "town" | "street" | "cut"; id: string; n?: number; N?: number };
 const KEY = "aad.office.where";
 // the Office theme (the owner, 2026-12-17: "create this theme into my office to use as galaxy theme"): town or galaxy
 const THEME = "aad.office.theme";
@@ -311,7 +311,10 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const tower = w.at !== "town" ? towers.find((t) => t.id === w.project)! : undefined;
   const plan = w.at === "floor" ? plans.find((p) => p.id === w.plan) : undefined;
   if (w.at === "floor" && !plan) return gap("the plan");
-  const lv: Level = w.at === "town" ? { kind: "town", id: "" } : w.at === "building" ? { kind: "street", id: w.project } : { kind: "cut", id: w.project };
+  // the floor opens at its own storey: floor n of N, as the floor rows number it (1 = ground, the newest plan on top)
+  const fi = tower && plan ? tower.plans.findIndex((p) => p.id === plan.id) : -1;
+  const lv: Level = w.at === "town" ? { kind: "town", id: "" } : w.at === "building" ? { kind: "street", id: w.project }
+    : { kind: "cut", id: w.project, ...(tower && fi >= 0 ? { n: tower.plans.length - fi, N: tower.plans.length } : {}) };
   const total = sumXp(plans);
   const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
   const pxp = tower ? sumXp(tower.plans) : 0;
@@ -351,7 +354,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const botTags = useRef<Record<string, HTMLElement | null>>({});
   useEffect(() => { if (link) link.current.setBots = setBots; return () => { if (link) link.current.setBots = undefined; }; }, [link]);
   useEffect(() => { scene.current?.roles(bots?.roles ?? [], botTags.current); }, [bots]);
-  useEffect(() => { scene.current?.focus(lv.kind, lv.id); }, [lv.kind, lv.id]);
+  useEffect(() => { scene.current?.focus(lv.kind, lv.id, lv.n, lv.N); }, [lv.kind, lv.id, lv.n, lv.N]);
   const box = useRef<HTMLDivElement>(null);
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
@@ -370,7 +373,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
     scene.current = await runTown3d(st, towers, tags.current);
     scene.current.time(todNow()); scene.current.weather(wxNow());
     homeTown();
-    if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id);
+    if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id, lvRef.current.n, lvRef.current.N);
     scene.current.roles(botsRef.current?.roles ?? [], botTags.current);
     scene.current.land((k, id) => link?.current.setLanded?.(k + ":" + id));
     if (link) { link.current.anchors = (id, n, mx) => scene.current?.anchors(id, n, mx) ?? null; link.current.canvas = () => box.current?.querySelector("canvas") ?? null; }

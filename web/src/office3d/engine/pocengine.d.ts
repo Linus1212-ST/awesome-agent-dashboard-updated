@@ -51,7 +51,7 @@ export class Engine {
     set_cam3(data: Float32Array | number[]): void;
     set_fx(name: string, on: boolean): void;
     /**
-     * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgba, glow, phase, -
+     * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgb + low cut (tint.a), glow, phase, cut height (0 = none)
      */
     set_inst3(data: Float32Array | number[]): void;
     set_mode(m: number): void;
