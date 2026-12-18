@@ -104,10 +104,15 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // and the house's floor cut open ("B. Near walls low"); a move between them is one camera flight
   type Cam = { tx: number; ty: number; tz: number; yaw: number; pitch: number; dist: number };
   let focus: { kind: "town" | "street" | "cut"; id: string } = { kind: "town", id: "" };
-  let fly: { from: Cam; to: Cam; t0: number; ms: number } | null = null, flyU = 1, townCam: Cam | null = null;
+  // line: the eye goes on one straight line at one heading, no turn (the owner, 2026-12-18: "I want the camera view zoom
+  // directly into the building then the floor list will show up as the details, not rotate then zoom")
+  let fly: { from: Cam; to: Cam; t0: number; ms: number; line: boolean } | null = null, flyU = 1, townCam: Cam | null = null;
+  let landCb: ((kind: string, id: string) => void) | null = null, landT = 0;
+  const FRONT_MS = 350; // the approved front fades in over the live house after the camera lands; then the house goes
   const camNow = (): Cam => ({ tx: view.tx, ty: view.ty, tz: view.tz, yaw: view.yaw, pitch: view.pitch, dist: view.dist });
-  const flyTo = (to: Cam, ms = 900) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
-    fly = { from, to: { ...to, yaw: from.yaw + d }, t0: performance.now(), ms }; flyU = 0; view.spin = null; };
+  const flyTo = (to: Cam, ms = 900, line = false) => { const from = camNow(); const d = ((to.yaw - from.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    fly = { from, to: { ...to, yaw: from.yaw + d }, t0: performance.now(), ms, line }; flyU = 0; landT = 0; view.spin = null; };
+  const offOf = (c: Cam): V3 => [c.dist * Math.cos(c.pitch) * Math.cos(c.yaw), c.dist * Math.cos(c.pitch) * Math.sin(c.yaw), c.dist * Math.sin(c.pitch)];
   const eyeOf = (): V3 => [view.tx + view.dist * Math.cos(view.pitch) * Math.cos(view.yaw), view.ty + view.dist * Math.cos(view.pitch) * Math.sin(view.yaw), view.tz + view.dist * Math.sin(view.pitch)];
   let VP: number[] = [];
   const proj = (p: V3) => { const c = xf(VP, [...p, 1]); return c[3] <= 0.01 ? null : [(c[0] / c[3] * 0.5 + 0.5) * VW, (0.5 - c[1] / c[3] * 0.5) * VH]; };
@@ -184,8 +189,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     if (!alive) return;
     const t = now / 1000;
     if (fly) { const u = Math.min(1, (now - fly.t0) / fly.ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, f = fly.from, g = fly.to;
-      view.tx = f.tx + (g.tx - f.tx) * k; view.ty = f.ty + (g.ty - f.ty) * k; view.tz = f.tz + (g.tz - f.tz) * k; view.yaw = f.yaw + (g.yaw - f.yaw) * k;
-      view.pitch = f.pitch + (g.pitch - f.pitch) * k; view.dist = f.dist * Math.pow(g.dist / f.dist, k); flyU = u; if (u >= 1) fly = null; }
+      view.tx = f.tx + (g.tx - f.tx) * k; view.ty = f.ty + (g.ty - f.ty) * k; view.tz = f.tz + (g.tz - f.tz) * k;
+      if (fly.line) { // eye and target each on a straight line; both ends share the heading, so the view never turns
+        const a = offOf(f), b = offOf(g), o = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], r = Math.hypot(o[0], o[1]);
+        view.yaw = f.yaw + (g.yaw - f.yaw) * k; view.pitch = Math.atan2(o[2], r); view.dist = Math.hypot(r, o[2]); }
+      else { view.yaw = f.yaw + (g.yaw - f.yaw) * k; view.pitch = f.pitch + (g.pitch - f.pitch) * k; view.dist = f.dist * Math.pow(g.dist / f.dist, k); }
+      flyU = u; if (u >= 1) { fly = null; landT = now; landCb?.(focus.kind, focus.id); } }
     if (view.spin) { const u = Math.min(1, (now - view.spin.t0) / 450), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; view.yaw = view.spin.from + (view.spin.to - view.spin.from) * e; if (u >= 1) { view.yaw = view.spin.to; view.spin = null; } }
     // the canvas draws at the screen's own pixels (the town is sharp at any size)
     const cv = st.canvas, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -207,7 +216,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     put(id.static, ID);
     let botAt: { role: string; x: number; y: number; z: number }[] = [];
     H.forEach((h, k) => {
-      if (focus.id === h.t.id && focus.kind === "street" && flyU > 0.55) return; // its front stands on the page now
+      if (focus.id === h.t.id && focus.kind === "street" && !fly && landT && now - landT > FRONT_MS) return; // its front stands on the page now
       if (focus.id === h.t.id && focus.kind === "cut" && cut) { botAt = drawCut(h, t, e); return; }
       const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), at ? 1 : 0, k * 1.3); });
     const [fx, fy, fz] = man.ferris; const fa = t * 0.12;
@@ -288,11 +297,13 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const h = H.find((x) => x.t.id === tid);
       if (focus.kind === "town" && kind !== "town") townCam = camNow();
       focus = { kind, id: tid }; lampKey = "";
-      if (kind === "town" || !h) { flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }); focus = { kind: "town", id: "" }; return; }
-      const toward = Math.atan2(-h.y, -h.x); // the side that faces the plaza
-      if (kind === "street") flyTo({ tx: h.x, ty: h.y, tz: 1.4, yaw: toward + 0.35, pitch: 0.14, dist: 8.5 });
+      if (kind === "town" || !h) { const back = focus.kind === "street"; focus = { kind: "town", id: "" }; flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }, 900, back); return; }
+      // straight in at the heading you look from now: no turn to another side first
+      if (kind === "street") flyTo({ tx: h.x, ty: h.y, tz: 1.4, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.14, dist: 8.5 }, 900, true);
       else { void loadCut(); flyTo({ tx: h.x, ty: h.y, tz: 1.2, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.95, dist: 5.4 * wide() }); }
     },
+    /** called once each time the camera lands (its level and house) */
+    land: (cb: ((kind: string, id: string) => void) | null) => { landCb = cb; },
     /** the floor's roles (one robot each) and their tags */
     roles: (r: RoleNow[], els: Record<string, HTMLElement | null>) => { roles = r; botTags = els; cut?.floor.set(r); },
     set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id)) { T = next; H = place(); } },

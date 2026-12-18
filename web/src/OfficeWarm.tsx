@@ -45,7 +45,7 @@ type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor
 /** The live town under every level (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"):
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
-type WorldLink = { setBots?: (b: Bots) => void };
+type WorldLink = { setBots?: (b: Bots) => void; setLanded?: (at: string) => void };
 type Level = { kind: "town" | "street" | "cut"; id: string };
 const KEY = "aad.office.where";
 // the Office theme (the owner, 2026-12-17: "create this theme into my office to use as galaxy theme"): town or galaxy
@@ -185,6 +185,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   const depthOf = (x: Where) => (x.at === "town" ? 0 : x.at === "building" ? 1 : 2);
   const inWorld = (x: Where) => !(x.at === "town" && theme === "galaxy");
   const link = useRef<WorldLink>({});
+  // where the camera has landed ("street:<project>"): the building's front and floor list show only then
+  const [landed, setLanded] = useState("");
+  link.current.setLanded = setLanded;
   const depth = depthOf(w);
   const wrapRef = useRef<HTMLDivElement>(null), oldRef = useRef<HTMLDivElement>(null), newRef = useRef<HTMLDivElement>(null);
   const tap = useRef<Box | null>(null); // the tapped thing, in the level's own coordinates
@@ -321,7 +324,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
           menu={<OfficeMenu items={open} plans={plans} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
-        {w.at === "building" && tower && (
+        {w.at === "building" && tower && landed === "street:" + tower.id && (
           <div className="ow-over ow-over-b" key={"b:" + tower.id}>
             <div className="ow-head ow-head-c">
               <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
@@ -369,6 +372,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
     homeTown();
     if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id);
     scene.current.roles(botsRef.current?.roles ?? [], botTags.current);
+    scene.current.land((k, id) => link?.current.setLanded?.(k + ":" + id));
     return scene.current;
   }, [shape]);
   useEffect(() => { scene.current?.set(towers); }, [towers]);

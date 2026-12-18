@@ -164,10 +164,10 @@
 .ow-over > * { pointer-events: auto; }
 .ow-over > .ow-head-c { position: relative; z-index: 9; margin: 0 0 0.4rem; }
 /* the front comes in as the camera reaches the street, over the spot where the house stood */
-.ow-over-b { padding: 0; animation: ow-front-in 0.9s ease both; }
+.ow-over-b { padding: 0; animation: ow-front-in 0.35s ease both; }
 .ow-over-b > .ow-head-c { position: absolute; left: 12px; top: 10px; }
 .ow-over-b > .ow-hdbox { flex: 1 1 0; min-height: 0; border-radius: 0; background: none; }
-@keyframes ow-front-in { 0%, 45% { opacity: 0; transform: scale(0.92); } 100% { opacity: 1; transform: none; } }
+@keyframes ow-front-in { 0% { opacity: 0; } 100% { opacity: 1; } } /* after the camera lands (town3d land) */
 .ow-hdbox.live .ow-hdwx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 /* the floor: in Office the house is cut open below the controls; List lies on the page colour as before */
 .ow-over-f { align-items: flex-start; }
