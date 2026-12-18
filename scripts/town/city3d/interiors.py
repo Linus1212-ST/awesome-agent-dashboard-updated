@@ -407,12 +407,23 @@ def theme(hid, v):
         f = ["#4a525c", "#3e4650", "#2e343b"][v]; D = desk_console
         def decor():
             for s in SIDES:
-                for k in range(4):   # flight strip boards
-                    x = -0.9 + k * 0.3; BX(P["board"], x, wy(s, 0.15), Z0, x + 0.25, wy(s, 0.2), Z0 + 0.3, 0.006)
-                    for j in range(5): BX(P[["orange", "btny", "btng", "metal", "orange"][(j + k) % 5]], x + 0.02, wy(s, 0.148), Z0 + 0.05 + j * 0.045, x + 0.23, wy(s, 0.146), Z0 + 0.08 + j * 0.045, 0, 1)
-                if v == 1: CY(P["metal"], 0.35, wy(s, 0.35), Z0, Z0 + 0.25, 0.01, None, 16); BX(P["metal"], 0.25, wy(s, 0.34), Z0 + 0.25, 0.45, wy(s, 0.36), Z0 + 0.27, 0.004, 1, RZ(0.5))
-                if v == 2: SP(P["btnr"], -0.95, wy(s, 0.3), Z0 + 0.02, 0.02)
-            CY(P["orange"], -0.27, 0.0, Z0, Z0 + 0.003, 0.08, None, 48) if v == 0 else None
+                if v == 0:   # tower ops: flight strip boards along the back
+                    for k in range(4):
+                        x = -0.9 + k * 0.3; BX(P["board"], x, wy(s, 0.15), Z0, x + 0.25, wy(s, 0.2), Z0 + 0.3, 0.006)
+                        for j in range(5): BX(P[["orange", "btny", "btng", "metal", "orange"][(j + k) % 5]], x + 0.02, wy(s, 0.148), Z0 + 0.05 + j * 0.045, x + 0.23, wy(s, 0.146), Z0 + 0.08 + j * 0.045, 0, 1)
+                elif v == 1:   # radar room: a big dish on its mast, a round plot table
+                    x = -0.55; CY(P["console"], x, wy(s, 0.25), Z0, Z0 + 0.05, 0.12, 0.1, 48, 0.01); CY(P["metal"], x, wy(s, 0.25), Z0 + 0.05, Z0 + 0.3, 0.015, None, 24)
+                    SP(P["metal"], x, wy(s, 0.25), Z0 + 0.38, 0.17, 1, 1, 0.35, 64, 24); CY(P["metal"], x, wy(s, 0.25), Z0 + 0.38, Z0 + 0.48, 0.006, None, 12); SP(P["btnr"], x, wy(s, 0.25), Z0 + 0.49, 0.012)
+                    CY(P["console"], 0.15, wy(s, 0.25), Z0, Z0 + 0.17, 0.16, None, 64, 0.01); CY(P["scope"], 0.15, wy(s, 0.25), Z0 + 0.17, Z0 + 0.176, 0.14, None, 64)
+                    for r_ in (0.05, 0.1): TO(P["btng"], 0.15, wy(s, 0.25), Z0 + 0.178, r_, 0.002, 48, 6)
+                    BX(P["btng"], 0.15, wy(s, 0.25) - 0.002, Z0 + 0.177, 0.29, wy(s, 0.25) + 0.002, Z0 + 0.18, 0, 1, RZ(0.6))
+                else:          # night watch: a glowing airfield map table, telescopes on stands
+                    BX(P["console"], -0.95, wy(s, 0.12), Z0, -0.25, wy(s, 0.38), Z0 + 0.17, 0.01, 2); BX(P["scope"], -0.93, wy(s, 0.14), Z0 + 0.17, -0.27, wy(s, 0.36), Z0 + 0.174, 0.002, 1)
+                    for k in range(2): BX(P["board"], -0.88 + k * 0.08, wy(s, 0.2), Z0 + 0.174, -0.4 + k * 0.08, wy(s, 0.22), Z0 + 0.177, 0, 1, RZ(0.25 - 0.5 * k))   # runways
+                    for k in range(2):
+                        x = 0.05 + k * 0.3
+                        for a_ in range(3): BX(P["metal"], x - 0.003, wy(s, 0.2) - 0.003, Z0, x + 0.003, wy(s, 0.2) + 0.003, Z0 + 0.25, 0.001, 1, RZ(a_ * 2.09) @ RX(0.2))
+                        CY(P["dark"], x, Z0 + 0.27, wy(s, 0.14), wy(s, 0.3), 0.025, 0.018, 32, 0.003, axis="y")
     return P, f, D, decor
 
 def build_room(hid, v):
