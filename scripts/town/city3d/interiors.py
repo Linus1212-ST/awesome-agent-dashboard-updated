@@ -426,6 +426,8 @@ def theme(hid, v):
                         CY(P["dark"], x, Z0 + 0.27, wy(s, 0.14), wy(s, 0.3), 0.025, 0.018, 32, 0.003, axis="y")
     return P, f, D, decor
 
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "themed.py"), encoding="utf-8").read())
+
 # ---------- the room plan (the owner, 2026-12-19: "the inferior design is not too good in view arrangement" / "remove the
 # route line so avatar can move freely but with some path to the work station or roaming free or notify the request") ----------
 # Worker spots (x, y, facing): three desk pairs face each other across the middle (faces turn to the camera side), a
@@ -461,7 +463,7 @@ def ask_board(P, hid, v):
     SP(M_(f"abell{hid}{v}", "#ffb02e", 0.3, 0, "#ffb02e"), x, y, Z0 + 0.34, 0.018, 1, 1, 1, 24, 12)
 
 NAV_X0, NAV_C, NAV_N = -1.2, 0.04, 60
-def nav_of(objs, hid, rad=0.06):
+def nav_of(objs, hid, SPOTS, rad=0.05):
     """walk map: 0.04 cells over the room; a cell is shut by anything standing on the floor (taller than 3 cm, lower
     than the walls' top), grown by the worker's radius, and by the room's own edge (square or round)"""
     g = [[0] * NAV_N for _ in range(NAV_N)]; lim = IN - 0.05; rnd_ = TOP[hid][3]
@@ -473,7 +475,7 @@ def nav_of(objs, hid, rad=0.06):
         vs = [o.matrix_world @ vv.co for vv in o.data.vertices]
         if not vs: continue
         z0 = min(q.z for q in vs); z1 = max(q.z for q in vs)
-        if z1 < Z0 + 0.03 or z0 > Z0 + 0.25: continue      # rugs, cushions, plates; lamps and shelves high up
+        if z1 < Z0 + 0.03 or z0 > Z0 + 0.47: continue      # rugs, cushions, plates; only what hangs over a worker's head (0.46) is passable
         bx0 = min(q.x for q in vs); bx1 = max(q.x for q in vs); by0 = min(q.y for q in vs); by1 = max(q.y for q in vs)
         if bx1 - bx0 < 0.2 and by1 - by0 < 0.2 and any(bx0 - 0.02 <= p[0] <= bx1 + 0.02 and by0 - 0.02 <= p[1] <= by1 + 0.02 for p in SPOTS): continue  # the worker's own seat
         x0 = min(q.x for q in vs) - rad; x1 = max(q.x for q in vs) + rad; y0 = min(q.y for q in vs) - rad; y1 = max(q.y for q in vs) + rad
@@ -481,16 +483,31 @@ def nav_of(objs, hid, rad=0.06):
             for i in range(max(0, int((x0 - NAV_X0) / NAV_C)), min(NAV_N, int((x1 - NAV_X0) / NAV_C) + 1)): g[j][i] = 1
     cell = lambda x, y: (int((x - NAV_X0) / NAV_C), int((y - NAV_X0) / NAV_C))
     shut = [p for p in SPOTS if g[cell(p[0], p[1])[1]][cell(p[0], p[1])[0]]]
-    for p in SPOTS:   # the spot stays open, and a way in from behind the worker up to the nearest open cell
-        for k in range(0, 9):
-            i, j = cell(p[0] - math.cos(p[2]) * k * NAV_C, p[1] - math.sin(p[2]) * k * NAV_C)
-            if not (0 <= i < NAV_N and 0 <= j < NAV_N): break
-            if k > 1 and g[j][i] == 0: break
-            g[j][i] = 0
+    for p in SPOTS:   # the spot stays open, with the shortest way in from the nearest open cell (any side)
+        si, sj = cell(p[0], p[1]); prev = {(si, sj): None}; q = [(si, sj)]; hit = None
+        while q and hit is None:
+            nq = []
+            for (i, j) in q:
+                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    c2 = (i + di, j + dj)
+                    if c2 in prev or not (0 <= c2[0] < NAV_N and 0 <= c2[1] < NAV_N): continue
+                    prev[c2] = (i, j)
+                    if g[c2[1]][c2[0]] == 0 and (abs(c2[0] - si) + abs(c2[1] - sj)) > 0: hit = c2; break
+                    nq.append(c2)
+                if hit: break
+            q = nq if len(prev) < 400 else []
+        k = hit
+        while k is not None: g[k[1]][k[0]] = 0; k = prev[k]
     return {"x0": NAV_X0, "c": NAV_C, "n": NAV_N, "g": "".join("".join(map(str, r)) for r in g)}, len(shut)
+
+def spots_of(hid):
+    """worker spots of a house's room: its own plan's (themed.py PLANS) or the shared plan"""
+    if hid in PLANS: sp = PLANS[hid][1]; return sp["desks"], sp["rest"], sp["ask"]
+    return [list(d) for d in DESKS], [list(r) for r in REST], list(ASK)
 
 def build_room(hid, v):
     P, fcol, D, decor = theme(hid, v)
+    if hid in PLANS: PLANS[hid][0](P, v); return take(), P, fcol    # its own plan (the owner, 2026-12-19: "Own plan per theme")
     for (x, y, rz) in DESKS: place_desk(D, P, v, x, y, rz)
     decor(); lounge(P, hid, v); ask_board(P, hid, v)
     return take(), P, fcol
@@ -589,14 +606,18 @@ def house_file(hid):
     def write(name):
         global V, I, MESHES
         open(os.path.join(OUTD, "rooms", name + ".bin"), "wb").write(bytes(V) + bytes(I))
-        extra = {"nav": NAV[int(name[-1])][0], "shut": NAV[int(name[-1])][1]} if name[-1].isdigit() else {}
+        extra = {"nav": NAV[int(name[-1])][0], "shut": NAV[int(name[-1])][1], "spots": NAV[int(name[-1])][2]} if name[-1].isdigit() else ({"rig": RIG, "people": True} if hid in PEOPLE else {})
         json.dump({"meshes": MESHES, "vbytes": len(V), **extra}, open(os.path.join(OUTD, "rooms", name + ".json"), "w"), indent=0)
         size.append(f"{name} {(len(V) + len(I)) / 1e6:.2f} MB {sum(m['ni'] for m in MESHES) // 3} tris"); V, I, MESHES = bytearray(), bytearray(), []
     V, I, MESHES = bytearray(), bytearray(), []
     for v in range(3):
-        clear(); objs, P, fcol = build_room(hid, v); NAV[v] = nav_of(objs, hid); export("cutin", objs, smooth=True)
+        clear(); objs, P, fcol = build_room(hid, v); dk, rs, ak = spots_of(hid); NAV[v] = nav_of(objs, hid, [tuple(q) for q in dk + rs + [ak]]) + ({"desks": dk, "rest": rs, "ask": ak},); export("cutin", objs, smooth=True)
         clear(); export("plate", plate(hid, v, fcol, P), smooth=True); write(f"{hid}-{v}")
     for role in ("PO", "Leader", "Dev", "DBA", "QA"):
+        if hid in PEOPLE:   # people (real trade houses): 9 parts on the shared skeleton, each with its joint at the origin
+            clear(); parts = human(hid + role, PEOPLE[hid][role])
+            for pn, objs in parts.items(): export(f"w:{role}:{pn}", objs, smooth=True)
+            continue
         clear(); body, eyes = robot_fam(hid, role); export("bot:" + role, body, smooth=True); export("boteye:" + role, eyes, smooth=True)
     write(f"{hid}-bots"); print("ROOM", " | ".join(size))
     V, I, MESHES = keep

@@ -7,7 +7,7 @@
 // the carousel and the globe turning, noon and night (lamps on), rain and snow. One house per project, nothing else.
 import type { Stage } from "./stage";
 import { styleOf, type Tod } from "./styles";
-import { makeFloor, ROLE_RGB, type CutMan, type Nav } from "./cutFloor";
+import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFloor";
 import type { RoleNow } from "./floorSim";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
@@ -104,12 +104,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // each kind of building, and the avatar need another kind of workers inside each type of building too ... more variant
   // to randomly display each time come into the office"): rooms/<style>-<v>.bin (the inside, variant v of 3) and
   // rooms/<style>-bots.bin (its 5 workers), loaded when the floor opens; a new variant at random on every visit
-  const navOf: Record<string, Nav> = {};
+  const navOf: Record<string, Nav> = {}, spotsOf: Record<string, { desks: number[][]; rest: number[][]; ask: number[] }> = {};
   const roomPick: Record<string, number> = {}, roomFile: Record<string, Promise<void> | "ok"> = {};
   const loadRoom = (name: string) => {
     if (roomFile[name]) return roomFile[name] === "ok" ? Promise.resolve() : roomFile[name] as Promise<void>;
     const p = Promise.all([fetch(base + "rooms/" + name + ".json").then((r) => r.json()), fetch(base + "rooms/" + name + ".bin").then((r) => r.arrayBuffer())])
-      .then(([rm, rb]) => { if (rm.nav) navOf[name] = rm.nav; for (const m of rm.meshes) id[name + "|" + m.name] = eng.add_mesh(new Uint8Array(rb, m.v0, m.nv * 24), new Uint32Array(rb, rm.vbytes + m.i0, m.ni)); roomFile[name] = "ok"; })
+      .then(([rm, rb]) => { if (rm.nav) navOf[name] = rm.nav; if (rm.spots) spotsOf[name] = rm.spots; for (const m of rm.meshes) id[name + "|" + m.name] = eng.add_mesh(new Uint8Array(rb, m.v0, m.nv * 24), new Uint32Array(rb, rm.vbytes + m.i0, m.ni)); roomFile[name] = "ok"; })
       .catch(() => { delete roomFile[name]; });
     roomFile[name] = p; return p;
   };
@@ -372,12 +372,27 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       put(O.round ? woodRd : woodSq, trsS(h.x, h.y, Math.max(O.z0!, LOTZ), 0, O.hx!, O.hy!, 0.015));
     }
     if (id[rv + "cutin"] !== undefined) put(id[rv + "cutin"], trs(ox, oy, zf - 0.03 * k, 0, 0, k)); // this visit's inside (its house's own, interiors.py)
-    c.floor.useNav(navOf[`${st}-${roomPick[st] ?? 0}`]); // this visit's walk map (no route lines, the owner 2026-12-19)
+    c.floor.useNav(navOf[`${st}-${roomPick[st] ?? 0}`], spotsOf[`${st}-${roomPick[st] ?? 0}`]); // this visit's walk map and spots (no route lines, the owner 2026-12-19)
     const f = c.floor.tick(t);
     const at: { role: string; x: number; y: number; z: number }[] = [];
-    for (const b of f.bots) { const x = ox + k * b.x, y = oy + k * b.y, z = zf + k * b.lift; const [r, g, bl] = c.floor.eye(b.role, b.failed);
+    f.bots.forEach((b, bi) => { const x = ox + k * b.x, y = oy + k * b.y, z = zf + k * b.lift;
+      const wb = id[rb + "w:" + b.role + ":body"];
+      if (wb !== undefined) {
+        // a person: body, then each limb at its joint; a joint's place follows its parent part's swing
+        const P = poseOf(b.state, t, b.walked, bi), c = Math.cos(b.face), s = Math.sin(b.face), dz = P.dz;
+        const at3 = (lx: number, ly: number, lz: number): V3 => [x + k * (c * lx - s * ly), y + k * (s * lx + c * ly), zf + k * lz];
+        put(wb, trs(x, y, zf + k * dz, b.face, 0, k));
+        ([["L", 1, 0], ["R", -1, 1]] as const).forEach(([sd, sg, n]) => {
+          const [sx, sy, sz] = RIG.sh, ps = at3(sx, sg * sy, sz + dz); put(id[rb + "w:" + b.role + ":ua" + sd], trs(ps[0], ps[1], ps[2], b.face, P.ua[n], k));
+          const pe = at3(sx - RIG.ua * Math.sin(P.ua[n]), sg * sy, sz + dz - RIG.ua * Math.cos(P.ua[n])); put(id[rb + "w:" + b.role + ":fa" + sd], trs(pe[0], pe[1], pe[2], b.face, P.fa[n], k));
+          const [hx, hy, hz] = RIG.hip, ph = at3(hx, sg * hy, hz + dz); put(id[rb + "w:" + b.role + ":th" + sd], trs(ph[0], ph[1], ph[2], b.face, P.th[n], k));
+          const pk = at3(hx - RIG.th * Math.sin(P.th[n]), sg * hy, hz + dz - RIG.th * Math.cos(P.th[n])); put(id[rb + "w:" + b.role + ":sh" + sd], trs(pk[0], pk[1], pk[2], b.face, P.sh[n], k));
+        });
+        at.push({ role: b.role, x, y, z: zf + k * (RIG.height + 0.04 + dz) }); return;
+      }
+      const [r, g, bl] = c.floor.eye(b.role, b.failed);
       if (id[rb + "bot:" + b.role] !== undefined) { put(id[rb + "bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id[rb + "boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6); }
-      at.push({ role: b.role, x, y, z: z + 0.42 * k }); }
+      at.push({ role: b.role, x, y, z: z + 0.42 * k }); });
     return at;
   };
   raf = requestAnimationFrame(frame);

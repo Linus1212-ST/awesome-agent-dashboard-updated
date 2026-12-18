@@ -18,7 +18,7 @@ export type CutMan = { meshes: { name: string; v0: number; nv: number; i0: numbe
 export type Nav = { x0: number; c: number; n: number; g: string };
 type P2 = [number, number];
 type Spot = { x: number; y: number; rz: number; kind: "desk" | "rest" | "ask" | "roam" };
-type Bot = { role: string; data: RoleNow; ph: "work" | "rest" | "ask" | "roam" | "move"; at: Spot; to?: Spot; until: number; path?: P2[]; L?: number; t0?: number; rz: number };
+type Bot = { role: string; data: RoleNow; ph: "work" | "rest" | "ask" | "roam" | "move"; at: Spot; to?: Spot; until: number; path?: P2[]; L?: number; t0?: number; rz: number; held?: number };
 export const ROLE_RGB: Record<string, number[]> = { PO: [0.48, 0.3, 0.76], Leader: [0.76, 0.26, 0.1], Dev: [0.18, 0.44, 0.69], DBA: [0.75, 0.54, 0.07], QA: [0.11, 0.56, 0.45] };
 const EYE: Record<string, number[]> = { PO: [0.71, 0.55, 1], Leader: [0.35, 0.72, 1], Dev: [0.35, 0.72, 1], DBA: [0.35, 0.72, 1], QA: [0.35, 0.72, 1] };
 const SPD = 0.3; // units a second
@@ -55,13 +55,14 @@ export function walk(nav: Nav, a: P2, b: P2): P2[] {
   if (from[T] < 0 && S !== T) return [a, b];
   const cells: P2[] = []; for (let k = T; k >= 0 && k !== S; k = from[k]) cells.push(mid(k % n, Math.floor(k / n)));
   const raw: P2[] = [a, ...cells.reverse().slice(0, -1), b];
-  const sight = (p: P2, q: P2) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.ceil(L / (c * 0.4)); for (let u = 1; u < m; u++) if (!free([p[0] + (q[0] - p[0]) * u / m, p[1] + (q[1] - p[1]) * u / m])) return false; return true; };
+  const sight = (p: P2, q: P2) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.ceil(L / (c * 0.2)); for (let u = 1; u < m; u++) if (!free([p[0] + (q[0] - p[0]) * u / m, p[1] + (q[1] - p[1]) * u / m])) return false; return true; };
   const pull: P2[] = [raw[0]]; let i0 = 0;
   while (i0 < raw.length - 1) { let j = raw.length - 1; while (j > i0 + 1 && !sight(raw[i0], raw[j])) j--; pull.push(raw[j]); i0 = j; }
   let p = pull;
   for (let it = 0; it < 2; it++) { const q: P2[] = [p[0]]; for (let k = 0; k < p.length - 1; k++) { const A = p[k], B = p[k + 1];
       const u: P2 = [A[0] * 0.75 + B[0] * 0.25, A[1] * 0.75 + B[1] * 0.25], v: P2 = [A[0] * 0.25 + B[0] * 0.75, A[1] * 0.25 + B[1] * 0.75];
-      if (k > 0 && free(u)) q.push(u); if (k < p.length - 2 && free(v)) q.push(v); } q.push(p[p.length - 1]); p = q; }
+      if (k > 0 && free(u)) q.push(u); if (k < p.length - 2 && free(v)) q.push(v); } q.push(p[p.length - 1]);
+    if (q.some((w, k) => k > 0 && !sight(q[k - 1], w))) break; p = q; }   // a rounded corner that cuts a blocked cell is not taken
   return p;
 }
 
@@ -99,14 +100,30 @@ export function makeFloor(man: CutMan) {
   };
   let roles0: RoleNow[] = [];
   const set = (roles: RoleNow[]) => { roles0 = roles; if (!bots.length) start(roles); else for (const b of bots) b.data = roles.find((x) => x.role === b.role) ?? b.data; };
-  /** a new room (a new visit): its walk map; the workers start again at their seats */
-  const useNav = (nv: Nav | undefined) => { if (!nv || nv === nav) return; nav = nv; start(roles0); };
+  /** a new room (a new visit): its walk map and, for a room with its own plan, its own spots; the workers start again */
+  const useNav = (nv: Nav | undefined, sp?: { desks: number[][]; rest: number[][]; ask: number[] }) => {
+    if (!nv || nv === nav) return; nav = nv;
+    const S = sp ?? { desks: man.desks, rest: man.rest, ask: man.ask };
+    desks.splice(0, desks.length, ...S.desks.map(([x, y, rz]) => ({ x, y, rz, kind: "desk" as const })));
+    rest.splice(0, rest.length, ...S.rest.map(([x, y, rz]) => ({ x, y, rz, kind: "rest" as const })));
+    Object.assign(ask, { x: S.ask[0], y: S.ask[1], rz: S.ask[2] });
+    start(roles0);
+  };
   let last = 0;
   /** where each worker is now: x, y, z lift, turn, state */
   const tick = (t: number) => {
     const dt = Math.min(0.1, Math.max(0, t - (last || t))); last = t;
+    const posOf = bots.map((b) => (b.ph === "move" ? along(b.path!, (t - b.t0!) * SPD) : [b.at.x, b.at.y, 0]));
     const out = bots.map((b, i) => {
-      if (b.ph === "move") { if ((t - b.t0!) * SPD >= b.L!) arrive(b, t); } else if (t >= b.until) next(b, t);
+      if (b.ph === "move") {
+        // never walk through another worker: a step that would come within 0.13 of one ahead waits (the later one in
+        // the list yields, so two never wait on each other)
+        const [px, py] = along(b.path!, (t - b.t0!) * SPD), [qx, qy] = along(b.path!, (t - b.t0!) * SPD + 0.06);
+        const block = bots.some((o, j) => j !== i && (j < i || o.ph !== "move") && Math.hypot(posOf[j][0] - qx, posOf[j][1] - qy) < 0.13 && Math.hypot(posOf[j][0] - qx, posOf[j][1] - qy) < Math.hypot(posOf[j][0] - px, posOf[j][1] - py));
+        if (block && (t - b.t0!) * SPD > 0.05) { b.t0! += dt; b.held = (b.held ?? 0) + dt; if (b.held > 4) { b.held = 0; b.t0 = t - b.L! / SPD; } }
+        else b.held = 0;
+        if ((t - b.t0!) * SPD >= b.L!) arrive(b, t);
+      } else if (t >= b.until) next(b, t);
       let x: number, y: number, face: number, lift = 0;
       if (b.ph === "move") { [x, y, face] = along(b.path!, (t - b.t0!) * SPD); }
       else { x = b.at.x; y = b.at.y; face = b.ph === "roam" ? b.at.rz + Math.sin(t * 0.7 + i) * 0.9 : b.at.rz; }
@@ -119,9 +136,31 @@ export function makeFloor(man: CutMan) {
       else if (b.role === "DBA") lift = working ? Math.abs(Math.sin(t * 6)) * 0.03 : 0;
       else if (working) rz += Math.sin(t * 1.5) * 0.4;
       if (b.ph === "ask") lift += Math.abs(Math.sin(t * 5)) * 0.02;
-      return { role: b.role, x, y, lift, rz, state: b.ph, failed: b.data.failed > 0, moving, path: moving ? b.path! : null };
+      return { role: b.role, x, y, lift, rz, face: b.rz, state: b.ph, failed: b.data.failed > 0, moving, walked: moving ? (t - b.t0!) * SPD : 0, path: moving ? b.path! : null };
     });
     return { bots: out };
   };
   return { set, tick, useNav, eye: (role: string, failed: boolean) => (failed ? [1, 0.25, 0.2] : EYE[role]) };
+}
+
+// ---- people (real trade houses, themed.py): 9 rigid parts on one skeleton; each part's joint is its mesh origin ----
+export const RIG = { sh: [0, 0.062, 0.355], ua: 0.09, hip: [0, 0.028, 0.235], th: 0.11, seat: 0.118, height: 0.46 };
+export type Pose = { dz: number; ua: [number, number]; fa: [number, number]; th: [number, number]; sh: [number, number] };
+/** joint angles (radians about the worker's side axis; negative swings forward) for a state. Knees only bend with the
+ *  foot going back and elbows only with the hand going forward (the joint rule). Index 0 = left (+y), 1 = right. */
+export function poseOf(state: string, t: number, walked: number, i: number): Pose {
+  if (state === "move") {
+    const ph = walked / 0.075 * Math.PI, sw = 0.42 * Math.sin(ph);
+    const th: [number, number] = [sw, -sw];
+    const knee = (a: number, o: number) => a + 0.55 * Math.max(0, Math.sin(ph + o + 0.9));
+    return { dz: 0.004 * Math.abs(Math.cos(ph)), th, sh: [knee(th[0], 0), knee(th[1], Math.PI)], ua: [-0.6 * th[0], -0.6 * th[1]], fa: [-0.6 * th[0] - 0.3, -0.6 * th[1] - 0.3] };
+  }
+  if (state === "work") { const k = 0.07 * Math.sin(t * 13 + i), q = 0.07 * Math.sin(t * 11 + i + 1.3);
+    return { dz: 0, th: [0, 0], sh: [0, 0], ua: [-0.35, -0.35], fa: [-1.75 + k, -1.75 + q] }; }
+  if (state === "rest") { const b = 0.01 * Math.sin(t * 1.4 + i);
+    return { dz: RIG.seat - RIG.hip[2], th: [-Math.PI / 2, -Math.PI / 2], sh: [0.05, 0.05], ua: [-0.3 + b, -0.35], fa: [-1.0, -1.1 + b] }; }
+  if (state === "ask") { const w = 0.15 * Math.sin(t * 6);
+    return { dz: 0.003 * Math.abs(Math.sin(t * 5)), th: [0, 0], sh: [0, 0], ua: [0.05, -2.3 + w * 0.3], fa: [-0.15, -2.6 + w] }; }
+  const br = 0.015 * Math.sin(t * 1.6 + i);   // standing (roam): breathing arms
+  return { dz: 0, th: [0, 0], sh: [0, 0], ua: [0.04 + br, 0.04 - br], fa: [-0.18, -0.18] };
 }
