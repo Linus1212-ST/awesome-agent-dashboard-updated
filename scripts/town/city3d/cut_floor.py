@@ -65,71 +65,125 @@ SPEC_B = {b["id"]: b for b in SPEC["buildings"]}
 BASE = {"core": mat("core", "#3a3a40", 0.9), "glass": mat("glass", "#4f7fae", 0.06, 0.2), "lit": mat("lit", "#ffd98a", 0.3, 0, "#ffcf70"),
         "shopglass": mat("shopglass", "#f6dca6", 0.2, 0, "#f3c879"), "frame": mat("frame", "#e9dcc6", 0.4), "door": mat("door", "#5a3a1e", 0.6),
         "awn2": mat("awn2", "#fff4e2", 0.6), "plinth": mat("plinth", "#d8c3a2", 0.8), "cut": mat("cutface", "#c9b79c", 0.9), "wallin": mat("wallin", "#fff1dc", 0.8)}
-# each house's own wall parts, from the materials of its town model; where its body is cut (zf: through the main walls,
-# below the roof or dome) and the room set on that cut: half width and centre, from the body's size in build_styles.py
-STY = {  # pier (wall face), band (sill and head), glass, cut height, room half, room centre x, y
-    "core":      ("#f4e4cc", "#ead5b6", ("glass", "#4f7fae"), 1.55, 1.2, 0, 0),       # tower body +-1.2
-    "hayaku":    ("#f4f2ee", "#e4e2de", ("domeglass", "#9fd2f0"), 0.55, 0.8, 0, 0),   # round lab r 1.05: a round room
-
-    "choinao":   ("#c8342a", "#a0764c", ("paper", "#fbeed2"), 0.45, 0.85, 0, 0),      # red column ring +-0.85
-    "phetho":    ("#cdbb9c", "#b9a688", ("slit", "#2e3236"), 0.5, 1.05, 0, 0),        # keep walls +-1.05
-    "doantau":   ("#b5624a", "#cdbb9c", ("roofglass", "#8fb8d8"), 0.45, 0.85, 0, 0),  # brick hall +-1.0 x +-0.7
-    "toangtown": ("#8d9590", "#6f7772", ("slit", "#2e3236"), 0.45, 1.1, 0, 0),        # metal walls +-1.1
-    "falling":   ("#2e3236", None,      ("shopglass", "#f6dca6"), 0.55, 1.1, 0, 0),   # arcade hall +-1.1
-    "kpi":       ("#f4f2ee", "#cdbb9c", ("glass", "#4f7fae"), 0.55, 0.85, 0, 0.1),    # bank body x +-0.85, y -0.6..0.9
-    "ivss":      ("#f4f2ee", "#cdbb9c", ("cabglass", "#5f9fcf"), 0.45, 1.0, 0, 0),    # tower base +-1.0
+# The top floor under the roof, in the house's own shape (the owner, 2026-12-18: "I want the floor office to show at the
+# floor below the roof with the form is the building form and must keep the building shape so user can identify the
+# building and only see the top floor below the rooftop without the roof"). The whole house stays at its full height;
+# only the roof goes: every part over the room above the roof line (zr) is cut there, what stands outside the room (a
+# clock tower, a marquee, battlements, front columns) stays whole. The opened walls are the house's own walls, cut with a
+# section on top and an inner face; the two walls nearest the camera also come in a low cut ("B. Near walls low").
+# Measured from build_styles.py: zf = the top floor's floor, zr = where the roof starts, wall = the room's outer wall
+# (half x, half y, centre x, y, round), the office scale k fits the room inside its walls and under its roof.
+T = 0.07                     # wall thickness shown at a cut
+SPAN = 1.13                  # the office's half size at scale 1 (desks to the docks)
+TALL = 0.45                  # the room height the office needs at scale 1 (robots 0.34, desks 0.33, head room)
+_core_f = (3.133 - (3.133 * 13 / 20 + 0.05)) / 7     # core: the 7 setback storeys (build_styles style_tower)
+TOP = {  # zf, zr, (half x, half y, cx, cy), round
+    "core":      (3.133 - _core_f, 3.133, (0.84, 0.84, 0, 0), False),   # top storey of the setback crown, inner block +-0.84
+    "hayaku":    (0.03, 0.96, (1.05, 1.05, 0, 0), True),                 # round lab r 1.05 + its top band, dome above
+    "choinao":   (0.18, 0.75, (0.73, 0.73, 0, 0), False),                # paper hall +-0.73 on the stone base, roofs above
+    "phetho":    (0.0, 0.9, (1.05, 1.05, 0, 0), False),                  # keep walls +-1.05, battlements and towers stay
+    "doantau":   (0.08, 0.75, (1.0, 0.7, 0, 0), False),                  # brick hall +-1.0 x +-0.7, barrel roof above
+    "toangtown": (0.0, 0.8, (1.1, 1.1, 0, 0), False),                    # metal walls +-1.1, sawtooth roof above
+    "falling":   (0.0, 1.0, (1.1, 1.1, 0, 0), False),                    # arcade hall +-1.1, the marquee stays
+    "kpi":       (0.18, 0.95, (0.85, 0.75, 0, 0.15), False),             # bank body x +-0.85, y -0.6..0.9, columns stay
+    "ivss":      (2.08, 2.38, (0.58, 0.58, 0, 0), True),                 # the glass cab r 0.58 on the shaft, cap above
 }
-def sides(hw, cx, cy):
-    return [("S", (cx - hw, cy - hw), (cx + hw, cy - hw), (0, -1)), ("E", (cx + hw, cy - hw), (cx + hw, cy + hw), (1, 0)),
-            ("N", (cx + hw, cy + hw), (cx - hw, cy + hw), (0, 1)), ("W", (cx - hw, cy + hw), (cx - hw, cy - hw), (-1, 0))]
+def scale_of(hid):
+    zf, zr, (hx, hy, cx, cy), rnd_ = TOP[hid]
+    inner = min(hx, hy) - T - 0.03
+    return round(min(inner / (SPAN * (1.33 if rnd_ else 1)), (zr - zf) / TALL), 3)
+def low_of(hid): zf, zr = TOP[hid][:2]; return zf + min(0.2, 0.25 * (zr - zf))
 
-def style_mats(hid):
-    pier, band, (gname, gcol) = STY[hid][:3]; col = SPEC_B[hid]["colour"]
-    m = dict(BASE)
-    m["pier"] = mat("pier-" + hid, pier, 0.55); m["spandrel"] = mat("band-" + hid, band or col, 0.6); m["ledge"] = mat("ledge-" + hid, band or col, 0.5)
-    m["accent"] = mat("accent-" + hid, col, 0.45)
-    if gname == "paper": m["glass"] = mat("paperglass-" + hid, gcol, 0.7, 0, "#ffd99a")
-    elif gname == "slit": m["glass"] = mat("slit-" + hid, gcol, 0.5)
-    else: m["glass"] = mat(gname + "glass-" + hid, gcol, 0.06, 0.2)
-    return m
+def bm_of(o):
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.transform(o.matrix_world); return bm
+def parts(bm):
+    """the loose parts (each box, cylinder, slab the style drew), as vertex sets"""
+    seen, out = set(), []
+    for v in bm.verts:
+        if v.index in seen: continue
+        st, comp = [v], []
+        seen.add(v.index)
+        while st:
+            u = st.pop(); comp.append(u)
+            for e in u.link_edges:
+                w = e.other_vert(u)
+                if w.index not in seen: seen.add(w.index); st.append(w)
+        out.append(comp)
+    return out
+def inside(hid, x, y, margin=0.0):
+    hx, hy, cx, cy = TOP[hid][2]
+    return (math.hypot(x - cx, y - cy) < hx + margin) if TOP[hid][3] else (abs(x - cx) < hx + margin and abs(y - cy) < hy + margin)
+# what makes each house known and is not its roof: it stays whole in the full walls (plan boxes x0, y0, x1, y1)
+KEEP = {"doantau": [(-1.2, -1.2, -0.6, -0.6)],                     # the clock tower and its roof
+        "falling": [(-1.3, -1.4, 1.3, -1.12)],                     # the marquee over the door
+        "phetho": "ring:0.93"}                                     # the corner towers and the battlements on the walls
+def kept(hid, x, y):
+    k = KEEP.get(hid)
+    if not k: return False
+    if isinstance(k, str): return max(abs(x), abs(y)) >= float(k.split(":")[1])
+    return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in k)
+def whole(hid, comp, z):
+    """a part that stays whole above the floor: a known part (KEEP), or one that rises from below the cut outside the walls
+    (front columns, a tower beside the room). Everything else over the roof line is roof: cut there or dropped."""
+    xs = [v.co.x for v in comp]; ys = [v.co.y for v in comp]; mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    if kept(hid, mx, my): return True
+    return min(v.co.z for v in comp) < z - 1e-4 and not inside(hid, mx, my, 0.03)
 
-# a round house gets a round room (the owner, 2026-12-18: "round room too and push it"): its wall is a ring, cut in four
-# quarters named like the sides (S faces -y, E +x, N +y, W -x) so the two nearest the camera go low the same way
-ROUND = {"hayaku": 1.0}       # inner radius of the room's ring wall
-def ring(m, a0, a1, r0, r1, z0, z1, cx=0.0, cy=0.0):
-    P = lambda a, r, z: (cx + r * math.cos(a), cy + r * math.sin(a), z)
-    m.add([P(a0, r0, z0), P(a1, r0, z0), P(a1, r1, z0), P(a0, r1, z0), P(a0, r0, z1), P(a1, r0, z1), P(a1, r1, z1), P(a0, r1, z1)],
-          [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
-def round_wall(M, sd, top, zf, R, cx, cy):
-    mid = {"S": -math.pi / 2, "E": 0.0, "N": math.pi / 2, "W": math.pi}[sd]; z0 = zf + 0.03; top = z0 + top; t = 0.07
-    n = 12; a = [mid - math.pi / 4 + k * (math.pi / 2) / n for k in range(n + 1)]
-    sill = min(top, z0 + LOW)
-    for k in range(n):
-        ring(M["spandrel"], a[k], a[k + 1], R, R + t + 0.02, z0, sill, cx, cy); ring(M["wallin"], a[k], a[k + 1], R - 0.005, R, z0, sill, cx, cy)
-        ring(M["cut"], a[k], a[k + 1], R, R + t + 0.02, top, top + 0.012, cx, cy)
-        if top > z0 + LOW + 0.01:
-            if k % 3 == 0: ring(M["pier"], a[k], a[k] + 0.06, R, R + t + 0.03, sill, top, cx, cy)      # a pier every third piece
-            ring(M["glass"], a[k], a[k + 1], R + 0.03, R + 0.04, sill + 0.02, top - 0.08, cx, cy)
-            ring(M["spandrel"], a[k], a[k + 1], R, R + t + 0.02, top - 0.08, top, cx, cy)
-
-def wall(M, side, top, zf):
-    nm, a, b, n = side; t = 0.07; z0 = zf + 0.03; top = z0 + top
-    L = math.hypot(b[0] - a[0], b[1] - a[1]); ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
-    def bx(m, u0, u1, d0, d1, za, zb):
-        p0 = (a[0] + ux * u0 + n[0] * d0, a[1] + uy * u0 + n[1] * d0); p1 = (a[0] + ux * u1 + n[0] * d1, a[1] + uy * u1 + n[1] * d1)
-        M[m].box(min(p0[0], p1[0]), min(p0[1], p1[1]), za, max(p0[0], p1[0]), max(p0[1], p1[1]), zb)
-    sill = min(top, z0 + LOW)
-    bx("spandrel", 0, L, -t, 0.04, z0, sill); bx("wallin", 0, L, -t - 0.005, -t, z0, sill)
-    if top > z0 + LOW + 0.01:
-        cols = 5; gw = L / cols
-        for k in range(cols + 1):
-            u = k * gw; w = 0.04 if 0 < k < cols else 0.07
-            bx("pier", u - w, u + w, -t, 0.05, sill, top)
-        for k in range(cols):
-            bx("glass", k * gw + 0.04, (k + 1) * gw - 0.04, -0.02, -0.01, sill + 0.02, top - 0.08)
-            bx("frame", k * gw + 0.04, (k + 1) * gw - 0.04, -0.03, 0.0, sill, sill + 0.02)
-        bx("spandrel", 0, L, -t, 0.04, top - 0.08, top)
-    bx("cut", 0, L, -t, 0.04, top, top + 0.012)          # the cut: a flat section on top of the wall
+class Out:
+    """new faces for the cut: the section on top of a wall and its inner face, in their own materials"""
+    def __init__(self): self.cut = bmesh.new(); self.inn = bmesh.new()
+    def face(self, bm, pts, want):
+        f = bm.faces.new([bm.verts.new(p) for p in pts]); f.normal_update()
+        if f.normal.dot(Vector(want)) < 0: f.normal_flip()
+def cut_top(bm, z, hid, out, keep_out=True):
+    """cut the parts over the room at z (drop what is above); parts outside the room stay whole when keep_out. A big cut
+    (a wall) gets a section T wide on top and an inner face down to its foot; a small one (a post) is capped."""
+    bm.verts.ensure_lookup_table(); bm.verts.index_update()
+    gone = []
+    for comp in parts(bm):
+        if keep_out and whole(hid, comp, z): gone += comp; continue     # the caller adds these back whole
+        if min(v.co.z for v in comp) >= z - 1e-4: gone += comp          # all above the roof line: roof
+    bmesh.ops.delete(bm, geom=list(set(gone)), context="VERTS")
+    drop_lids(bm, hid)    # after the roof parts went whole, so a roof is never left in pieces
+    r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1), clear_outer=True)
+    edges = [e for e in r["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+    loops = []; left = set(edges)
+    while left:
+        e0 = left.pop(); grp = {e0}; st = [e0]
+        while st:
+            e = st.pop()
+            for v in e.verts:
+                for e2 in v.link_edges:
+                    if e2 in left: left.discard(e2); grp.add(e2); st.append(e2)
+        loops.append(list(grp))
+    hx, hy, cx, cy = TOP[hid][2]
+    for grp in loops:
+        vs = list({v for e in grp for v in e.verts}); xs = [v.co.x for v in vs]; ys = [v.co.y for v in vs]
+        if min(max(xs) - min(xs), max(ys) - min(ys)) < 0.35:
+            try: bmesh.ops.holes_fill(bm, edges=grp, sides=0)
+            except Exception: pass
+            continue
+        foot = z
+        comp = set(vs); st = list(vs)
+        while st:
+            u = st.pop(); foot = min(foot, u.co.z)
+            for e in u.link_edges:
+                w = e.other_vert(u)
+                if w not in comp: comp.add(w); st.append(w)
+        foot = max(foot, TOP[hid][0])
+        for e in grp:
+            a, b = e.verts[0].co, e.verts[1].co
+            def inw(p):  # the point T in toward the room's middle (round: along the radius; box: square to the nearer side)
+                if TOP[hid][3]:
+                    dx, dy = cx - p.x, cy - p.y; l = math.hypot(dx, dy) or 1; return (p.x + dx / l * T, p.y + dy / l * T)
+                ux = 0 if abs(abs(p.x - cx) - hx) > abs(abs(p.y - cy) - hy) else -math.copysign(T, p.x - cx)
+                uy = 0 if ux else -math.copysign(T, p.y - cy)
+                if abs(abs(p.x - cx) - hx) < 0.12 and abs(abs(p.y - cy) - hy) < 0.12: ux, uy = -math.copysign(T, p.x - cx), -math.copysign(T, p.y - cy)
+                return (p.x + ux, p.y + uy)
+            ia, ib = inw(a), inw(b)
+            out.face(out.cut, [(a.x, a.y, z), (b.x, b.y, z), (ib[0], ib[1], z + 0.001), (ia[0], ia[1], z + 0.001)], (0, 0, 1))
+            m = ((ia[0] + ib[0]) / 2, (ia[1] + ib[1]) / 2)
+            if z - foot > 0.01: out.face(out.inn, [(ia[0], ia[1], foot), (ib[0], ib[1], foot), (ib[0], ib[1], z), (ia[0], ia[1], z)], (cx - m[0], cy - m[1], 0))
 
 def slice_below(zf):
     """Cut every part of the house at zf: what is above goes (the topless cut), each cut is capped so walls read solid."""
@@ -147,16 +201,69 @@ def slice_below(zf):
         o.data = me; o.parent = None; o.matrix_world = Matrix.Identity(4); keep.append(o)
     return keep
 
-for hid in STY:
-    zf, hw, cx, cy = STY[hid][3:]; mats = style_mats(hid)
-    clear(); lot_house(SPEC_B[hid], 0, 0, False)                     # the house as the town draws it
-    export("cutbase:" + hid, slice_below(zf))
-    for sd in sides(hw, cx, cy):
-        for kind, h in (("full", WH), ("low", LOW)):
-            root, M = kit(mats, f"{hid}{sd[0]}{kind}")
-            if hid in ROUND: round_wall(M, sd[0], h, zf - 0.03, ROUND[hid], cx, cy)
-            else: wall(M, sd, h, zf - 0.03)
-            export(f"cutwall:{hid}:{sd[0]}:{kind}", finish(root, M))
+def drop_lids(bm, hid):
+    """flat faces over the room (a body's top or the underside of a cornice or band) would close the room like a lid:
+    every flat face above the floor whose middle is over the room, away from the walls, goes"""
+    zf, zr, (hx, hy, cx, cy), rnd_ = TOP[hid]; m = T + 0.04
+    lid = []
+    for f in bm.faces:
+        if abs(f.normal.z) < 0.995 or f.calc_area() < 0.02: continue   # flat only (a low roof slope is 0.95)
+        c = f.calc_center_median()
+        if c.z < zf + 0.01: continue
+        over = math.hypot(c.x - cx, c.y - cy) < hx - m if rnd_ else (abs(c.x - cx) < hx - m and abs(c.y - cy) < hy - m)
+        if over: lid.append(f)
+    bmesh.ops.delete(bm, geom=lid, context="FACES")
+
+def clip(bm, planes):
+    for co, no in planes:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, clear_outer=True)
+def wedge(hid, sd):
+    """the quarter of the house on one side: S faces -y, E +x, N +y, W -x (split on the diagonals through its middle)"""
+    cx, cy = TOP[hid][2][2:]; c = (cx, cy, 0)
+    nn = {"S": [(1, 1, 0), (-1, 1, 0)], "E": [(-1, 1, 0), (-1, -1, 0)], "N": [(1, -1, 0), (-1, -1, 0)], "W": [(1, 1, 0), (1, -1, 0)]}[sd]
+    return [(c, n) for n in nn]
+
+def house_objs(hid):
+    clear(); lot_house(SPEC_B[hid], 0, 0, False)
+    out = []
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        out.append((bm_of(o), list(o.data.materials)))
+    return out
+def to_objs(items, tag):
+    objs = []
+    for k, (bm, mats) in enumerate(items):
+        if not len(bm.faces): bm.free(); continue
+        me = bpy.data.meshes.new(f"{tag}-{k}"); bm.to_mesh(me); bm.free()
+        for m in mats: me.materials.append(m)
+        o = bpy.data.objects.new(f"{tag}-{k}", me); bpy.context.scene.collection.objects.link(o); objs.append(o)
+    return objs
+def upper_cut(hid, z, keep_out, tag):
+    """the house above its top floor's floor, cut at z: (kept parts, new section and inner faces)"""
+    src = house_objs(hid); res = []; out = Out()
+    for bm, mats in src:
+        clip(bm, [((0, 0, TOP[hid][0]), (0, 0, -1))])              # keep what is above the floor
+        keep = bm.copy()
+        cut_top(bm, z, hid, out, keep_out)
+        if keep_out:   # the parts outside the room, whole
+            keep.verts.ensure_lookup_table(); keep.verts.index_update()
+            gone = [v for comp in parts(keep) if not whole(hid, comp, z) for v in comp]
+            bmesh.ops.delete(keep, geom=list(set(gone)), context="VERTS")
+            res.append((keep, mats))
+        else: keep.free()
+        res.append((bm, mats))
+    res.append((out.cut, [BASE["cut"]])); res.append((out.inn, [BASE["wallin"]]))
+    return res
+
+for hid in TOP:
+    zf, zr = TOP[hid][:2]; zl = low_of(hid)
+    # below the top floor: the house as the town draws it, cut at the floor and capped (the floor under the room)
+    clear(); lot_house(SPEC_B[hid], 0, 0, False)
+    if zf > 1e-3: export("cutbase:" + hid, slice_below(zf))   # a one-storey house on the ground has nothing below
+    for kind, z, keep in (("full", zr - 0.002, True), ("low", zl, False)):
+        for sd in "SENW":
+            clear(); items = upper_cut(hid, z, keep, f"{hid}{sd}{kind}")
+            for bm, _ in items: clip(bm, wedge(hid, sd))
+            export(f"cutwall:{hid}:{sd}:{kind}", to_objs(items, f"{hid}{sd}{kind}"))
 
 # ---- the office inside, at z = 0 (the engine lifts it to the floor) ----
 INM = {"wood": mat("floorwood", "#e9c193", 0.7), "grass": mat("dockgrass", "#a9d48a", 0.9), "desk": mat("desk", "#f7f3ec", 0.4), "leg": mat("leg", "#4a4f55", 0.4, 0.6),
@@ -180,15 +287,17 @@ for px, py in ((-IN + 0.12, IN - 0.12), (-IN + 0.12, -IN + 0.12), (CX + 0.05, IN
     M["pot"].cyl(px, py, z, z + 0.1, 0.06, 12); M["leaf"].cyl(px, py, z + 0.1, z + 0.28, 0.09, 10)
 M["board"].box(-0.9, IN - 0.012, z + 0.25, 0.3, IN - 0.002, z + 0.5)
 export("cutin", finish(root, M))
-for hid in STY:   # floor plates in the house's place (not scaled by the engine): wood, and the charging corner in grass
-    zf, hw, cx, cy = STY[hid][3:]; k = hw / F2; root, M = kit(INM, "plate" + hid)
-    if hid in ROUND:
-        R = ROUND[hid]; M["wood"].cyl(cx, cy, zf, zf + 0.03, R, 48)
-        x0 = (CX + 0.12) * k; th = math.acos(min(1, x0 / R)); n = 16
-        arc = [(cx + R * math.cos(-th + 2 * th * i / n), cy + R * math.sin(-th + 2 * th * i / n), zf + 0.034) for i in range(n + 1)]
+PT = 0.015   # the floor plate on the cut floor
+for hid in TOP:   # floor plates in the house's place (not scaled by the engine): wood, and the charging corner in grass
+    zf = TOP[hid][0]; cx, cy = TOP[hid][2][2:]; k = scale_of(hid); root, M = kit(INM, "plate" + hid)
+    hx, hy = TOP[hid][2][0] - T, TOP[hid][2][1] - T
+    if TOP[hid][3]:
+        R = hx; M["wood"].cyl(cx, cy, zf, zf + PT, R, 48)
+        x0 = cx + (CX + 0.12) * k; th = math.acos(max(-1, min(1, (x0 - cx) / R))); n = 16
+        arc = [(cx + R * math.cos(-th + 2 * th * i / n), cy + R * math.sin(-th + 2 * th * i / n), zf + PT + 0.003) for i in range(n + 1)]
         M["grass"].add(arc, [tuple(range(n + 1))])
     else:
-        M["wood"].box(cx - IN * k, cy - IN * k, zf, cx + IN * k, cy + IN * k, zf + 0.03); M["grass"].box(cx + (CX + 0.12) * k, cy - IN * k, zf + 0.03, cx + IN * k, cy + IN * k, zf + 0.034)
+        M["wood"].box(cx - hx, cy - hy, zf, cx + hx, cy + hy, zf + PT); M["grass"].box(cx + (CX + 0.12) * k, cy - IN * k, zf + PT, cx + (DOCKX + 0.15) * k, cy + IN * k, zf + PT + 0.003)
     export("plate:" + hid, finish(root, M))
 root, M = kit(INM, "seg"); M["route"].box(-0.5, -0.5, 0, 0.5, 0.5, 1); export("seg", finish(root, M))
 root, M = kit(INM, "dock"); M["dock"].cyl(0, 0, 0, 0.03, 0.12, 28); M["dock"].box(0.16, -0.04, 0, 0.2, 0.04, 0.22); export("dock", finish(root, M))
@@ -235,7 +344,8 @@ def robot(role):
 for r in ("PO", "Leader", "Dev", "DBA", "QA"): robot(r)
 
 man = {"meshes": MESHES, "vbytes": len(V), "wall_h": WH, "low": LOW, "half": F2, "inside": IN,
-       "floor": {h: STY[h][3] + 0.03 for h in STY}, "room": {h: [STY[h][4] / F2, STY[h][5], STY[h][6]] for h in STY}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
+       "floor": {h: TOP[h][0] + PT for h in TOP}, "room": {h: [scale_of(h), TOP[h][2][2], TOP[h][2][3]] for h in TOP},
+       "top": {h: [TOP[h][0], TOP[h][1], max(TOP[h][2][0], TOP[h][2][1])] for h in TOP}, "row": ROW, "seat": SEAT, "desk_x": DX, "cx": CX, "dock_x": DOCKX, "dock_y": DY}
 open(os.path.join(OUTD, "cut.bin"), "wb").write(bytes(V) + bytes(I))
 json.dump(man, open(os.path.join(OUTD, "cut.json"), "w"), indent=0)
 print("DONE cut", len(V), len(I), len(MESHES))

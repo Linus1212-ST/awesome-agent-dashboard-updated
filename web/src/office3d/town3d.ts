@@ -138,7 +138,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // a box narrower than 16 : 9 (a phone, a tall column) backs the camera off so the town keeps its width (capped at 2.4x)
   const wide = () => { const c = st.canvas, a = c.clientWidth && c.clientHeight ? c.clientWidth / c.clientHeight : VW / VH; return Math.min(2.4, Math.max(1, VW / VH / a)); };
   const clampCam = (c: { tx: number; ty: number; pitch: number; dist: number }) => {
-    if (focus.kind === "cut") { c.pitch = Math.max(0.35, Math.min(1.5, c.pitch)); c.dist = Math.max(2.5, Math.min(12 * wide(), c.dist)); return; }
+    if (focus.kind === "cut") { c.pitch = Math.max(0.35, Math.min(1.5, c.pitch)); c.dist = Math.max(1.2, Math.min(12 * wide(), c.dist)); return; }
     if (focus.kind === "street") return;
     c.pitch = Math.max(0.14, Math.min(1.53, c.pitch)); c.dist = Math.max(7, Math.min(115 * wide(), c.dist));
     const lim = R.half; c.tx = Math.max(-lim, Math.min(lim, c.tx)); c.ty = Math.max(-lim, Math.min(lim, c.ty)); };
@@ -286,10 +286,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   /** the house's floor cut open: its lower storeys, its walls (the two nearest the camera cut low), the office inside */
   const SIDE: [string, number, number][] = [["S", 0, -1], ["E", 1, 0], ["N", 0, 1], ["W", -1, 0]];
   const drawCut = (h: { x: number; y: number; style: string }, t: number, e: V3) => {
-    // the house's own body cut at its floor (the town model, cut_floor.py), the room set on it at the body's size (k) and centre
-    const c = cut!, st = mesh["cutbase:" + h.style] ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man, [k, rx, ry] = M.room?.[st] ?? [1, 0, 0];
+    // the whole house as the town draws it, its roof off and its top floor open (cut_floor.py): below the floor, then the
+    // top floor's own walls; the office set on the floor at the scale (k) that fits inside those walls and under the roof
+    const c = cut!, st = c.man.floor[h.style] !== undefined ? h.style : "core", zf = c.man.floor[st] ?? 1.03, M = c.man, [k, rx, ry] = M.room?.[st] ?? [1, 0, 0];
     const ox = h.x + rx, oy = h.y + ry;
-    put(id["cutbase:" + st], trs(h.x, h.y, 0));
+    if (id["cutbase:" + st] !== undefined) put(id["cutbase:" + st], trs(h.x, h.y, 0)); // a house whose top floor is its ground floor has none
     const ex = e[0] - ox, ey = e[1] - oy, el = Math.hypot(ex, ey) || 1;
     for (const [sd, nx, ny] of SIDE) put(id[`cutwall:${st}:${sd}:${(nx * ex + ny * ey) / el > 0.3 ? "low" : "full"}`], trs(h.x, h.y, 0));
     put(id["plate:" + st], trs(h.x, h.y, 0)); // the floor in the house's own shape (round in a round house)
@@ -371,6 +372,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     }
     return out;
   };
+  /** the camera over a house's top floor: aimed at its floor, as far as its size needs */
+  const cutCam = (h: { x: number; y: number; style: string }, yaw: number): Cam => {
+    const b = BODY[h.style] ?? BODY.core, tp = cut?.man.top?.[cut.man.top[h.style] ? h.style : "core"], rm = cut?.man.room?.[h.style];
+    const zf = tp ? tp[0] : b.z1 * 0.9, half = tp ? tp[2] : Math.max(b.hx, b.hy);
+    return { tx: h.x + (rm?.[1] ?? 0), ty: h.y + (rm?.[2] ?? 0), tz: zf + 0.05, yaw, pitch: 0.8, dist: (2.6 + 3.2 * half) * wide() }; // near enough to read the floor, far enough to see the house round it
+  };
   const go = (to: { tx: number; ty: number; tz: number; pitch: number; dist: number }) => { Object.assign(view, to); clampView(); syncGoal(); };
   return {
     /** go to a level: the town, the street before a house (its front is on the page), or the house's floor cut open */
@@ -381,7 +388,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       if (kind === "town" || !h) { const back = focus.kind === "street"; focus = { kind: "town", id: "" }; flyTo(townCam ?? { ...HOME, yaw: view.yaw, dist: HOME.dist * wide() }, 900, back); return; }
       // straight in at the heading you look from now: no turn to another side first
       if (kind === "street") flyTo(streetCam(h, fly ? fly.to.yaw : view.yaw), 900, true);
-      else { void loadCut(); flyTo({ tx: h.x, ty: h.y, tz: 1.2, yaw: fly ? fly.to.yaw : view.yaw, pitch: 0.95, dist: 5.4 * wide() }); }
+      else { // down onto the top floor under the roof (its height and size come with the cut; until then from the body)
+        const yaw = fly ? fly.to.yaw : view.yaw; flyTo(cutCam(h, yaw));
+        if (!cut) void loadCut().then(() => { if (fly && focus.kind === "cut" && focus.id === tid) fly.to = { ...cutCam(h, fly.to.yaw) }; }); }
     },
     /** the floors' points and bands on a house (the street view's leaders) */
     anchors: floorAnchors,
