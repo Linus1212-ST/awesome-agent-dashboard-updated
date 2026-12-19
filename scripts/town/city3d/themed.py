@@ -21,6 +21,44 @@ def part(objs, pivot):
     for o in objs: o.data.transform(T)
     return objs
 
+# ---------- body shapes for the detailed people (the owner, 2026-12-19: "make a more details HQ preview for me (option B)") ----------
+# The torso is lofted from rings (half width w across the shoulders, half depth d front to back, centre shift x), wider
+# than deep as a real body; shells (belts, vests, sashes) follow the same rings grown outward so they sit on the cloth.
+TPROF = [(HP[2] - 0.02, 0.05, 0.043, 0.0), (HP[2], 0.052, 0.044, 0.0), (HP[2] + 0.035, 0.047, 0.044, 0.001), (HP[2] + 0.065, 0.05, 0.046, 0.002),
+         (HP[2] + 0.095, 0.057, 0.048, 0.003), (SH[2] - 0.005, 0.06, 0.046, 0.002), (SH[2] + 0.006, 0.05, 0.036, 0.0)]
+def tring(z):
+    for (z0, w0, d0, x0), (z1, w1, d1, x1) in zip(TPROF, TPROF[1:]):
+        if z0 <= z <= z1: u = (z - z0) / (z1 - z0); return (z, w0 + (w1 - w0) * u, d0 + (d1 - d0) * u, x0 + (x1 - x0) * u)
+    return TPROF[0] if z < TPROF[0][0] else TPROF[-1]
+def loft(m, rings, seg=40, n=2.5, cap=True, mtx=None):
+    """a smooth body through rings (z, half width, half depth, x shift); n > 2 squares the section a little"""
+    bm = bmesh.new(); vs = []
+    for z, w, d, x0 in rings:
+        r_ = []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg; c, s_ = math.cos(a), math.sin(a)
+            r_.append(bm.verts.new((x0 + d * math.copysign(abs(c) ** (2 / n), c), w * math.copysign(abs(s_) ** (2 / n), s_), z)))
+        vs.append(r_)
+    for a_, b_ in zip(vs, vs[1:]):
+        for i in range(seg): bm.faces.new([a_[i], a_[(i + 1) % seg], b_[(i + 1) % seg], b_[i]])
+    if cap:
+        for r_, top in ((vs[0], False), (vs[-1], True)):
+            z = r_[0].co.z; c_ = bm.verts.new((sum(v.co.x for v in r_) / seg, 0, z))
+            for i in range(seg): bm.faces.new([r_[i], r_[(i + 1) % seg], c_] if top else [r_[(i + 1) % seg], r_[i], c_])
+    return _obj(bm, m, True, mtx)
+def shell(m, z0, z1, grow=0.0, seg=40):
+    zs = [z0] + [q[0] for q in TPROF if z0 < q[0] < z1] + [z1]
+    return loft(m, [(z, w + grow, d + grow, x) for (z, w, d, x) in (tring(z) for z in zs)], seg)
+def darker(hexc, k=0.72):
+    h = hexc.lstrip("#"); return "#" + "".join(f"{int(int(h[i:i + 2], 16) * k):02x}" for i in (0, 2, 4))
+def hand(m, x, y, zc, s, glove=None):
+    """a hand hanging from the wrist: a palm, four fingers a little curled, the thumb in front"""
+    g = glove or m
+    SP(g, x, y, zc, 0.0115, 0.78, 0.5, 1.0, 24, 12)
+    for k in range(4):
+        fx = x - 0.0065 + k * 0.0042; capsule(g, fx, y + s * 0.001, zc - 0.021 + 0.002 * abs(k - 1.5), zc - 0.008, 0.0021, 0.0024, 12)
+    at(x + 0.009, y + s * 0.003, 0, capsule, g, 0, 0, zc - 0.014, zc - 0.003, 0.0024, 0.0028, 12) if False else capsule(g, x + 0.0095, y + s * 0.0025, zc - 0.013, zc - 0.002, 0.0024, 0.0028, 12)
+
 def human(tag, look):
     """one worker as 9 parts: body, ua/fa (upper arm, forearm) and th/sh (thigh, shin) left and right.
     look: skin, hair, hair_style (short, bob, bun, long, cap, topknot, ponytail, mohawk, shaved), top, top_kind (blazer,
@@ -38,9 +76,35 @@ def human(tag, look):
     out = {}
     open_front = tk in ("blazer", "coat", "uniform", "cardigan", "vest", "waistcoat", "frock", "jacket")
     # body: torso, hips, neck, head, face, hair, clothes details
-    CY(M["pants"] if tk not in ("robe",) else M["top"], 0, 0, HP[2] - 0.02, HP[2] + 0.03, 0.043, 0.046, 48, 0.012)   # hips
-    CY(M["top"], 0, 0, HP[2] + 0.01, SH[2] + 0.005, 0.046, 0.055, 48, 0.014)                          # torso
-    SP(M["top"], 0, 0, SH[2] + 0.002, 0.056, 1, 1, 0.38, 48, 16)                                       # shoulders
+    shell(M["pants"] if tk not in ("robe",) else M["top"], HP[2] - 0.02, HP[2] + 0.03, 0.0, 48)          # hips
+    shell(M["top"], HP[2] + 0.01, SH[2] + 0.006, 0.0015, 48)                                              # torso, shaped: chest, waist, back
+    SP(M["top"], 0.0, 0, SH[2] + 0.004, 0.052, 0.72, 1.17, 0.3, 48, 16)                                     # shoulder line
+    dcol = darker(look["top"]); D = M_(f"h{tag}dk", dcol, 0.8); PD = M_(f"h{tag}pd", darker(look["pants"]), 0.85)
+    if tk not in ("robe", "jumpsuit", "plugsuit", "tracksuit"):   # a belt with a buckle, the fly seam
+        shell(M["leather"] if "leather" in look else M["dark"], HP[2] + 0.02, HP[2] + 0.03, 0.0035)
+        BX(M["metal"], 0.046, -0.008, HP[2] + 0.019, 0.05, 0.008, HP[2] + 0.031, 0.002, 1)
+        BX(PD, 0.0455, -0.0012, HP[2] - 0.02, 0.047, 0.0012, HP[2] + 0.018, 0.0005, 1)
+    if tk in ("shirt", "uniform", "blazer", "coat", "frock", "waistcoat", "vest"):   # a shirt collar round the neck, its two points
+        TO(M["under"], 0.0, 0, SH[2] + 0.008, 0.019, 0.0045, 32, 8)
+        for s_ in (-1, 1): BX(M["under"], 0.016, s_ * 0.004, SH[2] - 0.004, 0.026, s_ * 0.016, SH[2] + 0.006, 0.002, 1, RX(-s_ * 0.5))
+    if tk in ("blazer", "coat", "frock", "uniform", "jacket"):   # lapels in a V, flap pockets, a centre seam, a breast pocket
+        for s_ in (-1, 1):
+            BX(M["top"], 0.045, s_ * 0.008, SH[2] - 0.06, 0.0515, s_ * 0.026, SH[2] - 0.004, 0.002, 2, RX(s_ * 0.33))
+            BX(D, 0.0455, s_ * 0.018, SH[2] - 0.062, 0.0465, s_ * 0.019, SH[2] - 0.004, 0.0004, 1, RX(s_ * 0.33))
+            BX(D, 0.04, s_ * 0.022, HP[2] + 0.028, 0.0475, s_ * 0.044, HP[2] + 0.033, 0.0015, 1)
+        BX(D, 0.0495, -0.0006, HP[2] + 0.01, 0.0505, 0.0006, HP[2] + 0.066, 0.0003, 1)
+        BX(M["acc"], 0.046, 0.026, SH[2] - 0.05, 0.0505, 0.04, SH[2] - 0.042, 0.001, 1)
+    if tk == "hoodie":   # the hood bunched behind the neck, drawstrings, a ribbed hem
+        SP(M["top"], -0.03, 0, SH[2] + 0.018, 0.034, 0.8, 1.15, 0.55, 32, 14)
+        for s_ in (-1, 1): CY(M["under"], 0.046, s_ * 0.01, SH[2] - 0.045, SH[2] - 0.002, 0.0016, None, 8); SP(M["metal"], 0.046, s_ * 0.01, SH[2] - 0.047, 0.0024, 1, 1, 1.5, 8, 4)
+        shell(D, HP[2] + 0.01, HP[2] + 0.02, 0.0025)
+    if tk == "cardigan":   # a V neck, four buttons, a ribbed hem
+        for k in range(4): SP(M["dark"], 0.0495, 0, HP[2] + 0.025 + k * 0.022, 0.0025, 0.5, 1, 1, 10, 6)
+        for s_ in (-1, 1): BX(D, 0.046, s_ * 0.002, HP[2] + 0.08, 0.0505, s_ * 0.008, SH[2] + 0.002, 0.001, 1, RX(s_ * 0.2))
+        shell(D, HP[2] + 0.01, HP[2] + 0.022, 0.0025)
+    if tk == "polo":
+        BX(D, 0.0485, -0.004, SH[2] - 0.035, 0.0505, 0.004, SH[2] - 0.002, 0.0008, 1)
+        for k in range(2): SP(M["under"], 0.0505, 0, SH[2] - 0.012 - k * 0.012, 0.0022, 0.5, 1, 1, 8, 4)
     if open_front:
         # the open front: a narrow V of shirt from the collar down to the top button, the jacket edges either side
         for s in (-1, 1): BX(M["under"], 0.044, s * 0.001, SH[2] - 0.055, 0.0505, s * 0.012, SH[2] - 0.002, 0.002, 1, RX(s * 0.18))
@@ -49,33 +113,40 @@ def human(tag, look):
         if tk in ("coat", "frock"):   # coat tails at the back and sides (short, so a seat never cuts them)
             BX(M["top"], -0.052, -0.044, HP[2] - 0.05, -0.012, 0.044, HP[2] + 0.02, 0.008, 2)
         if tk == "jacket":   # a cropped jacket: a waistband and a collar
-            CY(M["top"], 0, 0, HP[2] + 0.01, HP[2] + 0.025, 0.048, None, 48, 0.005)
+            shell(M["top"], HP[2] + 0.01, HP[2] + 0.025, 0.003)
             for s in (-1, 1): BX(M["top"], 0.02, s * 0.02, SH[2] - 0.005, 0.05, s * 0.05, SH[2] + 0.012, 0.004, 2, RX(s * 0.5))
     if tk == "hoodie":
         TO(M["top"], -0.01, 0, SH[2] + 0.012, 0.035, 0.012, 40, 12)                                    # hood rim
         BX(M["top"], 0.04, -0.03, HP[2] + 0.04, 0.05, 0.03, HP[2] + 0.07, 0.006, 2)                   # front pocket
-    if tk == "polo": BX(M["under"], 0.035, -0.02, SH[2] - 0.01, 0.052, 0.02, SH[2] + 0.006, 0.004, 2)  # collar
+    if tk == "polo": TO(M["top"], 0.0, 0, SH[2] + 0.008, 0.019, 0.0045, 32, 8)                          # collar
     if tk == "robe":   # hanfu: crossed collar (left over right), a wide sash, the skirt to mid thigh (the rest rides on the thighs)
         for s, w in ((1, 0.003), (-1, 0.0)):
             BX(M["under"], 0.046 + w, -0.004, HP[2] + 0.05, 0.051 + w, 0.004, SH[2] + 0.004, 0.002, 1, RX(s * 0.42))
-        CY(M["acc"], 0, 0, HP[2] + 0.03, HP[2] + 0.065, 0.049, None, 48, 0.004)                      # sash
+        shell(M["acc"], HP[2] + 0.03, HP[2] + 0.065, 0.004)                                           # sash
         BX(M["acc"], 0.045, -0.006, HP[2] - 0.03, 0.05, 0.006, HP[2] + 0.04, 0.002, 1)                  # sash tail
-        CY(M["top"], 0, 0, HP[2] - 0.035, HP[2] + 0.01, 0.05, 0.046, 48, 0.006)                        # skirt
+        loft(M["top"], [(HP[2] - 0.035, 0.056, 0.05, 0.0), (HP[2] - 0.01, 0.055, 0.048, 0.0), (HP[2] + 0.012, 0.053, 0.046, 0.0)], 48)   # skirt
     if tk in ("jumpsuit", "plugsuit", "tracksuit"):
         BX(M["metal"] if tk != "plugsuit" else M["acc"], 0.054, -0.002, HP[2] + 0.02, 0.057, 0.002, SH[2] - 0.005, 0.001, 1)   # zip
-        if tk == "jumpsuit": CY(M["dark"], 0, 0, HP[2] + 0.02, HP[2] + 0.036, 0.0475, None, 48, 0.003)              # belt
+        if tk == "jumpsuit": shell(M["dark"], HP[2] + 0.02, HP[2] + 0.034, 0.003)                     # belt
     if tk == "plugsuit":   # a hard chest plate, a collar ring, a waist band
         SP(M["acc"], 0.018, 0, SH[2] - 0.035, 0.045, 0.9, 1.05, 0.62, 48, 20); TO(M["acc"], 0, 0, SH[2] + 0.004, 0.022, 0.005, 32, 8)
-        CY(M["acc"], 0, 0, HP[2] + 0.02, HP[2] + 0.034, 0.0475, None, 48, 0.003)
-    CY(M["skin"], 0, 0, SH[2], SH[2] + 0.03, 0.016, None, 32)                                          # neck
+        shell(M["acc"], HP[2] + 0.02, HP[2] + 0.034, 0.003)
+    CY(M["skin"], 0, 0, SH[2], SH[2] + 0.032, 0.0165, 0.0145, 32)                                     # neck
     hz = SH[2] + 0.065
-    SP(M["skin"], 0.002, 0, hz, 0.039, 1, 0.95, 1.12, 56, 28)                                           # head
+    SP(M["skin"], 0.0, 0, hz + 0.004, 0.038, 1, 0.94, 1.06, 56, 28)                                     # skull
+    SP(M["skin"], 0.008, 0, hz - 0.014, 0.03, 1.0, 1.0, 0.85, 48, 24)                                      # jaw and chin
+    for s_ in (-1, 1): SP(M_(f"h{tag}chk", darker(look["skin"], 0.93), 0.7), 0.03, s_ * 0.02, hz - 0.01, 0.005, 0.4, 1, 0.8, 12, 6)   # cheeks
     for s in (-1, 1):
-        SP(M["eye"], 0.035, s * 0.014, hz + 0.004, 0.0055, 0.6, 1, 1.3, 20, 10)                       # eyes
+        SP(M_("hwhite", "#f6f4f0", 0.3), 0.0335, s * 0.0145, hz + 0.003, 0.0062, 0.5, 1.15, 0.95, 20, 10)   # eye white
+        SP(M["eye"], 0.0362, s * 0.0145, hz + 0.003, 0.0042, 0.45, 1, 1.05, 16, 8)                    # iris
+        SP(M_("hglint", "#ffffff", 0.1, 0, "#ffffff"), 0.0382, s * 0.0135, hz + 0.0048, 0.0011, 0.5, 1, 1, 8, 4)   # glint
+        BX(M["hair"], 0.0352, s * 0.0088, hz + 0.0085, 0.0372, s * 0.021, hz + 0.0098, 0.0005, 1)     # lash line
         SP(M["hair"], 0.033, s * 0.015, hz + 0.014, 0.008, 0.4, 1.3, 0.35, 16, 8)                     # brows
-        SP(M["skin"], 0, s * 0.038, hz, 0.008, 0.6, 0.5, 1, 16, 8)                                     # ears
-    SP(M["skin"], 0.04, 0, hz - 0.004, 0.006, 1, 0.8, 1, 16, 8)                                          # nose
-    BX(M["lip"], 0.036, -0.008, hz - 0.019, 0.04, 0.008, hz - 0.015, 0.0015, 1)                          # mouth
+        SP(M["skin"], -0.002, s * 0.037, hz, 0.0085, 0.55, 0.45, 1.1, 16, 8); TO(M_(f"h{tag}ear", darker(look["skin"], 0.85), 0.6), -0.0, s * 0.0405, hz, 0.0045, 0.0012, 12, 6, "y")   # ears
+    SP(M["skin"], 0.0385, 0, hz - 0.004, 0.0055, 1, 0.8, 1.25, 16, 8)                                    # nose bridge and tip
+    for s_ in (-1, 1): SP(M["skin"], 0.037, s_ * 0.0042, hz - 0.0085, 0.003, 1, 1, 0.8, 10, 5)        # nostrils
+    SP(M_(f"h{tag}lipu", darker(look["skin"], 0.7), 0.5), 0.0352, 0, hz - 0.0175, 0.0052, 0.45, 1.55, 0.38, 16, 8)   # upper lip
+    SP(M["lip"], 0.0346, 0, hz - 0.021, 0.0048, 0.45, 1.45, 0.42, 16, 8)                                  # lower lip
     hs = look.get("hair_style", "short")
     if hs == "shaved": SP(M["hair"], -0.004, 0, hz + 0.01, 0.0405, 1, 0.98, 0.95, 56, 28)
     elif hs == "mohawk":
@@ -90,6 +161,18 @@ def human(tag, look):
         SP(M["hair"], -0.008, 0, hz + 0.05, 0.017, 1, 1, 1.1, 32, 16); CY(M["acc"], -0.008, 0, hz + 0.05, hz + 0.05, 0.003, None, 12, axis="y") if False else BX(M["gold"], -0.01, -0.03, hz + 0.051, -0.006, 0.03, hz + 0.055, 0.0015, 1)
         CY(M["gold"], -0.008, 0, hz + 0.062, hz + 0.068, 0.012, 0.008, 24)
     if hs == "ponytail": SP(M["hair"], -0.045, 0, hz - 0.01, 0.016, 1, 0.8, 2.0, 24, 12)
+    if hs not in ("shaved", "mohawk"):   # locks: tufts over the crown and the fringe, side hair over the temples, a nape
+        H2 = M_(f"h{tag}hr2", darker(look["hair"], 0.8) if look["hair"] not in ("#120e0c", "#1b1410", "#1a1210") else "#2e2622", 0.45)
+        for k, (u, v_, a_) in enumerate(((0.02, -0.018, 0.5), (0.024, 0.004, -0.2), (0.016, 0.022, -0.6), (-0.006, -0.026, 0.9), (-0.01, 0.026, -0.9))):   # soft swept locks, sunk into the crown
+            at(u, v_, a_, SP, H2 if k % 2 else M["hair"], 0, 0, hz + 0.034 - 0.006 * (k > 2), 0.017, 1.5, 0.8, 0.5, 24, 10)
+        for s_ in (-1, 1):
+            SP(M["hair"], 0.006, s_ * 0.034, hz + 0.014, 0.016, 1.2, 0.5, 1.0, 20, 10)                   # temples
+            if hs in ("short", "cap", "topknot"): BX(M["hair"], 0.012, s_ * 0.0365, hz - 0.012, 0.02, s_ * 0.039, hz + 0.004, 0.0015, 1)   # sideburns
+        SP(M["hair"], -0.03, 0, hz - 0.006, 0.026, 0.6, 1.2, 0.8, 24, 12)                                   # nape
+        if hs in ("bob", "long"):
+            for k in range(13): a_ = math.pi * (0.3 + 1.4 * k / 12); SP(H2 if k % 2 else M["hair"], -0.006 + 0.039 * math.cos(a_), 0.041 * math.sin(a_), hz - (0.046 if hs == "long" else 0.026), 0.0085, 1, 1, 1.5, 14, 7)
+        if hs in ("bun", "ponytail", "topknot"): TO(M["acc"], -0.035 if hs == "bun" else (-0.04 if hs == "ponytail" else -0.008), 0, hz + (0.02 if hs == "bun" else (0.012 if hs == "ponytail" else 0.036)), 0.01, 0.0025, 16, 6, "x" if hs != "topknot" else "z")
+        if hs == "ponytail": SP(M["hair"], -0.05, 0, hz - 0.035, 0.013, 1, 0.8, 1.8, 20, 10); SP(H2, -0.052, 0, hz - 0.058, 0.009, 1, 0.8, 1.6, 16, 8)
     if hs == "cap" or "cap_peak" in ex:
         SP(M["acc"], -0.004, 0, hz + 0.018, 0.044, 1, 1, 0.6, 48, 20); BX(M["acc"], 0.02, -0.03, hz + 0.012, 0.07, 0.03, hz + 0.018, 0.004, 2)
     if "peaked_cap" in ex:   # a uniform cap: flat crown, a coloured band, a black peak, a badge
@@ -125,16 +208,16 @@ def human(tag, look):
     if "epaulettes" in ex:
         for s in (-1, 1): BX(M["gold"], -0.02, s * 0.04, SH[2] + 0.012, 0.025, s * 0.062, SH[2] + 0.018, 0.003, 2)
     if "tac_vest" in ex:   # a plate carrier with three pouches
-        CY(M["acc"], 0, 0, HP[2] + 0.04, SH[2] - 0.012, 0.0535, 0.058, 48, 0.008)
+        shell(M["acc"], HP[2] + 0.04, SH[2] - 0.012, 0.006)
         for k in range(3): BX(M["acc"], 0.054, -0.03 + k * 0.022, HP[2] + 0.04, 0.066, -0.012 + k * 0.022, HP[2] + 0.075, 0.003, 2)
     if "hivis" in ex:   # a hi-vis vest with two silver bands
-        CY(M_(f"h{tag}hv", "#e8f23a", 0.5, 0, "#6a7010"), 0, 0, HP[2] + 0.03, SH[2] - 0.01, 0.0515, 0.0565, 48, 0.006)
-        for z in (HP[2] + 0.05, HP[2] + 0.085): CY(M["metal"], 0, 0, z, z + 0.008, 0.0535, None, 48)
+        shell(M_(f"h{tag}hv", "#e8f23a", 0.5, 0, "#6a7010"), HP[2] + 0.03, SH[2] - 0.01, 0.004)
+        for z in (HP[2] + 0.05, HP[2] + 0.085): shell(M["metal"], z, z + 0.008, 0.006)
     if "bandolier" in ex:
         BX(M["leather"], -0.058, -0.008, HP[2] + 0.02, 0.058, 0.008, SH[2] + 0.0, 0.003, 1, RX(0.75))
         for k in range(5): CY(M["gold"], 0.059, -0.045 + k * 0.022, HP[2] + 0.05 + k * 0.016, HP[2] + 0.064 + k * 0.016, 0.004, None, 12)
     if "tool_belt" in ex:
-        CY(M["leather"], 0, 0, HP[2] + 0.0, HP[2] + 0.018, 0.0485, None, 48, 0.003)
+        shell(M["leather"], HP[2] + 0.0, HP[2] + 0.018, 0.005)
         for s in (-1, 1): BX(M["leather"], 0.0, s * 0.045, HP[2] - 0.03, 0.03, s * 0.055, HP[2] + 0.012, 0.004, 2)
     if "sword_back" in ex:   # a straight sword across the back, hilt over the right shoulder
         rb = RX(0.55); BX(M["metal"], -0.062, -0.004, HP[2] - 0.02, -0.058, 0.004, SH[2] + 0.06, 0.0015, 1, rb)
@@ -146,7 +229,9 @@ def human(tag, look):
     arm_lo = M["skin"] if tk == "polo" or "rolled" in ex else (M["under"] if tk in ("vest", "waistcoat") else M["top"])
     for s, sd in ((1, "L"), (-1, "R")):
         sx, sy, sz = SH[0], s * SH[1], SH[2]
-        capsule(arm_up, sx, sy, sz - UA + 0.01, sz - 0.004, 0.016, 0.018)
+        capsule(arm_up, sx, sy, sz - UA + 0.008, sz - 0.004, 0.0152, 0.0185)
+        SP(arm_up, sx, sy - math.copysign(0.002, sy), sz - 0.007, 0.0188, 1, 0.92, 0.85, 28, 14)            # shoulder cap
+        SP(arm_up, sx, sy, sz - UA + 0.004, 0.0155, 1, 1, 1, 24, 12)                                       # elbow
         if tk == "tracksuit": BX(M["under"], sx - 0.003, sy + s * 0.0165, sz - UA + 0.01, sx + 0.003, sy + s * 0.0185, sz - 0.01, 0.0008, 1)
         if tk == "plugsuit": TO(M["acc"], sx, sy, sz - UA * 0.55, 0.0172, 0.0035, 32, 8)
         if "garters" in ex: TO(M["dark"], sx, sy, sz - UA * 0.55, 0.0172, 0.0025, 32, 6)
@@ -156,9 +241,9 @@ def human(tag, look):
         if tk == "robe":   # wide sleeves, open at the wrist
             CY(M["top"], sx, sy, ez - FA + 0.014, ez, 0.026, 0.016, 32, 0.004); SP(M["skin"], sx, sy, ez - FA + 0.006, 0.014, 0.85, 0.7, 1.2, 28, 14)
         else:
-            capsule(arm_lo, sx, sy, ez - FA + 0.02, ez, 0.014, 0.015)
+            capsule(arm_lo, sx, sy, ez - FA + 0.02, ez, 0.0125, 0.015)
             if arm_lo is not M["skin"]: CY(M["under"] if tk != "plugsuit" else M["acc"], sx, sy, ez - FA + 0.012, ez - FA + 0.022, 0.0145, None, 24)   # cuff
-            SP(M["skin"] if tk != "plugsuit" else M["dark"], sx, sy, ez - FA + 0.002, 0.014, 0.85, 0.7, 1.2, 28, 14)                              # hand (gloved in a plugsuit)
+            hand(M["skin"], sx, sy, ez - FA + 0.006, s, M["dark"] if tk == "plugsuit" else None)                       # hand (gloved in a plugsuit)
         if tk == "tracksuit": BX(M["under"], sx - 0.003, sy + s * 0.0145, ez - FA + 0.024, sx + 0.003, sy + s * 0.0165, ez - 0.004, 0.0008, 1)
         if ("watch" in ex) and s == 1: CY(M["metal"], sx, sy, ez - FA + 0.016, ez - FA + 0.022, 0.0152, None, 24)
         if s == -1 and pr != "none":                                                                         # held in the right hand
@@ -178,14 +263,23 @@ def human(tag, look):
         hx, hy, hzz = HP[0], s * HP[1], HP[2]
         legm = M["top"] if tk in ("jumpsuit", "plugsuit", "tracksuit") else M["pants"]
         if tk == "robe": capsule(M["top"], hx, hy, hzz - TH + 0.01, hzz - 0.005, 0.026, 0.028)   # the robe falls over the thigh
-        else: capsule(legm, hx, hy, hzz - TH, hzz - 0.005, 0.021, 0.024)
+        else:
+            capsule(legm, hx, hy, hzz - TH + 0.002, hzz - 0.005, 0.0195, 0.0255)   # thigh
+            if legm is M["pants"]: BX(PD, hx + 0.0235, hy - 0.0007, hzz - TH + 0.01, hx + 0.0245, hy + 0.0007, hzz - 0.02, 0.0003, 1)   # front crease
         if tk in ("plugsuit", "tracksuit"): BX(M["acc"] if tk == "plugsuit" else M["under"], hx - 0.003, hy + s * 0.022, hzz - TH + 0.01, hx + 0.003, hy + s * 0.025, hzz - 0.01, 0.0008, 1)
         out["th" + sd] = part(take(), (hx, hy, hzz))
         kz = hzz - TH
-        capsule(legm if tk != "robe" else M["pants"], hx, hy, 0.03, kz, 0.017, 0.02)
+        lm = legm if tk != "robe" else M["pants"]
+        capsule(lm, hx, hy, 0.034, kz, 0.0148, 0.0192)                                                    # shin, tapering to the ankle
+        if lm is M["pants"] and not look.get("boots"): CY(lm, hx, hy, 0.026, 0.04, 0.0165, 0.016, 28, 0.002)   # trouser hem
+        if lm is M["pants"]: BX(PD, hx + 0.0175, hy - 0.0007, 0.045, hx + 0.0185, hy + 0.0007, kz - 0.008, 0.0003, 1)
         if look.get("boots"): CY(M["shoe"], hx, hy, 0.01, 0.065, 0.0205, 0.019, 32, 0.004)
         if tk == "plugsuit": TO(M["acc"], hx, hy, kz - 0.04, 0.0195, 0.0035, 32, 8)
-        SP(M["shoe"], hx + 0.012, hy, 0.014, 0.024, 1.3, 0.75, 0.6, 32, 14)                              # shoe
+        sole = M_(f"h{tag}sole", "#f2f0ea" if look.get("shoes", "#2a2522") in ("#f2f2f2", "#e8e8e8", "#f4f4f8") else "#1a1614", 0.6)
+        BX(sole, hx - 0.013, hy - 0.0135, 0.0, hx + 0.038, hy + 0.0135, 0.0055, 0.0025, 2)                    # sole
+        SP(M["shoe"], hx + 0.01, hy, 0.016, 0.022, 1.32, 0.62, 0.55, 32, 14)                                   # upper
+        SP(M["shoe"], hx + 0.027, hy, 0.011, 0.012, 1.1, 1.0, 0.6, 20, 10)                                      # toe
+        for k in range(3): BX(M_(f"h{tag}lace", darker(look.get("shoes", "#2a2522"), 1.6) if look.get("shoes", "#2a2522") not in ("#f2f2f2", "#e8e8e8", "#f4f4f8") else "#c8c8d0", 0.6), hx + 0.006 + k * 0.0055, hy - 0.006, 0.0255 - k * 0.0018, hx + 0.0075 + k * 0.0055, hy + 0.006, 0.0265 - k * 0.0018, 0.0004, 1)   # laces
         out["sh" + sd] = part(take(), (hx, hy, kz))
     return out
 
