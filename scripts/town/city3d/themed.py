@@ -142,7 +142,7 @@ def shoe_s(m, sole, x, y):
 # ---------- face styles and cloth folds (the owner, 2026-12-19: "now the face is too ugly, change style and the cloth is
 # better but the real cloth cannot be round like that, try some fabric effect and benchmark the performance between each
 # style"). FACE picks the style: A toy figure, B animated film hero, C anime. FABRIC 1 folds the cloth, 0 keeps it smooth.
-FACE = os.environ.get("FACE", "B"); FABRIC = os.environ.get("FABRIC", "1") in ("1", "L"); FAB_SUB = 6 if os.environ.get("FABRIC") == "L" else 10   # L: lighter folds (fewer rings)
+FACE = os.environ.get("FACE", "B"); FABRIC = os.environ.get("FABRIC", "L") in ("1", "L"); FAB_SUB = 6 if os.environ.get("FABRIC", "L") == "L" else 10   # the owner picked B and light folds (2026-12-19)   # L: lighter folds (fewer rings)
 HEADS = {   # (z from the eye line, half width, front depth, back depth, forward shift); every style ends at the same crown
     "A": [(-0.036, 0.008, 0.006, 0.006, 0.012), (-0.031, 0.02, 0.016, 0.02, 0.009), (-0.018, 0.033, 0.029, 0.032, 0.005), (-0.004, 0.038, 0.034, 0.036, 0.002),
           (0.012, 0.0385, 0.035, 0.038, 0.0), (0.028, 0.036, 0.032, 0.038, -0.002), (0.04, 0.029, 0.025, 0.032, -0.004), (0.047, 0.018, 0.014, 0.02, -0.004), (0.0505, 0.004, 0.003, 0.004, -0.004)],
@@ -273,7 +273,7 @@ def human(tag, look):
         BX(M["metal"] if tk != "plugsuit" else M["acc"], 0.054, -0.002, HP[2] + 0.02, 0.057, 0.002, SH[2] - 0.005, 0.001, 1)   # zip
         if tk == "jumpsuit": shell(M["dark"], HP[2] + 0.02, HP[2] + 0.034, 0.003)                     # belt
     if tk == "plugsuit":   # a hard chest plate, a collar ring, a waist band
-        SP(M["acc"], 0.018, 0, SH[2] - 0.035, 0.045, 0.9, 1.05, 0.62, 48, 20); TO(M["acc"], 0, 0, SH[2] + 0.004, 0.022, 0.005, 32, 8)
+        SP(M["acc"], 0.004, 0, SH[2] - 0.03, 0.047, 1.0, 1.18, 0.6, 48, 20); TO(M["acc"], 0, 0, SH[2] + 0.004, 0.022, 0.005, 32, 8)
         shell(M["acc"], HP[2] + 0.02, HP[2] + 0.034, 0.003)
     CY(M["skin"], 0, 0, SH[2], SH[2] + 0.032, 0.0165, 0.0145, 32)                                     # neck
     hz = SH[2] + 0.065
@@ -362,7 +362,7 @@ def human(tag, look):
         sx, sy, sz = SH[0], s * SH[1], SH[2]
         sculpt(arm_up, sx, sy, sz, UA, UPPER, fab=FAB_UPPER if FABRIC and arm_up is not M["skin"] and tk != "plugsuit" else None)                                                               # deltoid, bicep, elbow
         if tk == "tracksuit": BX(M["under"], sx - 0.003, sy + s * 0.0165, sz - UA + 0.01, sx + 0.003, sy + s * 0.0185, sz - 0.01, 0.0008, 1)
-        if tk == "plugsuit": TO(M["acc"], sx, sy, sz - UA * 0.55, 0.0172, 0.0035, 32, 8)
+        if tk == "plugsuit": sculpt(M["acc"], sx, sy, sz, UA, UPPER, grow=0.0012, t0=0.5, t1=0.6)
         if "garters" in ex: TO(M["dark"], sx, sy, sz - UA * 0.55, 0.0172, 0.0025, 32, 6)
         if "pauldron" in ex and s == 1: SP(M["leather"], sx, sy + 0.008, sz - 0.006, 0.028, 1, 1, 0.75, 32, 14); TO(M["metal"], sx, sy + 0.008, sz - 0.012, 0.026, 0.0025, 32, 6)
         out["ua" + sd] = part(take(), (sx, sy, sz))
