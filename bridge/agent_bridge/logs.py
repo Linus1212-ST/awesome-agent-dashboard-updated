@@ -9,7 +9,7 @@ Facts the parsing rests on (checked on the owner's logs, 2026-11-01):
 - A resumed session's file repeats messages of the session it continued, and those lines keep the old session's
   sessionId, so a message.id is counted once: in the session its line names, else the earliest session holding it.
 - A prompt the person typed is a "user" line whose origin.kind is "human".
-- "custom-title" lines carry the session title.
+- "custom-title" lines carry the session title; without one the title is the last work (titles.py).
 - Messages with model "<synthetic>" are written by Claude Code itself, not by a model, and carry no tokens: skipped.
 """
 
@@ -23,6 +23,7 @@ from pathlib import Path
 
 from .prices import cost
 from .redact import redact
+from .titles import next_title
 
 
 @dataclass
@@ -37,6 +38,7 @@ class FileState:
     title: str = ""
     first_prompt: str = ""
     last_prompt: str = ""
+    work: str = ""  # the title of the last work (titles.py)
     last_reply: str = ""
     prompts: int = 0
     remote_id: str = ""  # the Remote Control session id ("cse_..."), the newest one the log names
@@ -108,6 +110,7 @@ def _fold(d: dict, st: FileState) -> None:
             # P9 (the owner, 2026-12-13: "do it"): prompts kept whole up to 20,000 characters; at 1,500 the Sessions
             # tab showed long owner messages ending with "…" (a cut-dots wall)
             st.last_prompt = redact(text, 20000)
+            st.work = next_title(st.work, st.last_prompt)
             if not st.first_prompt:
                 st.first_prompt = redact(text, 20000)
     elif kind == "assistant":

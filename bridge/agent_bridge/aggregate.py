@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from .logs import FileState
 from .prices import cost
+from .titles import work_title
 
 TOKEN_KEYS = ("input", "output", "cacheWrite5m", "cacheWrite1h", "cacheRead")
 
@@ -91,7 +92,8 @@ def build(
             "machine": machine,
             "workType": wt,
             "cwd": main.cwd,
-            "title": (main.title or main.first_prompt.split("\n")[0][:120] or sid[:8]),
+            # the owner, 2026-12-19: a title says the last work (titles.py), never the handoff header
+            "title": (main.title or main.work or work_title(main.last_prompt) or work_title(main.first_prompt) or sid[:8]),
             "firstPrompt": main.first_prompt,
             "lastPrompt": main.last_prompt,
             "startedAt": min((f.first_ts for f in files if f.first_ts), default=""),
