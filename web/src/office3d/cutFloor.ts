@@ -84,10 +84,17 @@ export function makeFloor(man: CutMan) {
   };
   const waits = (b: Bot) => (b.data.wait ?? 0) > 0;
   const busy = (b: Bot) => (b.data.now ?? 0) > 0;
+  /** a failed run (last 24 h) with no run going: the worker goes to the request board for the owner; a wait goes first */
+  const failedIdle = (b: Bot) => (b.data.failed ?? 0) > 0 && !busy(b);
   const go = (b: Bot, to: Spot, t: number) => { b.path = nav ? walk(nav, [b.at.x, b.at.y], [to.x, to.y]) : [[b.at.x, b.at.y], [to.x, to.y]]; b.to = to; b.L = plen(b.path); b.t0 = t; b.ph = "move"; };
   /** what a worker does next: a wait for the owner -> the request board; a run going -> a free desk; nothing -> rest or roam */
   const next = (b: Bot, t: number) => {
     if (waits(b) && (b.at === ask || !taken().has(ask))) { if (b.at !== ask) return go(b, ask, t); b.until = t + 3; return; }
+    if (failedIdle(b) && !waits(b)) {
+      const waiter = bots.some((o) => o !== b && waits(o));                 // a worker with a wait takes the board from a failed one
+      if (!waiter && (b.at === ask || !taken().has(ask))) { if (b.at !== ask) return go(b, ask, t); b.until = t + 3; return; }
+      if (waiter && b.at === ask) { const r = restOf(b); return go(b, r, t); }
+    }
     if (busy(b)) { if (b.at.kind === "desk" && Math.random() > 0.2) { b.until = t + 6 + Math.random() * 6; return; } const f = freeOf(desks); if (f.length) return go(b, rnd(f), t); }
     if (!busy(b) && b.at.kind === "desk" || Math.random() < 0.5) { const r = restOf(b); if (b.at !== r) return go(b, r, t); }
     const s = roamSpot(); if (s) return go(b, s, t); b.until = t + 3;

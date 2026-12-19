@@ -86,6 +86,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   for (const m of man.meshes) { mesh[m.name] = m; id[m.name] = eng.add_mesh(new Uint8Array(bin, m.v0, m.nv * 24), new Uint32Array(bin, man.vbytes + m.i0, m.ni)); }
   const rainM = boxMesh(0.012, 0.012, 0.32, [0.85, 0.9, 1], 0.6), snowM = boxMesh(0.05, 0.05, 0.05, [1, 1, 1], 1.2);
   const rainId = eng.add_mesh(rainM.v, rainM.i), snowId = eng.add_mesh(snowM.v, snowM.i);
+  // a failed run's mark over the worker's head: a red "!" (bar and dot), glowing (the owner, 2026-12-19: "Both")
+  const failBarM = boxMesh(0.024, 0.024, 0.085, [0.94, 0.16, 0.12], 2.2), failDotM = boxMesh(0.026, 0.026, 0.026, [0.94, 0.16, 0.12], 2.2);
+  const failBar = eng.add_mesh(failBarM.v, failBarM.i), failDot = eng.add_mesh(failDotM.v, failDotM.i);
   // an opened lower floor's plate (cut_floor.py colours: floorwood #e9c193, dockgrass #a9d48a), square or round
   const slab = (round: boolean, rgb: number[], r: number) => { const m = slabMesh(round, rgb, r); return eng.add_mesh(m.v, m.i); };
   const woodSq = slab(false, [0xe9, 0xc1, 0x93], 0.7), woodRd = slab(true, [0xe9, 0xc1, 0x93], 0.7), grassSq = slab(false, [0xa9, 0xd4, 0x8a], 0.9);
@@ -388,7 +391,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
           const [hx, hy, hz] = RIG.hip, ph = at3(hx, sg * hy, hz + dz); put(id[rb + "w:" + b.role + ":th" + sd], trs(ph[0], ph[1], ph[2], b.face, P.th[n], k));
           const pk = at3(hx - RIG.th * Math.sin(P.th[n]), sg * hy, hz + dz - RIG.th * Math.cos(P.th[n])); put(id[rb + "w:" + b.role + ":sh" + sd], trs(pk[0], pk[1], pk[2], b.face, P.sh[n], k));
         });
-        at.push({ role: b.role, x, y, z: zf + k * (RIG.height + 0.04 + dz) }); return;
+        let top = RIG.height + 0.04 + dz;
+        if (b.failed) { const bob = top + 0.02 + 0.012 * Math.sin(t * 3 + bi), yaw = t * 1.2;
+          put(failDot, trs(x, y, zf + k * (bob + 0.013), yaw, 0, k)); put(failBar, trs(x, y, zf + k * (bob + 0.1), yaw, 0, k)); top = bob + 0.16; }
+        at.push({ role: b.role, x, y, z: zf + k * top }); return;
       }
       const [r, g, bl] = c.floor.eye(b.role, b.failed);
       if (id[rb + "bot:" + b.role] !== undefined) { put(id[rb + "bot:" + b.role], trs(x, y, z, b.rz, 0, k)); put(id[rb + "boteye:" + b.role], trs(x, y, z, b.rz, 0, k), 0, 0, r * 1.6, g * 1.6, bl * 1.6); }
@@ -490,7 +496,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     /** called once each time the camera lands (its level and house) */
     land: (cb: ((kind: string, id: string) => void) | null) => { landCb = cb; },
     /** the floor's roles (one robot each) and their tags */
-    roles: (r: RoleNow[], els: Record<string, HTMLElement | null>) => { roles = r; botTags = els; cut?.floor.set(r); },
+    roles: (r: RoleNow[], els: Record<string, HTMLElement | null>) => {
+      // check builds only (VITE_OFFICE_FAIL=Dev,QA): those roles get a failed run and no run going; empty in the shipped build
+      const ff = (import.meta.env.VITE_OFFICE_FAIL ?? "").split(",").filter(Boolean); if (ff.length) r = r.map((x) => (ff.includes(x.role) ? { ...x, failed: 1, now: 0, wait: 0 } : x));
+      roles = r; botTags = els; cut?.floor.set(r); },
     set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id)) { T = next; H = place(); } },
     /** lamps lit now, cells that had more than 8 lamps (0 expected), instances last frame: for the frame-cost check */
     stats: () => ({ lamps: lampN, lampDrop, inst: iN }),
