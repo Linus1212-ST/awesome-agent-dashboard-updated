@@ -4,6 +4,6 @@
 import type { Plan } from "./data";
 import { OfficeWarm } from "./OfficeWarm";
 
-export function OfficeTab({ plans, onOpenItem }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean }) {
-  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} />;
+export function OfficeTab({ plans, onOpenItem, onOpenSession }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean }) {
+  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />;
 }

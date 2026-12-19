@@ -2,7 +2,8 @@
 // project, each floor is a plan, each session divided by the lead session will have its role, each run is an attempt or
 // a step." Roles: "the avatar will be at least 5 roles: Product Owner (PO), Dev (Fullstack Engineer), Database
 // Administrator (DBA), Tester (QA), Leader (Planner)"; "I only want the avatar as roles not run".
-import type { InboxItem, OfficeRole, Plan, PlanStep, Project, Run } from "../data";
+import type { Beat, InboxItem, OfficeRole, Plan, PlanStep, Project, Run, Session } from "../data";
+import type { FreeSess } from "./freeWalk";
 import { XP_LEVEL, buildPlan, level, xpAt } from "../office";
 
 export type Role = "PO" | "Leader" | "Dev" | "DBA" | "QA";
@@ -98,3 +99,23 @@ export function sampleTown(): Tower[] {
   return names.map((n, i) => ({ id: "sample-" + i, name: n, colour: colourOf(i), plans: [],
     floors: [0, 1, 2].map((k) => ({ id: `sample-${i}-${k}`, working: (i + k) % 3 === 0 ? 1 : 0, waits: (i + k) % 4 === 0 ? 1 : 0 })) }));
 }
+
+// Sessions with no plan (the owner, 2026-12-19: "the office view and galaxy view not having free style session, Add a way to
+// display them"; "B. Last 24 hours"): a session active in the last 24 hours that leads no plan and ran no plan's run. Live:
+// its heartbeat is under 3 minutes old (the bridge's rule, links.ts LIVE_MS).
+export const FREE_HOURS = 24, BEAT_LIVE_SEC = 180;
+export function freeOf(sessions: Session[], plans: Plan[], runs: Run[], beats: Beat[], now: number): FreeSess[] {
+  const inPlan = new Set<string>();
+  for (const p of plans) if (p.sessionId) inPlan.add(p.sessionId);
+  for (const r of runs) if (r.planId && r.sessionId) inPlan.add(r.sessionId);
+  const beat = new Map<string, number>();
+  for (const b of beats) { const t = secs(b.beatAt); const k = b.sessionId ?? b.id; if (t !== null && t > (beat.get(k) ?? 0)) beat.set(k, t); }
+  const since = now - FREE_HOURS * 3600;
+  return sessions.filter((s) => !inPlan.has(s.id))
+    .map((s) => ({ id: s.id, t: (s.title || s.firstPrompt || s.id).split("\n")[0], live: now - (beat.get(s.id) ?? 0) < BEAT_LIVE_SEC, lastAt: s.lastAt }))
+    .filter((s) => s.live || (secs(s.lastAt) ?? 0) >= since)
+    .sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
+}
+/** a free session's tag words (the tag rule: a callsign and at most 4 title words; the full title is in its card) */
+export const freeWords = (t: string) => t.replace(/^(Continue|Answered|Asked back):\s*/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+export const freeSign = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();

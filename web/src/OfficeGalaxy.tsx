@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readRunsSince, useAllSteps, type InboxItem, type Plan, type Run } from "./data";
 import { isOpen, type Tower } from "./office3d/model";
 import type { GData, GPlan, Galaxy } from "./office3d/galaxy";
+import type { FreeSess } from "./office3d/freeWalk";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
 import "./office-galaxy.css";
 
@@ -15,7 +16,7 @@ const agoText = (m: number) => (m < 60 ? `${m} min ago` : m < 2880 ? `${Math.flo
 const firstLine = (r: Run) => (r.headline?.now || r.ownerText || r.prompt || r.action || "").split("\n")[0].slice(0, 70);
 
 /** Build the galaxy's data from the Office's own: towers (projects and their plans), the runs, what waits for you. */
-export function galaxyData(towers: Tower[], runs: Run[], live: Run[], inbox: InboxItem[], doneSteps: Map<string, number>): GData {
+export function galaxyData(towers: Tower[], runs: Run[], live: Run[], inbox: InboxItem[], doneSteps: Map<string, number>, free: FreeSess[] = []): GData {
   const byPlan = new Map<string, Run[]>(); for (const r of runs) if (r.planId) (byPlan.get(r.planId) ?? byPlan.set(r.planId, []).get(r.planId)!).push(r);
   const liveSid = new Set(live.filter((r) => LIVE.has(r.status)).map((r) => r.sessionId).filter(Boolean) as string[]);
   const open = inbox.filter(isOpen);
@@ -36,11 +37,11 @@ export function galaxyData(towers: Tower[], runs: Run[], live: Run[], inbox: Inb
         sdone: doneSteps.get(p.id) ?? 0, held });
     }
   }
-  return { plans, projects: towers.map((t) => ({ id: t.id, name: t.name })), window: `last ${DAYS} days` };
+  return { plans, projects: towers.map((t) => ({ id: t.id, name: t.name })), window: `last ${DAYS} days`, free: free.map((f) => ({ id: f.id, t: f.t, live: f.live, m: mins(f.lastAt) })) };
 }
 
-export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu }: { towers: Tower[]; plans: Plan[]; live: Run[]; inbox: InboxItem[];
-  onFloor: (project: string, plan: string) => void; onBuilding: (project: string) => void; menu: ReactNode }) {
+export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu, free = [], onOpenSession }: { towers: Tower[]; plans: Plan[]; live: Run[]; inbox: InboxItem[];
+  onFloor: (project: string, plan: string) => void; onBuilding: (project: string) => void; menu: ReactNode; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null), scene = useRef<Galaxy | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [err, setErr] = useState("");
@@ -51,8 +52,9 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu }: {
     read(); const i = setInterval(read, 5 * 60000); return () => { stop = true; clearInterval(i); };
   }, []);
   const doneSteps = useMemo(() => { const m = new Map<string, number>(); for (const s of steps ?? []) if (s.state === "done") m.set(s.planId, (m.get(s.planId) ?? 0) + 1); return m; }, [steps]);
-  const data = useMemo(() => (runs ? galaxyData(towers, runs, live, inbox, doneSteps) : null), [towers, runs, live, inbox, doneSteps]);
-  const hooks = useRef({ onFloor, onBuilding }); hooks.current = { onFloor, onBuilding };
+  const freeKey = free.map((f) => f.id + (f.live ? 1 : 0)).join(",");
+  const data = useMemo(() => (runs ? galaxyData(towers, runs, live, inbox, doneSteps, free) : null), [towers, runs, live, inbox, doneSteps, freeKey]);
+  const hooks = useRef({ onFloor, onBuilding, onOpenSession }); hooks.current = { onFloor, onBuilding, onOpenSession };
   const ready = !!data;
   useEffect(() => {
     if (!ready || !box.current) return;
@@ -61,7 +63,7 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu }: {
       try {
         const { runGalaxy } = await import("./office3d/galaxy");
         if (gone || !box.current) return;
-        scene.current = runGalaxy(box.current, data!, { openFloor: (pr, pl) => hooks.current.onFloor(pr, pl), openBuilding: (pr) => hooks.current.onBuilding(pr) });
+        scene.current = runGalaxy(box.current, data!, { openFloor: (pr, pl) => hooks.current.onFloor(pr, pl), openBuilding: (pr) => hooks.current.onBuilding(pr), openSession: (id) => hooks.current.onOpenSession?.(id) });
         (window as unknown as { __galaxy?: Galaxy }).__galaxy = scene.current;
       } catch (e) { if (isStaleChunk(e) && reloadForNewDeploy()) return; setErr(String(e)); }
     })();

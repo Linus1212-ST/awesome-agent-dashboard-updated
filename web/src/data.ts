@@ -978,6 +978,9 @@ export const sendAsk = async (w: { machine: string; sessionId: string; cwd: stri
 };
 // The records of a time window over every plan, for the guest copy (field.ts guestCopy)
 export const useRunsSince = (iso: string) => useCollection<Run>(`commands@since:${iso}`, where("startedAt", ">=", iso));
+// session heartbeats since a time (the Office's free sessions: live = a beat in the last 3 minutes, the bridge's rule)
+export type Beat = { id: string; sessionId?: string; machine?: string; cwd?: string; beatAt?: string };
+export const useBeatsSince = (iso: string) => useCollection<Beat>(`liveSessions@since:${iso}`, where("beatAt", ">=", iso));
 /** The galaxy theme's runs (OfficeGalaxy.tsx): one read of the runs since a time, no listener; the caller reads again
  * every few minutes, so a busy run list does not ask for 1 MB on every change. */
 export async function readRunsSince(iso: string): Promise<Run[]> {

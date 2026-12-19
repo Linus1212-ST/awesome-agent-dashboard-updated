@@ -9,6 +9,7 @@ import type { Stage } from "./stage";
 import { styleOf, type Tod } from "./styles";
 import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFloor";
 import type { RoleNow } from "./floorSim";
+import { avenuesOf, makeWalk, type FreeSess, type Hall } from "./freeWalk";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
 export type Wx = "clear" | "rain" | "snow";
@@ -18,7 +19,7 @@ type M3 = { name: string; v0: number; nv: number; i0: number; ni: number; lo: nu
 type Man = { meshes: M3[]; houses: { id: string; x: number; y: number; mesh: string }[]; robots: number[][];
   cars: { x: number; y: number; ang: number; col: string; bus: boolean }[]; cabins: { x: number; y: number; z: number; col: string }[];
   lights: [number, number, number, number, string][]; extra_slots: number[][]; rings: { plaza: number; inner: number; house: number; outer: number; half: number };
-  ferris: number[]; carousel: number[]; vbytes: number };
+  ferris: number[]; carousel: number[]; vbytes: number; hall?: Hall };
 const VW = 1280, VH = 720, INST = 24, FOV = 32 * Math.PI / 180;
 const base = "/town3d/";
 let assets: Promise<{ man: Man; bin: ArrayBuffer }> | null = null;
@@ -246,6 +247,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     return { ...c, r, th, kind, mesh: id[`car:${c.col}:${c.bus ? 1 : 0}`], sp: (c.bus ? 0.9 : 1.4) * (0.8 + 0.4 * fr(Math.sin(k * 7.3) * 99)), ph: k * 1.7 };
   });
   const robots = man.robots.map((p, k) => ({ x: p[0], y: p[1], ph: k * 2.1, r: 0.25 + 0.2 * fr(Math.sin(k * 3.1) * 77) }));
+  // sessions with no plan (freeWalk.ts): the live ones walk the sidewalks as people (the Company tower's own family,
+  // loaded the first time one walks), an ended one walks into the Free work hall (the owner, 2026-12-19)
+  const walk = man.hall ? makeWalk(avenuesOf(man.houses), man.hall) : null, WK = 0.9, LOOKS = ["PO", "Leader", "Dev", "DBA", "QA"];
+  let freeTags: Record<string, HTMLElement | null> = {}, hallTag: HTMLElement | null = null, freeLive = 0;
   // instances: one growing buffer, written in place each frame
   let IB = new Float32Array(INST * 1024), iN = 0;
   const drops = Array.from({ length: 700 }, (_, i) => ({ x: fr(Math.sin(i * 12.9898) * 43758.5) * 2 - 1, y: fr(Math.sin(i * 78.233) * 24634.6) * 2 - 1, z: fr(Math.sin(i * 3.7) * 9173.1), s: 0.7 + fr(Math.sin(i * 1.3) * 5531.7) * 0.6 }));
@@ -317,6 +322,13 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       else { const th = c.th - t * c.sp / c.r; put(c.mesh, trs(Math.cos(th) * c.r, Math.sin(th) * c.r, 0, th - Math.PI / 2)); }
     }
     for (const r of robots) { const a = t * 0.5 + r.ph, x = r.x + Math.cos(a) * r.r, y = r.y + Math.sin(a) * r.r; put(id.robot, trs(x, y, 0.04 + 0.04 * Math.sin(t * 3 + r.ph), a + Math.PI / 2 + Math.PI / 4)); }
+    if (man.hall) put(id.hall, trs(man.hall.x, man.hall.y, 0));
+    const walkAt: { id: string; x: number; y: number; z: number }[] = [];
+    if (walk) { const ws = walk.tick(dt / 1000);
+      if (ws.length && roomFile["core-bots"] !== "ok") void loadRoom("core-bots");
+      ws.forEach((w, i) => { if (roomFile["core-bots"] !== "ok") return;
+        person("core-bots|", LOOKS[w.look], w.x, w.y, 0.012, WK, w.face, poseOf("move", t, w.walked / WK, i));
+        walkAt.push({ id: w.id, x: w.x, y: w.y, z: 0.012 + WK * (RIG.height + 0.04) }); }); }
     if (view.wx !== "clear") {
       // drops keep their size on screen: a close view (a floor, a street) gets smaller drops in a smaller box round the camera
       const snow = view.wx === "snow", span = Math.min(26, view.dist * 0.7), ds = Math.max(0.12, Math.min(1, view.dist / 30)), zt = 14 * Math.max(0.3, ds);
@@ -342,6 +354,20 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
     }
+    // the walkers' tags and the hall's, in the town only; placed after the houses', never on one of them
+    const ftags: { el: HTMLElement | null; p: number[] | null }[] = walkAt.map((w) => ({ el: freeTags[w.id], p: proj([w.x, w.y, w.z]) }));
+    for (const [sid, el] of Object.entries(freeTags)) if (el && !walkAt.some((w) => w.id === sid)) el.style.visibility = "hidden";
+    if (man.hall) ftags.unshift({ el: hallTag, p: proj([man.hall.x, man.hall.y, (mesh.hall?.hi[2] ?? 1) + 0.35]) });
+    for (const { el, p } of ftags) {
+      if (!el) continue;
+      if (focus.kind !== "town" || !p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
+      let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30) { sz = [el.offsetWidth, el.offsetHeight, fno]; tagSize.set(el, sz); }
+      const w = sz[0] / cw * VW, hh = sz[1] / chh * VH; let y = p[1];
+      for (let k = 0; k < 12; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
+      placed.push([p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]);
+      el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
+      const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
+    }
     // the robots' role tags on the floor, above each head
     // workers walk free now (2026-12-19), so two can stand close: a tag that meets another is lifted above it, with a
     // lead line down to its head, never on top of another (nearest worker first)
@@ -359,6 +385,19 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
     }
     raf = requestAnimationFrame(frame);
+  };
+  /** a person (themed.py, 9 rigid parts on one skeleton): body, then each limb at its joint; a joint's place follows its
+   *  parent part's swing. prefix: the family's file ("<style>-bots|"), at (x, y) standing on zf, scale k, facing face */
+  const person = (prefix: string, role: string, x: number, y: number, zf: number, k: number, face: number, P: ReturnType<typeof poseOf>) => {
+    const c = Math.cos(face), s = Math.sin(face), dz = P.dz, w = prefix + "w:" + role + ":";
+    const at3 = (lx: number, ly: number, lz: number): V3 => [x + k * (c * lx - s * ly), y + k * (s * lx + c * ly), zf + k * lz];
+    put(id[w + "body"], trs(x, y, zf + k * dz, face, 0, k));
+    for (const [sd, sg, n] of [["L", 1, 0], ["R", -1, 1]] as const) {
+      const [sx, sy, sz] = RIG.sh, ps = at3(sx, sg * sy, sz + dz); put(id[w + "ua" + sd], trs(ps[0], ps[1], ps[2], face, P.ua[n], k));
+      const pe = at3(sx - RIG.ua * Math.sin(P.ua[n]), sg * sy, sz + dz - RIG.ua * Math.cos(P.ua[n])); put(id[w + "fa" + sd], trs(pe[0], pe[1], pe[2], face, P.fa[n], k));
+      const [hx, hy, hz] = RIG.hip, ph = at3(hx, sg * hy, hz + dz); put(id[w + "th" + sd], trs(ph[0], ph[1], ph[2], face, P.th[n], k));
+      const pk = at3(hx - RIG.th * Math.sin(P.th[n]), sg * hy, hz + dz - RIG.th * Math.cos(P.th[n])); put(id[w + "sh" + sd], trs(pk[0], pk[1], pk[2], face, P.sh[n], k));
+    }
   };
   /** the house's floor cut open: its lower storeys, its walls (the two nearest the camera cut low), the office inside */
   const SIDE: [string, number, number][] = [["S", 0, -1], ["E", 1, 0], ["N", 0, 1], ["W", -1, 0]];
@@ -387,15 +426,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const wb = id[rb + "w:" + b.role + ":body"];
       if (wb !== undefined) {
         // a person: body, then each limb at its joint; a joint's place follows its parent part's swing
-        const P = poseOf(b.state, t, b.walked, bi), c = Math.cos(b.face), s = Math.sin(b.face), dz = P.dz;
-        const at3 = (lx: number, ly: number, lz: number): V3 => [x + k * (c * lx - s * ly), y + k * (s * lx + c * ly), zf + k * lz];
-        put(wb, trs(x, y, zf + k * dz, b.face, 0, k));
-        ([["L", 1, 0], ["R", -1, 1]] as const).forEach(([sd, sg, n]) => {
-          const [sx, sy, sz] = RIG.sh, ps = at3(sx, sg * sy, sz + dz); put(id[rb + "w:" + b.role + ":ua" + sd], trs(ps[0], ps[1], ps[2], b.face, P.ua[n], k));
-          const pe = at3(sx - RIG.ua * Math.sin(P.ua[n]), sg * sy, sz + dz - RIG.ua * Math.cos(P.ua[n])); put(id[rb + "w:" + b.role + ":fa" + sd], trs(pe[0], pe[1], pe[2], b.face, P.fa[n], k));
-          const [hx, hy, hz] = RIG.hip, ph = at3(hx, sg * hy, hz + dz); put(id[rb + "w:" + b.role + ":th" + sd], trs(ph[0], ph[1], ph[2], b.face, P.th[n], k));
-          const pk = at3(hx - RIG.th * Math.sin(P.th[n]), sg * hy, hz + dz - RIG.th * Math.cos(P.th[n])); put(id[rb + "w:" + b.role + ":sh" + sd], trs(pk[0], pk[1], pk[2], b.face, P.sh[n], k));
-        });
+        const P = poseOf(b.state, t, b.walked, bi), dz = P.dz;
+        person(rb, b.role, x, y, zf, k, b.face, P);
         let top = RIG.height + 0.04 + dz;
         if (b.failed) {
           // face the camera: up axis tilted away from it by the view pitch; a slow pulse in size
@@ -512,13 +544,25 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       // check builds only (VITE_OFFICE_FAIL=Dev,QA): those roles get a failed run and no run going; empty in the shipped build
       const ff = (import.meta.env.VITE_OFFICE_FAIL ?? "").split(",").filter(Boolean); if (ff.length) r = r.map((x) => (ff.includes(x.role) ? { ...x, failed: 1, now: 0, wait: 0 } : x));
       roles = r; botTags = els; cut?.floor.set(r); },
+    /** sessions with no plan (last 24 h): live ones walk, an ended one walks into the hall; their tags and the hall's */
+    free: (list: FreeSess[], tags: Record<string, HTMLElement | null>, hall: HTMLElement | null) => { walk?.set(list); freeTags = tags; hallTag = hall; freeLive = list.filter((x) => x.live).length; },
     set: (next: TownTower[]) => { if (next.length === T.length && next.every((x, i) => x.id === T[i].id)) { T = next; H = place(); } },
+    /** the camera on a point of the town (the Office checks: a walker or the hall up close) */
+    lookAt: (x: number, y: number, dist: number, pitch = 0.6) => { goal.tx = x; goal.ty = y; goal.dist = dist; goal.pitch = pitch; },
+    /** the walkers now (the Office checks): where each is, on its block or on its way into the hall */
+    walkers: () => (walk?.walkers() ?? []).map((w) => ({ id: w.id, x: +w.x.toFixed(2), y: +w.y.toFixed(2), exit: !!w.exit })),
     /** lamps lit now, cells that had more than 8 lamps (0 expected), instances last frame: for the frame-cost check */
     stats: () => ({ lamps: lampN, lampDrop, inst: iN }),
     /** the house under a point of the view (1280 x 720 units): the nearest box the ray enters */
     hit: (vx: number, vy: number) => {
       if (focus.kind !== "town") return null;
       const { o, d } = ray(vx, vy); let best: string | null = null, bt = 1e9;
+      // the Free work hall answers as "__hall" (its own box, the lot's half size round it)
+      const boxes: [string, number[], number[]][] = man.hall && mesh.hall ? [["__hall", [man.hall.x - man.hall.lot, man.hall.y - man.hall.lot, 0], [man.hall.x + man.hall.lot, man.hall.y + man.hall.lot, mesh.hall.hi[2] + 0.4]]] : [];
+      for (const [bid, lo, hi] of boxes) { let t0 = 0, t1 = 1e9, ok = true;
+        for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-6) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; continue; }
+          let u = (lo[a] - o[a]) / d[a], w = (hi[a] - o[a]) / d[a]; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) ok = false; }
+        if (ok && t0 < bt) { bt = t0; best = bid; } }
       for (const h of H) { const m = mesh["house:" + h.style]; if (!m) continue;
         const lo = [m.lo[0] + h.x - 0.3, m.lo[1] + h.y - 0.3, 0], hi = [m.hi[0] + h.x + 0.3, m.hi[1] + h.y + 0.3, m.hi[2] + 0.4]; let t0 = 0, t1 = 1e9, ok = true;
         for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-6) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; continue; }

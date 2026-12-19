@@ -19,6 +19,9 @@ import { needsOf } from "./needs";
 import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
+import { FREE_HOURS, freeOf, freeSign, freeWords } from "./office3d/model";
+import type { FreeSess } from "./office3d/freeWalk";
+import { useBeatsSince, useRunsSince, useSessions } from "./data";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
@@ -169,7 +172,7 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
 }
 
 
-export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpenItem?: (id: string) => void }) {
+export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans: Plan[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns();
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
   const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
@@ -289,6 +292,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30000); return () => clearInterval(i); }, []);
   const now = useMemo(nowSec, [tick, live]);
   const towers = useMemo(() => towersOf(projects ?? [], plans, live ?? [], open, now), [projects, plans, live, open, now]);
+  // sessions with no plan, the last 24 hours (the owner, 2026-12-19: "B. Last 24 hours"): walkers in the town, ships in the
+  // galaxy; the reads start at the top of the hour 24 h back, so their key changes once an hour, not every tick
+  const since = useMemo(() => new Date(Math.floor((Date.now() - FREE_HOURS * 3600e3) / 3600e3) * 3600e3).toISOString(), [Math.floor(now / 3600)]);
+  const sessions = useSessions(false), beats = useBeatsSince(since), runs24 = useRunsSince(since);
+  const free = useMemo(() => freeOf(sessions ?? [], plans, runs24 ?? [], beats ?? [], now), [sessions, plans, runs24, beats, now]);
   const xp = useMemo(() => (results && steps && checks ? xpOfPlans(plans, steps, checks, results, now) : null), [plans, steps, checks, results, now]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
@@ -299,7 +307,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   if (w.at === "town" && theme === "galaxy") {
     return zoom(
       <div className="ow" data-office="town" data-theme="galaxy">
-        <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []}
+        <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
           menu={<OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
       </div>
@@ -323,7 +331,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
       <div className="ow" data-office={w.at} data-project={tower?.id} data-plan={plan?.id}>
         {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
-        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })}
+        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} free={free} onOpenSession={onOpenSession}
           menu={<OfficeMenu items={open} plans={plans} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
@@ -345,8 +353,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem }: { plans: Plan[]; onOpe
   );
 }
 
-function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town", id: "" }, link }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean;
-  menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink> }) {
+function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean;
+  menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
   // the floor's robots: their role tags sit over the live town
@@ -360,6 +368,12 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
   const pick = (id: string) => { if (!sample && !dragged.current) onPick(id, doorOf(id)); };
   const tags = useRef<Record<string, HTMLElement | null>>({});
+  // sessions with no plan: a tag per walker (live), one on the hall; a tap opens the session's card or the hall's list
+  const freeTags = useRef<Record<string, HTMLElement | null>>({}), hallTag = useRef<HTMLButtonElement | null>(null);
+  const [freeCard, setFreeCard] = useState<{ kind: "walker"; id: string } | { kind: "hall" } | null>(null);
+  const freeRef = useRef(free); freeRef.current = free;
+  const freeKey = free.map((x) => x.id + (x.live ? 1 : 0)).join(",");
+  useEffect(() => { scene.current?.free(free, freeTags.current, hallTag.current); }, [freeKey]);
   const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town3d").runTown3d>> | null>(null);
   const shape = towers.map((t) => t.id).join(",");
   const [side, setSide] = useState("North");
@@ -375,6 +389,8 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
     homeTown();
     if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id, lvRef.current.n, lvRef.current.N);
     scene.current.roles(botsRef.current?.roles ?? [], botTags.current);
+    scene.current.free(freeRef.current, freeTags.current, hallTag.current);
+    (window as unknown as { __town?: unknown }).__town = scene.current; // read by the Office checks, as the galaxy's __galaxy
     scene.current.land((k, id) => link?.current.setLanded?.(k + ":" + id));
     if (link) { link.current.anchors = (id, n, mx) => scene.current?.anchors(id, n, mx) ?? null; link.current.canvas = () => box.current?.querySelector("canvas") ?? null; }
     return scene.current;
@@ -447,7 +463,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
             : <button className="ow-chip" title="Show the whole town (zoom out)" onClick={fitTown}>Whole town</button>)}
         </div>
       )}
-      <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id) pick(id); }}>
+      <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id === "__hall") setFreeCard({ kind: "hall" }); else if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
@@ -457,6 +473,16 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
           </button>
         );
       })}
+      {!sample && free.filter((x) => x.live).map((x) => (
+        <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
+          onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
+          <i className="ow-free-dot" />{freeSign(x.id)} · {freeWords(x.t)}
+        </button>
+      ))}
+      {!sample && <button ref={hallTag} className="ow-label ow-tower-tag ow-free-tag" data-free="hall" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "hall" }); }}
+        title="Sessions with no plan that ended in the last 24 hours">
+        <i className="ow-hall-dot" />Free work hall{free.filter((x) => !x.live).length > 0 && <u className="h">{free.filter((x) => !x.live).length} ended</u>}
+      </button>}
       {bots && bots.roles.map((r) => (
         <button key={r.role} ref={(e) => { botTags.current[r.role] = e; }} className="ow-label ow-robot-tag" data-robot={r.role} style={{ visibility: "hidden" }}
           onClick={(e) => { e.stopPropagation(); bots.onRole(r.role); }} title={`${ROLE_NAME[r.role]}: open its runs`}>
@@ -464,7 +490,40 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
           {r.role === "PO" ? (r.wait ? <u className="w">{r.wait} wait</u> : null) : <>{r.now > 0 && <u className="n">▶{r.now}</u>}{r.failed > 0 && <u className="f">✕{r.failed}</u>}</>}
         </button>
       ))}
-    </EngineView></div>
+    </EngineView>
+    {freeCard && <FreeCard card={freeCard} free={free} onOpenSession={onOpenSession} onClose={() => setFreeCard(null)} />}
+    </div>
+  );
+}
+
+const agoWords = (iso: string) => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
+/** a free session's card (a walker), or the hall's list of the free sessions that ended in the last 24 hours */
+export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind: "walker"; id: string } | { kind: "hall" }; free: FreeSess[]; onOpenSession?: (id: string) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => { ref.current?.focus(); }, [card.kind, card.kind === "walker" ? card.id : ""]);
+  const open = (id: string) => (onOpenSession ? <button onClick={() => { onOpenSession(id); onClose(); }}>Open session</button> : null);
+  if (card.kind === "walker") {
+    const x = free.find((f) => f.id === card.id);
+    return (
+      <div className="ow-free-card" role="dialog" aria-label="Free session" tabIndex={-1} ref={ref} onKeyDown={(e) => e.key === "Escape" && onClose()} data-card="walker">
+        <div className="ow-panel-head"><b>{x ? freeSign(x.id) : "Session"} · {x?.live ? "at work" : "ended"}</b><button onClick={onClose}>Close</button></div>
+        {x ? <><p>{x.t}</p><p className="muted small">No plan · last active {agoWords(x.lastAt)}{x.live ? "" : " · in the Free work hall"}</p>{open(x.id)}</> : <p className="muted">This session is gone from the last 24 hours.</p>}
+      </div>
+    );
+  }
+  const ended = free.filter((f) => !f.live && (!q || f.t.toLowerCase().includes(q.toLowerCase())));
+  const n = free.filter((f) => !f.live).length;
+  return (
+    <div className="ow-free-card" role="dialog" aria-label="Free work hall" tabIndex={-1} ref={ref} onKeyDown={(e) => e.key === "Escape" && onClose()} data-card="hall">
+      <div className="ow-panel-head"><b>Free work hall · {n} ended</b><button onClick={onClose}>Close</button></div>
+      <p className="muted small">Sessions with no plan that ended in the last 24 hours, newest first. {free.filter((f) => f.live).length} at work now walk the streets.</p>
+      {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the ended sessions" />}
+      <ul className="ow-free-list">
+        {ended.map((f) => <li key={f.id}><button onClick={() => { onOpenSession?.(f.id); onClose(); }} title={f.t}><b>{freeSign(f.id)}</b> {f.t}<em>{agoWords(f.lastAt)}</em></button></li>)}
+        {ended.length === 0 && <li className="muted">{n ? "No match." : "None ended in the last 24 hours."}</li>}
+      </ul>
+    </div>
   );
 }
 

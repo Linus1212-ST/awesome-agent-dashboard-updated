@@ -94,6 +94,10 @@ for k, s in enumerate(SPEC["buildings"]):
     hx, hy = pol(R_HOUSE, ANG[k])
     used.update(hs); buf.add("house:" + s["id"], hs, Vector((hx, -hy, 0)))
     houses.append({"id": s["id"], "x": hx, "y": -hy, "mesh": "house:" + s["id"]})
+# the Free work hall (free_hall.py): its own mesh in its own space; the manifest gives its place, door and gate (engine coords)
+hall_objs = [o for o in objs if top(o).name == "root-hall"]; HX, HY = HALL_TOWN
+used.update(hall_objs); buf.add("hall", hall_objs, Vector((HX, -HY, 0)))
+HALL = {"x": HX, "y": -HY, "door": [HX + HALL_DOOR[0], -HY + HALL_DOOR[1]], "gate": [HX, 0.48], "lot": HALL_LOT}
 # moving parts, each in its pivot space
 F = (13.6, 14.8, 2.6); C = (16.6, 11.2)
 def take(names, near=None, rad=99):
@@ -132,7 +136,7 @@ buf.add("robot", [o for o in set(bpy.context.scene.collection.objects) - before 
 man = {"format": "pos f32x3, normal snorm8x4, colour unorm8x4 (sRGB, emit/8), params unorm8x4 (rough, metal, flag*60, -)", "stride": 24,
        "meshes": buf.meshes, "houses": houses, "robots": ROBOTS, "cars": CARS, "cabins": cabins,
        "lights": [[l[0], l[1], l[2], l[3], l[4]] for l in NIGHT_LIGHTS],
-       "extra_slots": [[17.4, 2.6], [-2.6, -17.4], [2.6, 17.6]], "rings": {"plaza": R_PLAZA, "inner": R_IN, "house": R_HOUSE, "outer": R_OUT, "half": H}, "ferris": list(F), "carousel": [C[0], C[1]],
+       "hall": HALL, "extra_slots": [[-2.6, -17.4], [2.6, 17.6]], "rings": {"plaza": R_PLAZA, "inner": R_IN, "house": R_HOUSE, "outer": R_OUT, "half": H}, "ferris": list(F), "carousel": [C[0], C[1]],
        "vbytes": len(buf.v), "ibytes": len(buf.i)}
 open(os.path.join(OUTD, "city.bin"), "wb").write(bytes(buf.v) + bytes(buf.i))
 json.dump(man, open(os.path.join(OUTD, "city.json"), "w"), indent=0)

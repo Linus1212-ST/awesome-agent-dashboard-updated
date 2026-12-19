@@ -21,8 +21,12 @@ import { farStarsGL } from "./farStars";
 export type GAgent = { t: string; runs: number; live: boolean; m: number };
 export type GPlan = { id: string; t: string; proj: string; projId: string; state: string; open: boolean; v: string; m: number; n: number;
   agents: GAgent[]; nAgents: number; runs: number; r1h: number; r24: number; sdone: number; held: { t: string; ago: string }[] };
-export type GData = { plans: GPlan[]; projects: { id: string; name: string }[]; window: string };
-export type GHooks = { openFloor: (projectId: string, planId: string) => void; openBuilding: (projectId: string) => void };
+// a session with no plan, the last 24 hours (the owner, 2026-12-19: "C. Walkers in the street, ships in space", "when done it
+// come to option A", read as "1. A session that ends goes to the hall"): a live one is a ship flying between the systems, an
+// ended one a comet in the Free work cloud
+export type GFree = { id: string; t: string; live: boolean; m: number };
+export type GData = { plans: GPlan[]; projects: { id: string; name: string }[]; window: string; free?: GFree[] };
+export type GHooks = { openFloor: (projectId: string, planId: string) => void; openBuilding: (projectId: string) => void; openSession?: (id: string) => void };
 
 const STATES = ["explore", "build", "verify", "remove", "optimize", "done", "closed"];
 const STC: Record<string, string> = { explore: "#9fd4ff", remove: "#ff8a7a", build: "#ffa14a", verify: "#6dffa6", optimize: "#d7b8ff", done: "#ffe08a", closed: "#9aa6b6" };
@@ -71,7 +75,8 @@ type Sys = { key: string; label: string; ph: string; base: V3; pos: V3; size: nu
   agents: number; liveN: number; held: number; runs1h: number; projId?: string; x: number; y: number; z: number; k: number; pr: number };
 type P = GPlan & { pi: number; cs: string; sh: string; seed: number; rad: number; live: boolean; kind: number; sys: Sys | null; orb: number; a0: number;
   wp: V3; x: number; y: number; z: number; r: number; sx: number; sy: number; sr: number; L: V3; glow: number; fade: number };
-type Tag = { el: HTMLButtonElement; sys?: Sys; plan?: P; far?: { x: number; y: number; z: number; r: number; ph?: string; k: number }; side: number; ly: number | null; ty?: number; lx?: number; x: number; y: number; rr: number; vis: boolean; want: boolean; lv: number; h: number; hf: number; hc: number };
+type Fr = { kind: "ship" | "cloud"; id: string; x: number; y: number; z: number; k: number };
+type Tag = { el: HTMLButtonElement; sys?: Sys; plan?: P; fr?: Fr; far?: { x: number; y: number; z: number; r: number; ph?: string; k: number }; side: number; ly: number | null; ty?: number; lx?: number; x: number; y: number; rr: number; vis: boolean; want: boolean; lv: number; h: number; hf: number; hc: number };
 
 const HTML = `
 <canvas class="gx-c" data-l="bg"></canvas><canvas class="gx-c" data-l="orb"></canvas><canvas class="gx-c" data-l="ph"></canvas>
@@ -164,6 +169,44 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   const SPD = (r: number, r0: number) => 0.35 * Math.pow(r0 / r, 2.5);
   const CODE = (name: string) => name.replace(/\(.*?\)/g, "").trim().split(/\s+/).map((w) => w[0]).join("").toUpperCase().slice(0, 4).padEnd(2, "X");
   const codeOf: Record<string, string> = {};
+  // ---------- free sessions: ships and the comet cloud ----------
+  type Ship = { f: GFree; hops: number[]; u: number; sp: number; P: V3; trail: V3[]; leave: null | { from: V3; t: number }; fr: Fr };
+  const ships = new Map<string, Ship>(); let comets: { f: GFree; r: number; inc: number; ph: number; sp: number }[] = [];
+  const cloud = { base: [0, 0, 0] as V3, pos: [0, 0, 0] as V3, fr: { kind: "cloud", id: "cloud", x: 0, y: 0, z: 0, k: 0 } as Fr };
+  const hashS = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const DUST = Array.from({ length: 140 }, (_, i) => { const a = i * 2.399, r = 4 + 14 * Math.sqrt(((i * 0.618) % 1)), h = Math.sin(i * 12.9898) * 2.2; return [Math.cos(a) * r, h, Math.sin(a) * r] as V3; });
+  let freeFirst = true;
+  function freeSet(list: GFree[]) {
+    const live = new Set(list.filter((x) => x.live).map((x) => x.id));
+    for (const f of list) if (f.live) { const sh = ships.get(f.id); if (sh) { sh.f = f; continue; }
+      const h = hashS(f.id); ships.set(f.id, { f, hops: [h % 97, (h >> 7) % 89, (h >> 13) % 83], u: ((h >> 17) % 100) / 100 * 3, sp: 0.045 + ((h >> 21) % 20) / 1000, P: [0, 0, 0], trail: [], leave: null, fr: { kind: "ship", id: f.id, x: 0, y: 0, z: 0, k: 0 } }); }
+    // an ended one flies into the cloud (on the first read the ended are there already)
+    for (const sh of ships.values()) if (!live.has(sh.f.id) && !sh.leave) { if (freeFirst) ships.delete(sh.f.id); else sh.leave = { from: [...sh.P] as V3, t: 0 }; }
+    freeFirst = false;
+    comets = list.filter((x) => !x.live).map((f) => { const h = hashS(f.id); return { f, r: 5 + (h % 1000) / 1000 * 11, inc: ((h >> 10) % 100) / 100 * 0.9 - 0.45, ph: ((h >> 3) % 628) / 100, sp: 0.05 + ((h >> 20) % 30) / 1000 }; });
+  }
+  /** a place for the cloud in the home disk, as far from every system as it gets (no hub at the centre, the owner's v2 rule) */
+  function placeCloud() { let best: V3 = [HR * 0.55, -HR * 0.06, 0], bd = -1;
+    for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, c: V3 = [Math.cos(a) * HR * 0.55, -HR * 0.06, Math.sin(a) * HR * 0.55]; const d = Math.min(...systems.map((x) => Math.hypot(...sub(x.base, c)) - x.R), 1e9); if (d > bd) { bd = d; best = c; } }
+    cloud.base = best; }
+  /** a ship's place on its way: three systems in turn, each leg an arc lifted above the disk */
+  function shipAt(sh: Ship, u: number): V3 { const n = systems.length; if (!n) return cloud.pos; const k = Math.floor(u) % 3, f = u - Math.floor(u);
+    const a = systems[sh.hops[k] % n].pos, b = systems[sh.hops[(k + 1) % 3] % n].pos, lift = 18 + (sh.hops[k] % 5) * 4, m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, (a[2] + b[2]) / 2];
+    const w = f * f * (3 - 2 * f), q = 1 - w; return [q * q * a[0] + 2 * q * w * m[0] + w * w * b[0], q * q * a[1] + 2 * q * w * m[1] + w * w * b[1], q * q * a[2] + 2 * q * w * m[2] + w * w * b[2]]; }
+  const freeSign = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
+  const freeWords = (t: string) => t.replace(/^(Continue|Answered|Asked back):\s*/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+  const agoM = (m: number) => (m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`);
+  function freeCard(fr: Fr) {
+    focus = null; sel = null; held = false; card.hidden = false;
+    if (fr.kind === "ship") { const sh = ships.get(fr.id); const f = sh?.f; if (!f) { card.hidden = true; return; }
+      card.innerHTML = `<button class="x">Close</button><p style="color:#6dffa6;letter-spacing:.06em">SHIP · NO PLAN</p><b class="t">${esc(f.t)}</b><p>${freeSign(f.id)} · at work now · last active <span>${agoM(f.m)}</span></p>${hooks.openSession ? '<p><button class="go">Open session</button></p>' : ""}`;
+      card.querySelector<HTMLElement>(".go")?.addEventListener("click", () => hooks.openSession?.(f.id)); }
+    else { const n = comets.length;
+      card.innerHTML = `<button class="x">Close</button><p style="color:#ffd34d;letter-spacing:.06em">FREE WORK CLOUD</p><b class="t">${n} ended in the last 24 hours</b><p>Sessions with no plan. A ship that ends flies in and stays as a comet. ${ships.size} ships fly now.</p>` +
+        comets.slice().sort((a, b) => a.f.m - b.f.m).map((c) => `<button class="pl" data-id="${esc(c.f.id)}" style="--pc:#ffd34d" title="${esc(c.f.t)}">${freeSign(c.f.id)} ${esc(c.f.t)} · ${agoM(c.f.m)}</button>`).join("");
+      card.querySelectorAll<HTMLElement>(".pl").forEach((b) => (b.onclick = () => hooks.openSession?.(b.dataset.id!))); flyTo(cloud.pos, 60); }
+    (card.querySelector(".x") as HTMLElement).onclick = () => { card.hidden = true; }; refresh();
+  }
   function load(d: GData) {
     data = d;
     projNames = [...new Set(d.plans.map((p) => p.proj))].sort((a, b) => d.plans.filter((p) => p.proj === b).length - d.plans.filter((p) => p.proj === a).length);
@@ -174,6 +217,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       return { ...g, pi, cs: codeOf[g.proj] + "-" + String(g.n).padStart(2, "0"), sh: short(g.t), seed: (g.n * 7.13 + pi * 1.71) % 10, rad: Math.min(1.7, 0.55 + 0.16 * Math.sqrt(+g.v || 1)),
         live: g.agents.some((a) => a.live), kind: 0, sys: null, orb: 0, a0: o?.a0 ?? 0, wp: [0, 0, 0], x: 0, y: 0, z: 0, r: 0, sx: 0, sy: 0, sr: 0, L: [0, 0, 1], glow: 0, fade: 1 } as P; });
     if (sel) sel = plans.find((p) => p.id === sel!.id) ?? null;
+    freeSet(d.free ?? []);
     panelsFill(); build();
   }
   function build() {
@@ -200,7 +244,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       plans.forEach((p) => (p.kind = SK[p.state] ?? 0));
     }
     focus = systems.find((s) => s.key === fk) ?? null;
-    buildTags(); refresh();
+    placeCloud(); buildTags(); refresh();
   }
   // ---------- panels ----------
   function panelsFill() {
@@ -247,6 +291,14 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       const c = document.createElement("button"); c.style.setProperty("--pc", PC(p.pi)); c.dataset.id = p.id;
       c.innerHTML = `<b>${p.cs}</b> ${p.state.toUpperCase()}${p.held.length ? ' <span class="al">HOLD ' + p.held.length + "</span>" : ""}<br>${esc(p.sh)}`; c.onclick = () => select(p); chips.appendChild(c);
     }
+    for (const sh of ships.values()) { const t = tag(); t.fr = sh.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#6dffa6");
+      b.innerHTML = `<span class="h"><span class="cs">${freeSign(sh.f.id)}</span><span class="ps">no plan</span><span class="lv">LIVE</span></span><span class="tt">${esc(freeWords(sh.f.t))}</span>`;
+      b.setAttribute("aria-label", `Ship ${freeSign(sh.f.id)}, a session with no plan at work: ${sh.f.t}`); b.onclick = () => freeCard(sh.fr); labels.appendChild(b); tags.push(t);
+      const c = document.createElement("button"); c.style.setProperty("--pc", "#6dffa6"); c.dataset.free = sh.f.id; c.innerHTML = `<b>${freeSign(sh.f.id)}</b> SHIP <span class="lv">LIVE</span><br>${esc(freeWords(sh.f.t))}`; c.onclick = () => freeCard(sh.fr); chips.appendChild(c); }
+    { const t = tag(); t.fr = cloud.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#ffd34d");
+      b.innerHTML = `<span class="h"><span class="cs" style="color:#ffd34d">FREE WORK</span><span class="ps">comet cloud</span><span class="vv">${comets.length}</span></span><span class="tt">${comets.length} ended in 24 h</span>`;
+      b.setAttribute("aria-label", `Free work cloud, ${comets.length} sessions with no plan ended in the last 24 hours`); b.onclick = () => freeCard(cloud.fr); labels.appendChild(b); tags.push(t);
+      const c = document.createElement("button"); c.style.setProperty("--pc", "#ffd34d"); c.dataset.free = "cloud"; c.innerHTML = `<b>FREE WORK</b> COMET CLOUD<br>${comets.length} ended in 24 h`; c.onclick = () => freeCard(cloud.fr); chips.appendChild(c); }
     for (const g of far) { if (!g.ph) continue; const t = tag(); t.far = g; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#c9d3e6");
       b.innerHTML = `<span class="h"><span class="cs">${pnum(g.ph)}</span><span class="ps">far galaxy</span></span><span class="tt">${esc(PHI[g.ph].n)}</span>`;
       b.setAttribute("aria-label", `${pnum(g.ph)} ${PHI[g.ph].n}, in a far galaxy`); b.onclick = () => flyFar(g as Far); labels.appendChild(b); tags.push(t); }
@@ -254,9 +306,9 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   }
   function measure() { for (const t of tags) { t.el.classList.remove("s", "off"); t.hf = t.el.offsetHeight; t.el.classList.add("s"); t.hc = t.el.offsetHeight; t.el.classList.remove("s"); } }
   const match = (p: P) => !query || (p.t + " " + p.cs + " " + p.proj + " " + p.state + " " + p.agents.map((a) => a.t).join(" ")).toLowerCase().includes(query);
-  const prio = (t: { plan?: P; sys?: Sys; far?: unknown }) => { if (t.far) return 10; const p = t.plan; if (!p) return 1e7 + (t.sys!.held ? 1e4 : 0) + t.sys!.list.length;
+  const prio = (t: { plan?: P; sys?: Sys; far?: unknown; fr?: Fr }) => { if (t.far) return 10; if (t.fr) return t.fr.kind === "cloud" ? 9e6 : 5e6; const p = t.plan; if (!p) return 1e7 + (t.sys!.held ? 1e4 : 0) + t.sys!.list.length;
     return (p === sel ? 1e6 : 0) + (pinned.has(p.id) ? 1e5 : 0) + (p.held.length ? 1e4 : 0) + (p.live ? 1e3 : 0) + (p.open ? 100 : 0) - Math.min(99, p.m / 1440); };
-  const wanted = (t: Tag) => { if (t.far) return farOn && !focus && !sel && mode === "all" && !query; if (t.sys) return !focus && mode !== "off"; const p = t.plan!; if (!focus) return p === sel || pinned.has(p.id); if (p.sys !== focus) return p === sel;
+  const wanted = (t: Tag) => { if (t.far) return farOn && !focus && !sel && mode === "all" && !query; if (t.fr) return !sel && mode !== "off" && (!query || (t.fr.kind === "ship" ? (ships.get(t.fr.id)?.f.t ?? "") : "free work cloud").toLowerCase().includes(query)); if (t.sys) return !focus && mode !== "off"; const p = t.plan!; if (!focus) return p === sel || pinned.has(p.id); if (p.sys !== focus) return p === sel;
     return p === sel || pinned.has(p.id) || (mode !== "off" && match(p) && !hiddenT.has(p.id) && (mode === "all" || p.held.length > 0 || p.live)); };
   const MODES = { all: "Tags: all", alerts: "Tags: alerts", off: "Tags: off" };
   const btn = (k: string) => q<HTMLButtonElement>(`.gx-ctl [data-b="${k}"]`);
@@ -271,7 +323,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       (r.querySelector(".nm") as HTMLElement).onclick = () => goPlan(p); ml.appendChild(r);
     }
     for (const t of tags) t.want = wanted(t);
-    for (const c of Array.from(chips.children) as HTMLElement[]) { let on: boolean; if (c.dataset.sys) on = !focus; else { const p = plans.find((x) => x.id === c.dataset.id)!; on = !!focus && p.sys === focus && match(p); } c.style.display = on && mode !== "off" ? "" : "none"; }
+    for (const c of Array.from(chips.children) as HTMLElement[]) { let on: boolean; if (c.dataset.sys || c.dataset.free) on = !focus; else { const p = plans.find((x) => x.id === c.dataset.id)!; on = !!focus && p.sys === focus && match(p); } c.style.display = on && mode !== "off" ? "" : "none"; }
     q<HTMLElement>(".gx-where").innerHTML = focus ? `${esc(focus.label.toUpperCase())} <span>· ${PHI[focus.ph].n}</span>` : farF ? `${pnum(farF.ph!)} <span>· ${PHI[farF.ph!].n}</span>` : over ? `SUPERCLUSTER <span>· 31 far phenomena</span>` : `GALAXY <span>· by ${view}</span>`;
     btn("status").setAttribute("aria-pressed", String(view === "status")); btn("project").setAttribute("aria-pressed", String(view === "project"));
   }
@@ -297,8 +349,8 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     shown = L.length + R.length; shortN = tags.filter((t) => t.lv === 1).length;
     let lx = Math.max(tabL(), sysL - LW - 26), rx = Math.min(freeR() - LW - 10, sysR + 26); if (rx < lx + LW + 12) { lx = tabL(); rx = freeR() - LW - 10; }
     placeColumn(L, lx, top, botL); placeColumn(R, rx, top, bot);
-    for (const t of tags) { if (!t.lv) continue; const ex = t.side < 0 ? t.lx! + LW : t.lx!, ey = t.ly! + Math.min(t.h / 2, 14), bend = ex + (t.side < 0 ? 14 : -14); const o = t.plan ?? t.sys ?? t.far!;
-      const on = o === sel || o === hl; ox.strokeStyle = on ? "#6fe7ff" : t.plan ? PC(t.plan.pi) : t.sys ? t.sys.col : "#c9d3e6"; ox.globalAlpha = on ? 1 : 0.42; ox.lineWidth = on ? 1.6 : 1;
+    for (const t of tags) { if (!t.lv) continue; const ex = t.side < 0 ? t.lx! + LW : t.lx!, ey = t.ly! + Math.min(t.h / 2, 14), bend = ex + (t.side < 0 ? 14 : -14); const o = t.plan ?? t.sys ?? t.fr ?? t.far!;
+      const on = o === sel || o === hl; ox.strokeStyle = on ? "#6fe7ff" : t.plan ? PC(t.plan.pi) : t.sys ? t.sys.col : t.fr ? (t.fr.kind === "ship" ? "#6dffa6" : "#ffd34d") : "#c9d3e6"; ox.globalAlpha = on ? 1 : 0.42; ox.lineWidth = on ? 1.6 : 1;
       const dd = Math.hypot(bend - t.x, ey - t.y) || 1, rr = t.rr + 4; ox.beginPath(); ox.moveTo(t.x + (bend - t.x) / dd * rr, t.y + (ey - t.y) / dd * rr); ox.lineTo(bend, ey); ox.lineTo(ex, ey); ox.stroke();
       ox.globalAlpha *= 0.6; ox.beginPath(); ox.arc(t.x, t.y, rr, 0, 7); ox.stroke(); t.el.classList.toggle("hl", on); }
     ox.globalAlpha = 1;
@@ -475,6 +527,8 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   }
   function pick(e: PointerEvent) {
     const r = pl.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b: { s?: Sys; p?: P } | null = null, bd = 1e9;
+    // a ship or the Free work cloud under the tap opens its card
+    { let fb: Fr | null = null, fd = 1e9; for (const f of [...[...ships.values()].map((sh) => sh.fr), cloud.fr]) { if (f.z <= 0.5) continue; const d = Math.hypot(f.x - x, f.y - y) - (f.kind === "cloud" ? Math.max(14, 16 * f.k) : 10); if (d < fd) { fd = d; fb = f; } } if (fb && fd < 12) { freeCard(fb); return; } }
     for (const s of systems) { if (s.z <= 0) continue; const d = Math.hypot(s.x - x, s.y - y) - Math.max(14, s.pr * 1.5); if (d < bd) { bd = d; b = { s }; } }
     for (const p of plans) { if (!p.sys || p.z <= 0 || p.r < 2) continue; const d = Math.hypot(p.x - x, p.y - y) - Math.max(6, p.r); if (d < bd + 8) { bd = d; b = { p }; } }
     if (b && bd < 18) { if (b.p) select(b.p); else if (b.s !== focus) fly(b.s!); else sysCard(b.s!); return; }
@@ -485,10 +539,36 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   const beamAxis = (s: Sys, t: number): V3 => { const sp = nrm([Math.sin(0.4), Math.cos(0.4), 0]); const m0 = nrm(crs(sp, [0, 0, 1])); const m1 = crs(sp, m0); const a = t * 2.6 + s.size;
     const bv = add(mul(sp, Math.cos(0.9)), mul(add(mul(m0, Math.cos(a)), mul(m1, Math.sin(a))), Math.sin(0.9))); return [dot(bv, rt), dot(bv, up), -dot(bv, fw)]; };
   const ringPath = (s: Sys, r: number, fn: (w: [number, number, number, number], i: number) => void) => { for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2; fn(proj(add(s.pos, [Math.cos(a) * r, 0, Math.sin(a) * r])), i); } };
+  /** the Free work cloud (dust and comets, tails away from its centre) and the ships with their trails */
+  function drawFree(t: number, dt: number) {
+    const cp = proj(cloud.pos); cloud.fr.x = cp[0]; cloud.fr.y = cp[1]; cloud.fr.z = cp[2]; cloud.fr.k = cp[3];
+    if (cp[2] > 0.5) {
+      fxc.fillStyle = "rgba(255,211,77,.22)"; for (const d of DUST) { const q2 = proj(add(cloud.pos, d)); if (q2[2] > 0.5) fxc.fillRect(q2[0], q2[1], 1.4, 1.4); }
+      const g = fxc.createRadialGradient(cp[0], cp[1], 0, cp[0], cp[1], Math.max(10, 14 * cp[3])); g.addColorStop(0, "rgba(255,226,140,.35)"); g.addColorStop(1, "rgba(255,226,140,0)"); fxc.fillStyle = g; fxc.beginPath(); fxc.arc(cp[0], cp[1], Math.max(10, 14 * cp[3]), 0, 7); fxc.fill();
+      for (const c of comets) { const a = c.ph + (paused ? 0 : t * c.sp), P0 = add(cloud.pos, [Math.cos(a) * c.r, Math.sin(a) * c.r * c.inc, Math.sin(a) * c.r]); const hq = proj(P0); if (hq[2] <= 0.5) continue;
+        const tl = proj(add(P0, mul(nrm(sub(P0, cloud.pos)), 3.2))); const gr = fxc.createLinearGradient(hq[0], hq[1], tl[0], tl[1]); gr.addColorStop(0, "rgba(220,240,255,.85)"); gr.addColorStop(1, "rgba(160,200,255,0)");
+        fxc.strokeStyle = gr; fxc.lineWidth = Math.max(1.2, 0.5 * hq[3]); fxc.beginPath(); fxc.moveTo(hq[0], hq[1]); fxc.lineTo(tl[0], tl[1]); fxc.stroke();
+        fxc.fillStyle = "#f4fbff"; fxc.shadowColor = "#bfe6ff"; fxc.shadowBlur = 6; fxc.beginPath(); fxc.arc(hq[0], hq[1], Math.max(1.6, 0.35 * hq[3]), 0, 7); fxc.fill(); fxc.shadowBlur = 0; }
+    }
+    for (const sh of [...ships.values()]) {
+      let P0: V3, ahead: V3;
+      if (sh.leave) { sh.leave.t += dt / 5; const w = Math.min(1, sh.leave.t), e = w * w * (3 - 2 * w); P0 = add(mul(sh.leave.from, 1 - e), mul(cloud.pos, e)); ahead = cloud.pos;
+        if (w >= 1) { ships.delete(sh.f.id); buildTags(); refresh(); continue; } }
+      else { if (!paused) sh.u += dt * sh.sp; P0 = shipAt(sh, sh.u); ahead = shipAt(sh, sh.u + 0.01); }
+      sh.P = P0; sh.trail.push(P0); if (sh.trail.length > 28) sh.trail.shift();
+      const pq = proj(P0); sh.fr.x = pq[0]; sh.fr.y = pq[1]; sh.fr.z = pq[2]; sh.fr.k = pq[3]; if (pq[2] <= 0.5) continue;
+      fxc.lineWidth = 1.4; for (let i = 1; i < sh.trail.length; i++) { const a = proj(sh.trail[i - 1]), b = proj(sh.trail[i]); if (a[2] <= 0.5 || b[2] <= 0.5) continue; fxc.strokeStyle = `rgba(109,255,166,${0.5 * i / sh.trail.length})`; fxc.beginPath(); fxc.moveTo(a[0], a[1]); fxc.lineTo(b[0], b[1]); fxc.stroke(); }
+      const aq = proj(ahead), ang = Math.atan2(aq[1] - pq[1], aq[0] - pq[0]), sz = Math.max(8, Math.min(18, 1.6 * pq[3]));
+      fxc.save(); fxc.translate(pq[0], pq[1]); fxc.rotate(ang); fxc.shadowColor = "#6dffa6"; fxc.shadowBlur = 10;
+      fxc.fillStyle = "#e9fff2"; fxc.beginPath(); fxc.moveTo(sz, 0); fxc.lineTo(-sz * 0.7, -sz * 0.55); fxc.lineTo(-sz * 0.35, 0); fxc.lineTo(-sz * 0.7, sz * 0.55); fxc.closePath(); fxc.fill();
+      fxc.fillStyle = "#6dffa6"; fxc.beginPath(); fxc.arc(-sz * 0.45, 0, sz * 0.22 * (1 + 0.25 * Math.sin(t * 18)), 0, 7); fxc.fill(); fxc.restore();
+    }
+  }
   function frame(now: number) {
     if (gone) return;
     const dt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now; if (!paused && !hover && !sel) simT += dt; const t = RM ? 20 : now / 1000; if (!paused && !sel) GA += dt * 0.004;
     for (const s of systems) { const c = Math.cos(GA), sn = Math.sin(GA); s.pos = [s.base[0] * c - s.base[2] * sn, s.base[1], s.base[0] * sn + s.base[2] * c]; }
+    { const c = Math.cos(GA), sn = Math.sin(GA), b = cloud.base; cloud.pos = [b[0] * c - b[2] * sn, b[1], b[0] * sn + b[2] * c]; }
     // move (Drone): arrows rise, fall and turn; W A S D fly level with the disk; R F tilt; holding a move key speeds up (x3 after 1.4 s), Shift x4
     const K = (p: string, n: string) => (keys.has(p) ? 1 : 0) - (keys.has(n) ? 1 : 0);
     const tr = K("arrowleft", "arrowright") - ax.lx, tl = K("r", "f");
@@ -541,6 +621,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     for (const p of plans) { if (!p.sys || p.r < 3 || p.z <= 0.5) continue; const n = Math.min(40, Math.ceil(p.runs / 5)); fxc.fillStyle = `rgba(160,220,255,${0.3 * p.fade})`;
       for (let i = 0; i < n; i++) { const ra = i * 2.399 + t * (0.25 + (i % 5) * 0.05), rr = p.r * (1.5 + (i % 7) * 0.13); fxc.fillRect(p.x + Math.cos(ra) * rr, p.y + Math.sin(ra) * rr * 0.45, 1.6, 1.6); }
       if (p.r1h) { fxc.fillStyle = "#bff6ff"; fxc.shadowColor = "#6fe7ff"; fxc.shadowBlur = 8; for (let i = 0; i < Math.min(12, p.r1h * 2); i++) { const ra = i * 1.7 + t * 2.2, rr = p.r * (1.35 + (i % 3) * 0.2); fxc.fillRect(p.x + Math.cos(ra) * rr - 1.5, p.y + Math.sin(ra) * rr * 0.45 - 1.5, 3, 3); } fxc.shadowBlur = 0; } }
+    drawFree(t, dt);
     (window as unknown as { __gxRing: number }).__gxRing = 0;
     if (focus && focus.z > 0) { fxc.font = "600 13px Bahnschrift, Tahoma, sans-serif"; fxc.textAlign = "center"; const box: number[][] = [];
       focus.rings.forEach((rg, i) => { let lo: number[] | null = null; ringPath(focus!, rg.r, (w) => { if (w[2] > 0 && (!lo || (i % 2 ? w[0] < lo[0] : w[0] > lo[0]))) lo = w; }); if (!lo) return; const L0 = lo as number[];
@@ -548,6 +629,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
         const hit = () => box.some((b) => x < b[0] + b[2] + 2 && b[0] < x + wd + 2 && y < b[1] + 19 && b[1] < y + 19); while (hit() && k2 < 40) { k2++; y = L0[1] - 8 + (k2 % 2 ? 1 : -1) * Math.ceil(k2 / 2) * 20; } box.push([x, y, wd]);
         fxc.fillStyle = "rgba(2,8,20,.85)"; fxc.fillRect(x, y, wd, 17); fxc.fillStyle = col; fxc.fillText(tx, x + wd / 2, y + 13); }); fxc.textAlign = "left"; }
     for (const tg of tags) { if (tg.sys) { tg.x = tg.sys.x; tg.y = tg.sys.y; tg.rr = Math.max(10, tg.sys.pr * 1.3); tg.vis = tg.sys.z > 0 && tg.sys.x > -50 && tg.sys.x < W + 50 && tg.sys.y > -50 && tg.sys.y < H + 50; }
+      else if (tg.fr) { const f = tg.fr; tg.x = f.x; tg.y = f.y; tg.rr = f.kind === "cloud" ? Math.max(14, 16 * f.k) : 8; tg.vis = f.z > 0.5 && f.x > -50 && f.x < W + 50 && f.y > -50 && f.y < H + 50; }
       else if (tg.far) { const g = tg.far; tg.x = g.x; tg.y = g.y; tg.rr = Math.max(8, g.r * 0.3 * g.k); tg.vis = farOn && g.z > 1 && g.x > 0 && g.x < W && g.y > 0 && g.y < H; }
       else { const p = tg.plan!; tg.x = p.x; tg.y = p.y; tg.rr = p.r * (p.kind === 3 ? 1.5 : 1.1); tg.vis = !!p.sys && p.z > 0.5 && p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50; } }
     layoutTags(cx(), sysL, sysR);
@@ -570,6 +652,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     fly: (k: string) => { const s = systems.find((x) => x.key === k); if (s) fly(s); },
     select: (id: string) => { const p = plans.find((x) => x.id === id); if (p) select(p); },
     farStats: () => FST.stats,
+    free: () => ({ ships: [...ships.values()].map((s) => ({ id: s.f.id, x: Math.round(s.fr.x), y: Math.round(s.fr.y), leaving: !!s.leave })), comets: comets.length, cloud: [Math.round(cloud.fr.x), Math.round(cloud.fr.y), Math.round(cloud.fr.z)] }),
     setView, galaxy, flyFar: (id: string) => { const g = far.find((x) => x.ph === id); if (g) flyFar(g); },
   };
 }

@@ -207,3 +207,16 @@
 
 /* a worker tag lifted above another (free walk, 2026-12-19) keeps a lead line down to its head */
 .ow-robot-tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--lead, 0px); background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 3px rgba(0, 0, 0, 0.35); transform: translateX(-1px); pointer-events: none; }
+/* sessions with no plan (2026-12-19): walker tags with a green dot, the hall's tag with a gold dot; the card lies on the town */
+.ow-free-dot { background: #1d8f4e; box-shadow: 0 0 0 2px rgba(29, 143, 78, 0.25); }
+.ow-hall-dot { background: #e0a400; }
+.ow-label u.h { background: #6b5a1e; }
+.ow-free-card { position: absolute; right: 12px; top: 64px; z-index: 40; width: min(460px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto;
+  background: var(--card); color: var(--fg); border: 2px solid var(--ow-line); border-radius: 16px; padding: 0.5rem 0.75rem; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.ow-free-card .muted { color: var(--muted); }
+.ow-free-card button { font-size: 0.9rem; padding: 0.15rem 0.8rem; border-radius: 12px; }
+.ow-free-q { width: 100%; box-sizing: border-box; margin: 0.3rem 0; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 0.3rem 0.6rem; font: inherit; }
+.ow-free-list { list-style: none; margin: 0; padding: 0; }
+.ow-free-list li { margin: 0.25rem 0; }
+.ow-free-list li button { display: block; width: 100%; text-align: left; border-radius: 10px; padding: 0.35rem 0.6rem; white-space: normal; }
+.ow-free-list li em { display: block; font-style: normal; color: var(--muted); font-size: 0.85em; }

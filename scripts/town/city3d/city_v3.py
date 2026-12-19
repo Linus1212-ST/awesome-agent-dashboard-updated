@@ -7,10 +7,11 @@
 # Run: blender -b -P city_v3.py -- <town scripts dir> <spec.json> <out dir>
 import sys, os, math
 argv = sys.argv[sys.argv.index("--") + 1:]
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__)); HALL_SRC = open(os.path.join(HERE, "free_hall.py"), encoding="utf-8").read()   # read before ring_preview resets HERE
 src = open(os.path.join(HERE, "ring_preview.py"), encoding="utf-8").read().split("# ---------- the scene ----------")[0]
 exec(src)
 import bpy
+exec(HALL_SRC)   # the Free work hall (sessions with no plan)
 from mathutils import Vector
 
 R_PLAZA, R_IN, R_HOUSE, R_OUT, H = 4.0, 4.8, 9.6, 14.6, 19.0
@@ -168,6 +169,8 @@ def build_v3(night):
         busy = [(9.3, -H, H, -9.6), (9.6, 11.9, 15.9, 15.9), (-2.0, -H, 1.8, -15.4), (-15.2, 11.4, -10.2, 15.0)]
         if any(a0 < x < a1 and b0 < y < b1 for a0, b0, a1, b1 in busy): continue
         tree(x, y, rnd.uniform(0.9, 1.4), k)
+    clear_lot(); free_hall(night, mat)   # after the meadow trees: the hall's lot is cleared, the other trees keep their sizes
+    if night: hx, hy = HALL_TOWN; plight(hx, hy, 0.6, 40, "#ffd88a")
     return sc
 
 def shoot_at(sc, name, scale, turn_deg):

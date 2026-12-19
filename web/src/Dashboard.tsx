@@ -158,6 +158,8 @@ export function Dashboard() {
   const personal = view === "personal";
   const [openTab, setTab] = useState<TabId>(linkTab ?? viewFirstTab(view, settings.startTab));
   const switchView = (v: View, to?: TabId) => { setView(v); saveView(v); setTab((t) => to ?? (viewOf(t, v) === v ? t : viewFirstTab(v, settings.startTab))); };
+  // the Office's free sessions (walkers, the hall, ships, comets) open their session in the Sessions tab
+  const openSessionTab = (id: string) => { void openSession(id).then((ok) => { if (ok) setTab("sessions"); }); };
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
   const tab = split.tab;
@@ -564,7 +566,7 @@ export function Dashboard() {
         )}
       </aside>
       <SplitOffice mode={split.mode} onMode={split.setMode} onFull={split.toggleFull}>
-        <OfficeTab plans={plans ?? []} onOpenItem={openItem} bridges={bridges} nowOnly />
+        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly />
       </SplitOffice>
       <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
@@ -606,7 +608,7 @@ export function Dashboard() {
             <ul className="list"><MoreRow pager={moreRuns} what="runs" /></ul>
           </>
         ) : tab === "office" ? (
-          <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onPickPlan={setPickedPlan} bridges={bridges} />
+          <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onOpenSession={openSessionTab} onPickPlan={setPickedPlan} bridges={bridges} />
         ) : tab === "plans" ? (
           plan ? (
             <>
