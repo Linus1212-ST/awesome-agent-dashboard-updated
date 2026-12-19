@@ -125,10 +125,48 @@ export type InboxItem = {
   // F12 (bridge inbox.py result / withdraw): one result per plan step, later ones edit it (earlier ones kept here, oldest
   // first); a session withdrew its moot question, with the reason
   version?: number; editedAt?: string;
-  versions?: { n: number; title: string; text: string; files: string[]; status: string; at: string;
-    answer: { choice: string; text: string; at: string } | null }[];
+  // cards written before 2026-12-19 carried their earlier versions here; the bridge moves them to their own records
+  versions?: null;
   withdrawn?: { at: string; reason: string; by: string };
 };
+
+// A result card's earlier versions, each in its own records (bridge resultversions.py; the owner, 2026-12-19: "Log
+// list, 5 per page", note "use the list but only load title, the body will load only when clicked"): the log row is
+// read 5 at a time, newest first; its work only when the row is opened.
+export type VersionHead = { id: string; itemId: string; n: number; at: string; title: string; status: string;
+  verdict?: string | null; answer: { choice: string; text: string; at: string } | null };
+export type VersionBody = { id: string; itemId: string; n: number; text: string; files?: string[] | null;
+  changes?: { file: string; changed: string; check: string }[] | null };
+export const VERSION_PAGE = 5;
+export function useVersionLog(itemId: string, version: number) {
+  const [rows, setRows] = useState<VersionHead[]>([]);
+  const [last, setLast] = useState<QueryDocumentSnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(version <= 1);
+  const asked = useRef(0);
+  const read = (from: QueryDocumentSnapshot | null, keep: VersionHead[]) => {
+    const ask = ++asked.current;
+    setLoading(true);
+    const q = query(collection(db, "inboxVersions"), where("itemId", "==", itemId), orderBy("n", "desc"),
+      ...(from ? [startAfter(from)] : []), limit(VERSION_PAGE));
+    getDocs(q).then((s) => {
+      if (ask !== asked.current) return; // a newer edit of the card started over
+      setRows([...keep, ...s.docs.map((d) => d.data() as VersionHead)]);
+      setLast(s.docs[s.docs.length - 1] ?? from);
+      setDone(s.docs.length < VERSION_PAGE);
+      setLoading(false);
+    }, () => ask === asked.current && setLoading(false));
+  };
+  // a new version of the card: the log starts again from its newest page
+  useEffect(() => {
+    setRows([]); setLast(null); setDone(version <= 1);
+    if (version > 1) read(null, []);
+  }, [itemId, version]);
+  const more = () => { if (!loading && !done) read(last, rows); };
+  return { rows, more, loading, done };
+}
+export const readVersionBody = (id: string) =>
+  getDoc(doc(db, "inboxVersionBodies", id)).then((s) => (s.exists() ? (s.data() as VersionBody) : null));
 
 // Every option of a plan question carries one (the owner's words, 2026-11-03: "every choose will have an example").
 export type Bench = { name: string; before: string; after: string; measured: boolean; source?: string };

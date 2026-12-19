@@ -3,7 +3,7 @@ import { announce } from "./announce";
 import { useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PcText } from "./FileView";
-import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, setTemp, tempGroup, type InboxItem, type Plan, type Session } from "./data";
+import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, setTemp, tempGroup, readVersionBody, useVersionLog, VERSION_PAGE, type InboxItem, type Plan, type Session, type VersionBody, type VersionHead } from "./data";
 import { MissedLine } from "./Missed";
 import { relPath, tmpFolderOf, versionFolderOf } from "./planCheck";
 import { dotState, isSaved, nextTodo, step, swipeDir } from "./phone";
@@ -14,7 +14,7 @@ import { MoreMenu } from "./MoreMenu";
 import { fileName, openFile } from "./FileView";
 import { Section } from "./Section";
 import { colourCode } from "./codeColour";
-import { tm, ago } from "./fmt";
+import { tm, ago, dd } from "./fmt";
 import { PHASES, phaseName, phaseOf, type Phase } from "./phases";
 
 const KIND = { question: "Question", suggestion: "Suggestion", result: "Result to review", approval: "Approval" };
@@ -152,9 +152,78 @@ function PlainReviewQuestions({ item, items }: { item: InboxItem; items: InboxIt
     </Section>
   );
 }
+// Done carries the card's versions (the owner, 2026-12-19: "the inbox message need a versioning in the done session too,
+// the result need to visible so user can check the log like the history but do pagination to optimize the load"):
+// the newest text, then History, a log of the earlier versions, newest first, 5 a page; a row reads its title only, and
+// its work when opened ("use the list but only load title, the body will load only when clicked").
 function ResultWork({ item }: { item: InboxItem }) {
-  if (!item.text.trim()) return null;
-  return <Section id="inbox.result.done" title="Done"><Md text={item.text} cwd={item.cwd} /></Section>;
+  const v = item.version ?? 1;
+  if (!item.text.trim() && v <= 1) return null;
+  return (
+    <Section id="inbox.result.done" title="Done" extra={v > 1 ? `v${v} · ${v - 1} earlier` : undefined}>
+      {item.text.trim() && <Md text={item.text} cwd={item.cwd} />}
+      {v > 1 && (
+        <Section id="inbox.result.history" title="History" extra={v - 1} open={false}>
+          <VersionLog item={item} version={v} />
+        </Section>
+      )}
+    </Section>
+  );
+}
+function VersionLog({ item, version }: { item: InboxItem; version: number }) {
+  const log = useVersionLog(item.id, version);
+  // the end row is a button (keys and taps) and never loads by itself: one look reads one page of 5 (the owner,
+  // 2026-12-19: "do pagination to optimize the load"); an on-screen auto load read page 2 at once on a short list
+  const oldest = log.rows[log.rows.length - 1]?.n ?? version;
+  return (
+    <ol className="small version-log" data-result-versions>
+      {log.rows.map((r) => <VersionRow key={r.id} r={r} cwd={item.cwd} />)}
+      {log.done ? (
+        <li className="muted small" data-log-end style={{ listStyle: "none" }}>
+          {log.rows.length === 0 ? (log.loading ? "loading" : "no earlier version kept")
+            : oldest > 1 ? `v1 to v${oldest - 1} not kept (cards kept 20 before 2026-12-19)` : "v1 is the first"}
+        </li>
+      ) : (
+        <li className="more-row" style={{ listStyle: "none" }}>
+          <button className="load-more-btn" disabled={log.loading} onClick={log.more}>
+            {log.loading ? "loading" : `Load ${VERSION_PAGE} older`}
+          </button>
+        </li>
+      )}
+    </ol>
+  );
+}
+function VersionRow({ r, cwd }: { r: VersionHead; cwd: string }) {
+  const [body, setBody] = useState<VersionBody | null | undefined>(undefined);
+  const [asked, setAsked] = useState(false);
+  return (
+    <li>
+      <details onToggle={(e) => {
+        if (!(e.currentTarget as HTMLDetailsElement).open || asked) return;
+        setAsked(true);
+        readVersionBody(r.id).then(setBody, () => setBody(null));
+      }}>
+        <summary>
+          v{r.n} · {dd(r.at)} {tm(r.at)} · {r.title}
+          {r.answer && <> · your review: <b>{r.answer.choice || "Reviewed"}</b></>}
+        </summary>
+        {/* the row shows the title and your pick only; your note opens with the work (the owner, 2026-12-19: "only load title") */}
+        {asked && r.answer?.text && <p className="small"><b>Your note:</b> {r.answer.text}</p>}
+        {!asked ? null : body === undefined ? <p className="muted">loading</p> : body === null ? <p className="muted">this version's work is not found</p> : (
+          <>
+            {body.text?.trim() ? <Md text={body.text} cwd={cwd} /> : <p className="muted">no text</p>}
+            {(body.files?.length ?? 0) > 0 && (
+              <ul className="small">
+                {body.files!.map((f) => (
+                  <li key={f}><code className="file-link" role="button" title={f} onClick={() => openFile(f, cwd)}>{fileName(f)}</code></li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </details>
+    </li>
+  );
 }
 // The exact work of a result, folded (the owner, 2026-11-28: "another default collapsed section is "quote" which show
 // me exactly the part of the work ... quote what changed inside what file, sort by file and is sub collapsed
@@ -730,23 +799,6 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
 
       {item.kind === "result" && <QuoteWork item={item} />}
 
-      {(item.versions?.length ?? 0) > 0 && (
-        <Section id="inbox.versions" title="Earlier versions" extra={item.versions!.length}>
-          <ol className="small" data-result-versions>
-            {[...item.versions!].reverse().map((v) => (
-              <li key={v.n}>
-                <details>
-                  <summary>
-                    v{v.n} · {tm(v.at)} · {v.title}
-                    {v.answer && <> · your review: <b>{v.answer.choice || "Reviewed"}</b>{v.answer.text ? `, "${v.answer.text}"` : ""}</>}
-                  </summary>
-                  <Md text={v.text} cwd={item.cwd} />
-                </details>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      )}
 
       {!phone && questions}
 

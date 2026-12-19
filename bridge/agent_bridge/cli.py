@@ -311,6 +311,22 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} snapshot {line}", flush=True)
         except Exception as e:
             print(f"snapshot backfill failed: {e}", flush=True)
+        def move_versions() -> None:
+            """Result cards written before 2026-12-19 carry their versions inside: each to its own records, once. In a
+            thread: the first move of the owner's data (634 versions, 170 cards) took minutes on a copy of it, and an
+            edit meanwhile moves its own card first (inbox.py result), so nothing waits on it."""
+            try:
+                from .resultversions import move_all
+
+                got = move_all(store)
+                if got["cards"]:
+                    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} result versions: {got['versions']} moved out of {got['cards']} cards", flush=True)
+            except Exception as e:  # noqa: BLE001: the bridge goes on; the next start or the next edit moves them
+                print(f"result versions not moved: {e}", flush=True)
+
+        import threading
+
+        threading.Thread(target=move_versions, name="result-versions", daemon=True).start()
         if cfg.files_url:
             from .files import Files, firebase_verifier, serve
 

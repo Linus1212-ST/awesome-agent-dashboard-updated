@@ -3,7 +3,9 @@
     { "collectionGroup": "commands", "queryScope": "COLLECTION", "fields": [
       { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" } ] },
     { "collectionGroup": "inbox", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" } ] }
+      { "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" } ] },
+    { "collectionGroup": "inboxVersions", "queryScope": "COLLECTION", "fields": [
+      { "fieldPath": "itemId", "order": "ASCENDING" }, { "fieldPath": "n", "order": "DESCENDING" } ] }
   ],
   "fieldOverrides": []
 }

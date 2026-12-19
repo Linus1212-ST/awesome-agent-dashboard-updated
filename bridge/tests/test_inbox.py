@@ -1,4 +1,5 @@
 import json
+from agent_bridge import resultversions as rv
 import subprocess
 from datetime import datetime, timedelta, timezone
 
@@ -574,7 +575,7 @@ def test_result_keeps_per_file_change_lines():
     rid2, n2 = inbox.result("r", "done 2", [], edit_of=rid,
                             changes=[{"file": "K:/a/y.py", "changed": "c", "check": "k"}])
     item = store.get(f"inbox/{rid}")
-    assert rid2 == rid and n2 == 2 and item["files"] == ["K:/a/y.py"] and item["versions"][-1]["changes"] == rows
+    assert rid2 == rid and n2 == 2 and item["files"] == ["K:/a/y.py"] and rv.body(store, rid, 1)["changes"] == rows
     # a row missing a line is refused; a file with no row is named
     for bad in ([{"file": "K:/a/x.py", "changed": "c"}], ["x"]):
         try:
@@ -643,7 +644,7 @@ def test_result_report_is_checked_and_its_header_measured_from_the_run():
     # an edit keeps the earlier report in its version; a step report keeps the posted report
     ib.result("r2", "done 2", edit_of=rid, result_report={**REPORT, "status": "Failed"})
     item = store.get(f"inbox/{rid}")
-    assert item["report"]["status"] == "Failed" and item["versions"][-1]["report"]["status"] == "Completed"
+    assert item["report"]["status"] == "Failed" and rv.body(store, item["id"], item["version"] - 1)["report"]["status"] == "Completed"
 
 
 def test_review_questions_sit_in_the_review_and_their_answers_go_once():
@@ -709,7 +710,7 @@ def test_written_parts_are_read_from_the_file_and_required_for_writing(tmp_path)
     assert store.get(f"inbox/{rid}")["written"] == got
     ib.result("r2", "done 2", edit_of=rid)
     item = store.get(f"inbox/{rid}")
-    assert item["written"] == [] and item["versions"][-1]["written"] == got
+    assert item["written"] == [] and rv.body(store, item["id"], item["version"] - 1)["written"] == got
 
 
 def test_send_now_sends_a_held_review_note_alone():

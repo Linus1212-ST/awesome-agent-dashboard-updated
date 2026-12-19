@@ -743,7 +743,7 @@ def clean_changes(changes: list[dict] | None) -> list[dict]:
 # names each part it wrote (title, file, first and last line) and the bridge reads the text from the file, so the card
 # always holds the writing itself. A result that changes a file of WRITTEN_KINDS and names no part of it is refused.
 WRITTEN_KINDS = (".md", ".txt")
-WRITTEN_MAX = 20000  # characters per result, all parts together (a card keeps 20 versions); over it is refused, never cut
+WRITTEN_MAX = 20000  # characters per result, all parts together (earlier versions live in their own records, resultversions.py); over it is refused, never cut
 
 
 # The lists a question asks the owner to approve (the owner, 2026-12-07: "sửa luôn dashboard để câu hỏi cần duyệt như
@@ -1710,15 +1710,17 @@ class Inbox:
         at = now_iso()
         keep = ("title", "text", "files", "changes", "written", "report", "status", "verdict", "answer", "sessionId", "deliveredAt",
                 "deliveredVia")
-        versions = list(old.get("versions") or []) + [
-            {**{k: old.get(k) for k in keep}, "at": old.get("editedAt") or old.get("createdAt"), "n": int(old.get("version") or 1)}]
-        n = len(versions) + 1
+        # each earlier version in its own records, the card keeps only the newest (resultversions.py, 2026-12-19)
+        from . import resultversions
+        was = resultversions.move_out(self.store, old)
+        resultversions.save(self.store, old["id"], {**{k: old.get(k) for k in keep}, "at": old.get("editedAt") or old.get("createdAt"), "n": was})
+        n = was + 1
         ex.pop("route", None)
         self.store.update(f"inbox/{old['id']}", {
             **ex, "title": redact(title, 200), "text": redact(text, 4000), "files": [redact(f, 300) for f in files or []],
             "status": "open", "verdict": None, "answer": None, "deliveredAt": None, "deliveredVia": None, "commandId": None, "waitReason": None,
             "sendNow": False, "error": None, "sessionId": self.session_id, "machine": self.machine, "cwd": self.cwd, "editedAt": at,
-            "version": n, "versions": versions[-20:]})
+            "version": n, "versions": None})
         if plan_id:
             self.store.update(f"plans/{plan_id}", {"updatedAt": at})
         if self.push is not None:

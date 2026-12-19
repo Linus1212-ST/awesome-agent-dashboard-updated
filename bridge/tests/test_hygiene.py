@@ -1,6 +1,7 @@
 """F12 inbox hygiene (plan bf73af63; the owner's picks 2026-11-19 "Start F12, build now", "Same plan step"): one result
 per item, later ones edit it; a session withdraws a moot question."""
 from test_inbox import FakeStore, make, owner_answers
+from agent_bridge import resultversions as rv
 
 
 def results(store):
@@ -16,10 +17,10 @@ def test_second_result_on_a_plan_step_edits_not_adds():
     assert (i2, n1, n2) == (i1, 1, 2) and len(results(store)) == 1
     item = store.get(f"inbox/{i1}")
     assert item["title"] == "Step done: F1" and item["text"] == "v2 text" and item["status"] == "open" and item["answer"] is None
-    v = item["versions"][0]
-    assert v["n"] == 1 and v["title"] == "F1 built" and v["answer"]["text"] == "commit push and restart" and v["files"] == ["x.png"]
+    v, b = rv.heads(store, i1)[0], rv.body(store, i1, 1)
+    assert item["versions"] is None and v["n"] == 1 and v["title"] == "F1 built" and v["answer"]["text"] == "commit push and restart" and b["files"] == ["x.png"]
     i3, n3 = a.result("third", "v3", plan_id="P", step_id="F1")
-    assert (i3, n3) == (i1, 3) and [x["n"] for x in store.get(f"inbox/{i1}")["versions"]] == [1, 2]
+    assert (i3, n3) == (i1, 3) and [x["n"] for x in rv.heads(store, i1)] == [2, 1] and store.get(f"inbox/{i1}")["version"] == 3
 
 
 def test_other_step_or_no_step_is_a_new_card_and_edit_of_edits():
@@ -66,3 +67,19 @@ def test_the_plan_holder_withdraws_after_a_handoff():
     store.put_many({"plans/P": {"id": "P", "sessionId": "new"}})
     q = old.post("question", "Q", "t", [{"label": "A", "differs": "d", "example": {"type": "text", "draft": "x"}}], extra={"planId": "P"})
     assert make(store, "new").withdraw(q, "moot after the handoff") == ""
+
+
+def test_old_card_versions_move_to_own_records_and_stuck_numbers_are_fixed():
+    """Cards written before 2026-12-19 kept their last 20 versions inside, and the numbers stuck at the cap (several
+    rows "v22", card "v22"): each moves to its own records, numbered again in order, the card gets the next number."""
+    store = FakeStore()
+    old = [{"n": n, "title": f"t{n}", "text": f"x{n}", "at": f"2026-12-0{1 + i % 9}"} for i, n in enumerate([*range(14, 22), *[22] * 12])]  # as card 107376e0
+    store.put_many({"inbox/c1": {"id": "c1", "kind": "result", "title": "now", "text": "now", "version": 22, "versions": old}})
+    got = rv.move_all(store)
+    card = store.get("inbox/c1")
+    assert got == {"cards": 1, "versions": 20} and card["versions"] is None and card["version"] == 34
+    assert [h["n"] for h in rv.heads(store, "c1")] == list(range(33, 13, -1)) and rv.body(store, "c1", 33)["text"] == "x22"
+    assert rv.move_all(store) == {"cards": 0, "versions": 0}  # once
+    ib = make(store)
+    _, n = ib.result("next", "y", edit_of="c1")
+    assert n == 35 and rv.body(store, "c1", 34)["text"] == "now"

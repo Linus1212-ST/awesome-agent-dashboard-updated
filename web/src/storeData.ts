@@ -30,6 +30,8 @@ export const COLLECTIONS: { name: string; label: string; order?: string; bridge?
   { name: "planRevises", label: "Plan revises", order: "at", show: ["planId", "after", "round", "change", "at"] },
   { name: "boardSeen", label: "Board last look", show: ["planId", "at"] },
   { name: "planGenerated", label: "Generated files (approved)", show: ["planId"] },
+  { name: "inboxVersions", label: "Result versions (log rows)", order: "at", show: ["itemId", "n", "title", "at"] },
+  { name: "inboxVersionBodies", label: "Result versions (work)", show: ["itemId", "n"] },
   { name: "planVersions", label: "Plan versions", order: "createdAt", show: ["planId", "n", "note", "createdAt"] },
   { name: "pushSubs", label: "Phones for notifications", order: "createdAt", show: ["device", "createdAt"] },
   { name: "records", label: "Records (KB)", order: "updatedAt", show: ["id", "title", "status", "updatedAt"] },

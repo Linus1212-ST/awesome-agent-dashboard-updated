@@ -1,5 +1,6 @@
 """A review's answers update that review (the owner, 2026-11-29: "use a parent id to control and resend only parent"),
 and a bare ok / approved / cancel on a review only changes its status ("must not treat as LLM call")."""
+from agent_bridge import resultversions as rv
 import pytest
 
 from agent_bridge import coordinator as co
@@ -113,7 +114,7 @@ def test_the_bare_word_is_status_only(choice, text, want):
         assert item["status"] == "closed" and runs(store) == []
         ib.result("r2", "x", edit_of=rid)  # an edit opens it again; the verdict stays in the version
         item = store.get(f"inbox/{rid}")
-        assert item["verdict"] is None and item["status"] == "open" and item["versions"][-1]["verdict"] == want
+        assert item["verdict"] is None and item["status"] == "open" and rv.heads(store, item["id"])[0]["verdict"] == want
 
 
 def test_the_bare_word_applies_while_questions_wait_and_never_answers_them():
