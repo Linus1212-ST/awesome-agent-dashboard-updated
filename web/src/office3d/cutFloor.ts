@@ -17,7 +17,7 @@ export type CutMan = { meshes: { name: string; v0: number; nv: number; i0: numbe
   top?: Record<string, number[]> };
 export type Nav = { x0: number; c: number; n: number; g: string };
 type P2 = [number, number];
-type Spot = { x: number; y: number; rz: number; kind: "desk" | "rest" | "ask" | "roam" };
+type Spot = { x: number; y: number; rz: number; kind: "desk" | "rest" | "ask" | "roam"; seat?: boolean };   // seat: a desk worked sitting (4th spot value 1)
 type Bot = { role: string; data: RoleNow; ph: "work" | "rest" | "ask" | "roam" | "move"; at: Spot; to?: Spot; until: number; path?: P2[]; L?: number; t0?: number; rz: number; held?: number };
 export const ROLE_RGB: Record<string, number[]> = { PO: [0.48, 0.3, 0.76], Leader: [0.76, 0.26, 0.1], Dev: [0.18, 0.44, 0.69], DBA: [0.75, 0.54, 0.07], QA: [0.11, 0.56, 0.45] };
 const EYE: Record<string, number[]> = { PO: [0.71, 0.55, 1], Leader: [0.35, 0.72, 1], Dev: [0.35, 0.72, 1], DBA: [0.35, 0.72, 1], QA: [0.35, 0.72, 1] };
@@ -68,7 +68,7 @@ export function walk(nav: Nav, a: P2, b: P2): P2[] {
 
 /** One floor's workers, in the house's own coordinates (x across, y deep, z up from the floor). */
 export function makeFloor(man: CutMan) {
-  const desks: Spot[] = man.desks.map(([x, y, rz]) => ({ x, y, rz, kind: "desk" }));
+  const desks: Spot[] = man.desks.map(([x, y, rz, st]) => ({ x, y, rz, kind: "desk", seat: !!st }));
   const rest: Spot[] = man.rest.map(([x, y, rz]) => ({ x, y, rz, kind: "rest" }));
   const ask: Spot = { x: man.ask[0], y: man.ask[1], rz: man.ask[2], kind: "ask" };
   let nav: Nav | null = null, bots: Bot[] = [];
@@ -104,7 +104,7 @@ export function makeFloor(man: CutMan) {
   const useNav = (nv: Nav | undefined, sp?: { desks: number[][]; rest: number[][]; ask: number[] }) => {
     if (!nv || nv === nav) return; nav = nv;
     const S = sp ?? { desks: man.desks, rest: man.rest, ask: man.ask };
-    desks.splice(0, desks.length, ...S.desks.map(([x, y, rz]) => ({ x, y, rz, kind: "desk" as const })));
+    desks.splice(0, desks.length, ...S.desks.map(([x, y, rz, st]) => ({ x, y, rz, kind: "desk" as const, seat: !!st })));
     rest.splice(0, rest.length, ...S.rest.map(([x, y, rz]) => ({ x, y, rz, kind: "rest" as const })));
     Object.assign(ask, { x: S.ask[0], y: S.ask[1], rz: S.ask[2] });
     start(roles0);
@@ -136,7 +136,7 @@ export function makeFloor(man: CutMan) {
       else if (b.role === "DBA") lift = working ? Math.abs(Math.sin(t * 6)) * 0.03 : 0;
       else if (working) rz += Math.sin(t * 1.5) * 0.4;
       if (b.ph === "ask") lift += Math.abs(Math.sin(t * 5)) * 0.02;
-      return { role: b.role, x, y, lift, rz, face: b.rz, state: b.ph, failed: b.data.failed > 0, moving, walked: moving ? (t - b.t0!) * SPD : 0, path: moving ? b.path! : null };
+      return { role: b.role, x, y, lift, rz, face: b.rz, state: b.ph === "work" && b.at.seat ? "worksit" : b.ph, failed: b.data.failed > 0, moving, walked: moving ? (t - b.t0!) * SPD : 0, path: moving ? b.path! : null };
     });
     return { bots: out };
   };
@@ -157,6 +157,8 @@ export function poseOf(state: string, t: number, walked: number, i: number): Pos
   }
   if (state === "work") { const k = 0.07 * Math.sin(t * 13 + i), q = 0.07 * Math.sin(t * 11 + i + 1.3);
     return { dz: 0, th: [0, 0], sh: [0, 0], ua: [-0.35, -0.35], fa: [-1.75 + k, -1.75 + q] }; }
+  if (state === "worksit") { const k = 0.06 * Math.sin(t * 13 + i), q = 0.06 * Math.sin(t * 11 + i + 1.3);   // seated at a desk (top 0.185): hands on the desk
+    return { dz: RIG.seat - RIG.hip[2], th: [-Math.PI / 2, -Math.PI / 2], sh: [0.05, 0.05], ua: [-0.6, -0.6], fa: [-1.9 + k, -1.9 + q] }; }
   if (state === "rest") { const b = 0.01 * Math.sin(t * 1.4 + i);
     return { dz: RIG.seat - RIG.hip[2], th: [-Math.PI / 2, -Math.PI / 2], sh: [0.05, 0.05], ua: [-0.3 + b, -0.35], fa: [-1.0, -1.1 + b] }; }
   if (state === "ask") { const w = 0.15 * Math.sin(t * 6);

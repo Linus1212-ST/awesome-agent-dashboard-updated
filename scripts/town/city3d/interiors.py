@@ -477,13 +477,26 @@ def nav_of(objs, hid, SPOTS, rad=0.05):
         z0 = min(q.z for q in vs); z1 = max(q.z for q in vs)
         if z1 < Z0 + 0.03 or z0 > Z0 + 0.47: continue      # rugs, cushions, plates; only what hangs over a worker's head (0.46) is passable
         bx0 = min(q.x for q in vs); bx1 = max(q.x for q in vs); by0 = min(q.y for q in vs); by1 = max(q.y for q in vs)
-        if bx1 - bx0 < 0.2 and by1 - by0 < 0.2 and any(bx0 - 0.02 <= p[0] <= bx1 + 0.02 and by0 - 0.02 <= p[1] <= by1 + 0.02 for p in SPOTS): continue  # the worker's own seat
+        if bx1 - bx0 < 0.2 and by1 - by0 < 0.2 and any(bx0 - 0.08 <= p[0] <= bx1 + 0.08 and by0 - 0.08 <= p[1] <= by1 + 0.08 for p in SPOTS): continue  # the worker's own seat (its legs and back too)
         x0 = min(q.x for q in vs) - rad; x1 = max(q.x for q in vs) + rad; y0 = min(q.y for q in vs) - rad; y1 = max(q.y for q in vs) + rad
         for j in range(max(0, int((y0 - NAV_X0) / NAV_C)), min(NAV_N, int((y1 - NAV_X0) / NAV_C) + 1)):
             for i in range(max(0, int((x0 - NAV_X0) / NAV_C)), min(NAV_N, int((x1 - NAV_X0) / NAV_C) + 1)): g[j][i] = 1
     cell = lambda x, y: (int((x - NAV_X0) / NAV_C), int((y - NAV_X0) / NAV_C))
     shut = [p for p in SPOTS if g[cell(p[0], p[1])[1]][cell(p[0], p[1])[0]]]
-    for p in SPOTS:   # the spot stays open, with the shortest way in from the nearest open cell (any side)
+    # the main floor: the largest open area; a spot joins it, never a pocket cut off by furniture
+    comp = {}; best = None
+    for j0 in range(NAV_N):
+        for i0 in range(NAV_N):
+            if g[j0][i0] or (i0, j0) in comp: continue
+            k0 = len(set(comp.values())); st = [(i0, j0)]; comp[(i0, j0)] = k0; n0 = 0
+            while st:
+                i, j = st.pop(); n0 += 1
+                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    c2 = (i + di, j + dj)
+                    if 0 <= c2[0] < NAV_N and 0 <= c2[1] < NAV_N and not g[c2[1]][c2[0]] and c2 not in comp: comp[c2] = k0; st.append(c2)
+            if best is None or n0 > best[1]: best = (k0, n0)
+    main = {c for c, k in comp.items() if k == best[0]}
+    for p in SPOTS:   # the spot stays open, with the shortest way in from the main floor (any side)
         si, sj = cell(p[0], p[1]); prev = {(si, sj): None}; q = [(si, sj)]; hit = None
         while q and hit is None:
             nq = []
@@ -492,10 +505,10 @@ def nav_of(objs, hid, SPOTS, rad=0.05):
                     c2 = (i + di, j + dj)
                     if c2 in prev or not (0 <= c2[0] < NAV_N and 0 <= c2[1] < NAV_N): continue
                     prev[c2] = (i, j)
-                    if g[c2[1]][c2[0]] == 0 and (abs(c2[0] - si) + abs(c2[1] - sj)) > 0: hit = c2; break
+                    if c2 in main: hit = c2; break
                     nq.append(c2)
                 if hit: break
-            q = nq if len(prev) < 400 else []
+            q = nq if len(prev) < 1600 else []
         k = hit
         while k is not None: g[k[1]][k[0]] = 0; k = prev[k]
     return {"x0": NAV_X0, "c": NAV_C, "n": NAV_N, "g": "".join("".join(map(str, r)) for r in g)}, len(shut)
@@ -621,4 +634,6 @@ def house_file(hid):
         clear(); body, eyes = robot_fam(hid, role); export("bot:" + role, body, smooth=True); export("boteye:" + role, eyes, smooth=True)
     write(f"{hid}-bots"); print("ROOM", " | ".join(size))
     V, I, MESHES = keep
-for _h in TOP: house_file(_h)
+_only = [h for h in os.environ.get("ROOMS", "").split(",") if h]   # ROOMS=a,b rebuilds those houses only (the others keep their files)
+for _h in TOP:
+    if not _only or _h in _only: house_file(_h)
