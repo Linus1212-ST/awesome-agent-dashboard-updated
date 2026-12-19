@@ -86,9 +86,14 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   for (const m of man.meshes) { mesh[m.name] = m; id[m.name] = eng.add_mesh(new Uint8Array(bin, m.v0, m.nv * 24), new Uint32Array(bin, man.vbytes + m.i0, m.ni)); }
   const rainM = boxMesh(0.012, 0.012, 0.32, [0.85, 0.9, 1], 0.6), snowM = boxMesh(0.05, 0.05, 0.05, [1, 1, 1], 1.2);
   const rainId = eng.add_mesh(rainM.v, rainM.i), snowId = eng.add_mesh(snowM.v, snowM.i);
-  // a failed run's mark over the worker's head: a red "!" (bar and dot), glowing (the owner, 2026-12-19: "Both")
-  const failBarM = boxMesh(0.024, 0.024, 0.085, [0.94, 0.16, 0.12], 2.2), failDotM = boxMesh(0.026, 0.026, 0.026, [0.94, 0.16, 0.12], 2.2);
+  // a failed run's mark over the worker's head: a red "!" (bar and dot), flat, glowing, with a white rim, turned to face the
+  // camera so it reads as "!" from the high view (the owner, 2026-12-19: "Both"; "lift it higher and make it easier to see")
+  const RED = [0.98, 0.1, 0.08], WHITE = [1, 1, 1];
+  const failBarM = boxMesh(0.008, 0.03, 0.095, RED, 3.2), failDotM = boxMesh(0.008, 0.032, 0.032, RED, 3.2);
+  const rimBarM = boxMesh(0.006, 0.044, 0.109, WHITE, 1.6), rimDotM = boxMesh(0.006, 0.046, 0.046, WHITE, 1.6);
   const failBar = eng.add_mesh(failBarM.v, failBarM.i), failDot = eng.add_mesh(failDotM.v, failDotM.i);
+  const rimBar = eng.add_mesh(rimBarM.v, rimBarM.i), rimDot = eng.add_mesh(rimDotM.v, rimDotM.i);
+  const MARK = { gap: 0.09, dot: 0.032, space: 0.018, bar: 0.095, tag: 0.03 };   // above the head: gap, dot, space, bar, then the tag
   // an opened lower floor's plate (cut_floor.py colours: floorwood #e9c193, dockgrass #a9d48a), square or round
   const slab = (round: boolean, rgb: number[], r: number) => { const m = slabMesh(round, rgb, r); return eng.add_mesh(m.v, m.i); };
   const woodSq = slab(false, [0xe9, 0xc1, 0x93], 0.7), woodRd = slab(true, [0xe9, 0xc1, 0x93], 0.7), grassSq = slab(false, [0xa9, 0xd4, 0x8a], 0.9);
@@ -392,8 +397,15 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
           const pk = at3(hx - RIG.th * Math.sin(P.th[n]), sg * hy, hz + dz - RIG.th * Math.cos(P.th[n])); put(id[rb + "w:" + b.role + ":sh" + sd], trs(pk[0], pk[1], pk[2], b.face, P.sh[n], k));
         });
         let top = RIG.height + 0.04 + dz;
-        if (b.failed) { const bob = top + 0.02 + 0.012 * Math.sin(t * 3 + bi), yaw = t * 1.2;
-          put(failDot, trs(x, y, zf + k * (bob + 0.013), yaw, 0, k)); put(failBar, trs(x, y, zf + k * (bob + 0.1), yaw, 0, k)); top = bob + 0.16; }
+        if (b.failed) {
+          // face the camera: up axis tilted away from it by the view pitch; a slow pulse in size
+          const rz = view.yaw + Math.PI, ry = view.pitch, u: V3 = [Math.cos(rz) * Math.sin(ry), Math.sin(rz) * Math.sin(ry), Math.cos(ry)], bk: V3 = [Math.cos(rz) * Math.cos(ry), Math.sin(rz) * Math.cos(ry), -Math.sin(ry)];
+          const sc = k * (1 + 0.1 * Math.sin(t * 4 + bi)), base = top + MARK.gap + 0.01 * Math.sin(t * 3 + bi), hz = zf + k * base;
+          const at4 = (along: number, back: number): V3 => [x + u[0] * along * sc + bk[0] * back * k, y + u[1] * along * sc + bk[1] * back * k, hz + u[2] * along * sc + bk[2] * back * k];
+          const dc = at4(MARK.dot / 2, 0), bc = at4(MARK.dot + MARK.space + MARK.bar / 2, 0), dr = at4(MARK.dot / 2, 0.008), br = at4(MARK.dot + MARK.space + MARK.bar / 2, 0.008);
+          put(failDot, trs(dc[0], dc[1], dc[2], rz, ry, sc)); put(failBar, trs(bc[0], bc[1], bc[2], rz, ry, sc));
+          put(rimDot, trs(dr[0], dr[1], dr[2], rz, ry, sc)); put(rimBar, trs(br[0], br[1], br[2], rz, ry, sc));
+          const tp = at4(MARK.dot + MARK.space + MARK.bar + MARK.tag + 0.012, 0); at.push({ role: b.role, x: tp[0], y: tp[1], z: tp[2] }); return; }   // the tag stands on the mark's top, along its face
         at.push({ role: b.role, x, y, z: zf + k * top }); return;
       }
       const [r, g, bl] = c.floor.eye(b.role, b.failed);
