@@ -57,3 +57,14 @@ describe("free sessions (no plan, last 24 h)", () => {
     expect(out.map((x) => [x.id, x.live])).toEqual([["b", true], ["a", false]]);
   });
 });
+
+describe("every session id gets a valid walker", () => {
+  it("looks 0 to 4 and a loop on the walks for 2000 ids (hash shifts stay unsigned)", () => {
+    const w = makeWalk(aves, hall);
+    const ids = Array.from({ length: 2000 }, (_, i) => `${(i * 2654435761 >>> 0).toString(16)}-${i}-49ab-9494-4e111e482657`);
+    w.set(ids.map((id) => ({ id, t: "", live: true, lastAt: "" })));
+    const ws = w.tick(0.1);
+    expect(ws.length).toBe(2000);
+    expect(ws.every((x) => x.look >= 0 && x.look <= 4 && Number.isFinite(x.x) && Number.isFinite(x.y))).toBe(true);
+  });
+});

@@ -179,11 +179,11 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   function freeSet(list: GFree[]) {
     const live = new Set(list.filter((x) => x.live).map((x) => x.id));
     for (const f of list) if (f.live) { const sh = ships.get(f.id); if (sh) { sh.f = f; continue; }
-      const h = hashS(f.id); ships.set(f.id, { f, hops: [h % 97, (h >> 7) % 89, (h >> 13) % 83], u: ((h >> 17) % 100) / 100 * 3, sp: 0.045 + ((h >> 21) % 20) / 1000, P: [0, 0, 0], trail: [], leave: null, fr: { kind: "ship", id: f.id, x: 0, y: 0, z: 0, k: 0 } }); }
+      const h = hashS(f.id); ships.set(f.id, { f, hops: [h % 97, (h >>> 7) % 89, (h >>> 13) % 83], u: ((h >>> 17) % 100) / 100 * 3, sp: 0.045 + ((h >>> 21) % 20) / 1000, P: [0, 0, 0], trail: [], leave: null, fr: { kind: "ship", id: f.id, x: 0, y: 0, z: 0, k: 0 } }); }
     // an ended one flies into the cloud (on the first read the ended are there already)
     for (const sh of ships.values()) if (!live.has(sh.f.id) && !sh.leave) { if (freeFirst) ships.delete(sh.f.id); else sh.leave = { from: [...sh.P] as V3, t: 0 }; }
     freeFirst = false;
-    comets = list.filter((x) => !x.live).map((f) => { const h = hashS(f.id); return { f, r: 5 + (h % 1000) / 1000 * 11, inc: ((h >> 10) % 100) / 100 * 0.9 - 0.45, ph: ((h >> 3) % 628) / 100, sp: 0.05 + ((h >> 20) % 30) / 1000 }; });
+    comets = list.filter((x) => !x.live).map((f) => { const h = hashS(f.id); return { f, r: 5 + (h % 1000) / 1000 * 11, inc: ((h >>> 10) % 100) / 100 * 0.9 - 0.45, ph: ((h >>> 3) % 628) / 100, sp: 0.05 + ((h >>> 20) % 30) / 1000 }; });
   }
   /** a place for the cloud in the home disk, as far from every system as it gets (no hub at the centre, the owner's v2 rule) */
   function placeCloud() { let best: V3 = [HR * 0.55, -HR * 0.06, 0], bd = -1;

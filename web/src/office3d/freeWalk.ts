@@ -75,8 +75,8 @@ export function makeWalk(aves: number[], hall: Hall) {
   const set = (list: FreeSess[]) => {
     const live = new Set(list.filter((x) => x.live).map((x) => x.id));
     for (const x of list) if (x.live && !W.has(x.id)) {
-      const h = hash(x.id), i = h % aves.length, span = 1 + ((h >> 4) % 3), loop = blockLoop(aves, i, span);
-      W.set(x.id, { id: x.id, loop, s: ((h >> 8) % 1000) / 1000 * len(loop), sp: WALK.speed, rev: ((h >> 12) & 1) === 1, walked: 0, look: (h >> 14) % 5,
+      const h = hash(x.id), i = h % aves.length, span = 1 + ((h >>> 4) % 3), loop = blockLoop(aves, i, span);
+      W.set(x.id, { id: x.id, loop, s: ((h >>> 8) % 1000) / 1000 * len(loop), sp: WALK.speed, rev: ((h >>> 12) & 1) === 1, walked: 0, look: (h >>> 14) % 5,
         lane: 0.035, exit: null, e: 0, gone: false, x: 0, y: 0, face: 0 });
     }
     // an ended one walks into the hall; on the first read nobody walks there (they are inside already)
