@@ -24,6 +24,11 @@ from the page, your phone or a desktop avatar.
   <img src="docs/img/office-galaxy.png" alt="The Galaxy theme: the same projects as star systems, with the same order dock" width="405">
 </p>
 <p align="center"><sub>Now panel (left) and the Galaxy theme (right): the same data</sub></p>
+<p align="center">
+  <img src="docs/img/inbox.png" alt="The Inbox: a result to review, in the report layout" width="405">
+  <img src="docs/img/plans.png" alt="The Plans tab: a plan with its phase, its Now box and its next step" width="405">
+</p>
+<p align="center"><sub>Inbox (left) and Plans (right): real screens, all text invented</sub></p>
 
 <p align="center"><b><a href="docs/HOW-IT-WORKS.md">How it works, install and setup, in pictures</a></b></p>
 

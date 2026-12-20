@@ -66,6 +66,9 @@ Optional:
 
 <p align="center"><img src="img/guide-daily.svg" alt="A session asks, the inbox pushes to your phone, you answer, the session goes on" width="900"></p>
 
+<p align="center"><img src="img/inbox.png" alt="The Inbox: a result to review, in the report layout" width="900"></p>
+<p align="center"><sub>Inbox: a result to review (a real screen; all text invented)</sub></p>
+
 ## 5. A run
 
 <p align="center"><img src="img/run-flow.svg" alt="A run: start, the box runs it, it asks you, you answer, you review" width="900"></p>
@@ -76,6 +79,9 @@ Optional:
 ## 6. Plans
 
 <p align="center"><img src="img/guide-plan.svg" alt="Six phases, six parts, versions and steps" width="900"></p>
+
+<p align="center"><img src="img/plans.png" alt="The Plans tab: a plan with its phase, its Now box and its next step" width="900"></p>
+<p align="center"><sub>Plans: one plan, its phase and what is next (a real screen; all text invented)</sub></p>
 
 ## 7. Office
 
