@@ -26,6 +26,17 @@ export function useFold(key: string): [boolean, (v: boolean) => void] {
   const [v, setV] = useState(() => { try { return localStorage.getItem(k) === "1"; } catch { return false; } });
   return [v, (x) => { setV(x); try { localStorage.setItem(k, x ? "1" : "0"); } catch { /* no storage */ } }];
 }
+/** a text box keeps its draft in this browser until it is sent (the owner, 2026-12-20: "This textbox in the office view need
+ * to save a cache version so user won't need to retype again") */
+export function useDraft(key: string): [string, (v: string) => void] {
+  const k = "aad.office.draft." + key;
+  const [v, setV] = useState(() => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } });
+  return [v, (x) => { setV(x); try { if (x) localStorage.setItem(k, x); else localStorage.removeItem(k); } catch { /* no storage */ } }];
+}
+// Live means at work now (the owner, 2026-12-20: "the 7 live only show running and live task, run, plan ... the run free will
+// need to list in there too, not paused not waiting ... the paused and waiting need another place to show")
+export const RUN_AT_WORK = new Set(["new", "running", "stopping"]), RUN_HELD = new Set(["paused", "waiting"]);
+export type FreeLive = { id: string; t: string };
 const err = (e: unknown) => String((e as { code?: string })?.code ?? e);
 // a run is named by its plan and step, else by its session's title (which follows the last work), never by a notice's text
 const runTitle = (r: Run, plans: Plan[], names: Map<string, string>) => {
@@ -34,15 +45,15 @@ const runTitle = (r: Run, plans: Plan[], names: Map<string, string>) => {
   return (r.sessionId && names.get(r.sessionId)) || (r.ownerText || r.prompt || "Session").split(/\s+/).slice(0, 8).join(" ");
 };
 
-export type Panel = { kind: "now"; show: "live" | "failed" | "all" } | { kind: "start"; plan: boolean } | null;
+export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | null;
 
 /** The order dock: + Session, + Plan, the live counts, Now; "–" folds it to one chip of counts. */
-export function OrderDock({ live, waits, failed, panel, setPanel, onWaits }: { live: number; waits: number; failed: number; panel: Panel;
+export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits }: { live: number; held: number; waits: number; failed: number; panel: Panel;
   setPanel: (p: Panel) => void; onWaits: () => void }) {
   const [fold, setFold] = useFold("dock");
   if (fold) return (
     <div className="oo-dock oo-folded" role="toolbar" aria-label="Orders">
-      <button className="oo-b oo-st" title="Show the order dock" onClick={() => setFold(false)}>▴ {live} live · {waits} wait · {failed} fail</button>
+      <button className="oo-b oo-st" title="Show the order dock" onClick={() => setFold(false)}>▴ {live} live · {held} held · {waits} wait · {failed} fail</button>
     </div>
   );
   const tog = (p: Exclude<Panel, null>) => setPanel(panel && panel.kind === p.kind && JSON.stringify(panel) === JSON.stringify(p) ? null : p);
@@ -51,10 +62,11 @@ export function OrderDock({ live, waits, failed, panel, setPanel, onWaits }: { l
       <button className="oo-b oo-go" onClick={() => tog({ kind: "start", plan: false })}>+ Session</button>
       <button className="oo-b oo-go2" onClick={() => tog({ kind: "start", plan: true })}>+ Plan</button>
       <span className="oo-sep" aria-hidden="true" />
-      <button className="oo-b oo-st oo-wide" title="Runs live now: at work, waiting or paused" onClick={() => tog({ kind: "now", show: "live" })}><i style={{ background: "#2e7d4f" }} />{live} live</button>
+      <button className="oo-b oo-st oo-wide" title="At work now: running runs and live free sessions" onClick={() => tog({ kind: "now", show: "live" })}><i style={{ background: "#2e7d4f" }} />{live} live</button>
+      <button className="oo-b oo-st oo-wide" title="Runs on hold: paused or waiting" onClick={() => tog({ kind: "now", show: "held" })}><i style={{ background: "#5a6677" }} />{held} held</button>
       <button className="oo-b oo-st oo-wide" title="What waits for you" onClick={onWaits}><i style={{ background: "#c77d0a" }} />{waits} wait you</button>
       <button className="oo-b oo-st oo-wide" title="Runs that failed in the last 24 hours" onClick={() => tog({ kind: "now", show: "failed" })}><i style={{ background: "#b3261e" }} />{failed} failed 24 h</button>
-      <button className="oo-b oo-st oo-narrow" title="Running, waiting, failed" onClick={() => tog({ kind: "now", show: "live" })}>{live} live · {waits} wait · {failed} fail</button>
+      <button className="oo-b oo-st oo-narrow" title="Live, held (paused or waiting), wait you, failed" onClick={() => tog({ kind: "now", show: "live" })}>{live} live · {held} held · {waits} wait · {failed} fail</button>
       <button className="oo-b oo-st" aria-expanded={panel?.kind === "now" && panel.show === "all"} onClick={() => tog({ kind: "now", show: "all" })}>Now ▴</button>
       <button className="oo-b oo-st oo-hide" title="Hide the order dock" aria-label="Hide the order dock" onClick={() => { setPanel(null); setFold(true); }}>–</button>
     </div>
@@ -62,15 +74,15 @@ export function OrderDock({ live, waits, failed, panel, setPanel, onWaits }: { l
 }
 
 /** Now: every live run, the failed runs of the last 24 h and every open plan with steps left, one row each with its button. */
-export function NowPanel({ names, show, live, failed, plans, steps, towers, waits, onClose, onFloor, onOpenSession }: { names: Map<string, string>; show: "live" | "failed" | "all"; live: Run[]; failed: Run[];
+export function NowPanel({ names, show, live, free, held, failed, plans, steps, towers, waits, onClose, onFloor, onOpenSession }: { names: Map<string, string>; show: "live" | "held" | "failed" | "all"; live: Run[]; free: FreeLive[]; held: Run[]; failed: Run[];
   plans: Plan[]; steps: PlanStep[]; towers: Tower[]; waits: number; onClose: () => void; onFloor: (project: string, plan: string) => void; onOpenSession?: (id: string) => void }) {
   const open = plans.filter((p) => p.status === "open" && phaseOf(p) !== "done").sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   const where = (planId?: string) => towers.find((t) => t.plans.some((p) => p.id === planId));
   const runRow = (r: Run, bad: boolean) => {
-    const t = where(r.planId);
+    const t = where(r.planId), hold = RUN_HELD.has(r.status);
     return (
       <div key={r.id} className="oo-row" data-run={r.id}>
-        <div><span className={"oo-ph " + (bad ? "failed" : "live")}>{bad ? "failed" : "● " + (r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
+        <div><span className={"oo-ph " + (bad ? "failed" : hold ? "held" : "live")}>{bad ? "failed" : hold ? "⏸ " + r.status : "● " + (r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
           <br /><em>{r.machine}{r.headline?.now ? ` · ${r.headline.now}` : ""}</em></div>
         <div className="oo-acts">
           {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open</button>
@@ -82,12 +94,20 @@ export function NowPanel({ names, show, live, failed, plans, steps, towers, wait
   };
   return (
     <div className="oo-panel oo-now" role="dialog" aria-label="Now">
-      <h3>Now · {live.length} live · {waits} wait · {failed.length} failed 24 h <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
+      <h3>Now · {live.length + free.length} live · {held.length} held · {waits} wait · {failed.length} failed 24 h <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
       <div className="oo-scroll">
         {(show === "live" || show === "all") && live.map((r) => runRow(r, false))}
+        {(show === "live" || show === "all") && free.map((f) => (
+          <div key={f.id} className="oo-row" data-free={f.id}>
+            <div><span className="oo-ph live">● free</span><b>{names.get(f.id) || f.t}</b><br /><em>Free session, no plan</em></div>
+            <div className="oo-acts">{onOpenSession && <button className="oo-b oo-st" onClick={() => onOpenSession(f.id)}>Open</button>}</div>
+          </div>))}
+        {(show === "held" || show === "all") && held.length > 0 && show === "all" && <p className="oo-sub">On hold · paused or waiting</p>}
+        {(show === "held" || show === "all") && held.map((r) => runRow(r, false))}
         {(show === "failed" || show === "all") && failed.map((r) => runRow(r, true))}
         {show === "all" && open.map((p) => <PlanRow key={p.id} plan={p} steps={steps} tower={where(p.id)} onFloor={onFloor} />)}
-        {show === "live" && !live.length && <p className="oo-none">Nothing runs now.</p>}
+        {show === "live" && !live.length && !free.length && <p className="oo-none">Nothing runs now.</p>}
+        {show === "held" && !held.length && <p className="oo-none">No run is paused or waiting.</p>}
         {show === "failed" && !failed.length && <p className="oo-none">No run failed in the last 24 hours.</p>}
       </div>
     </div>
@@ -127,7 +147,8 @@ function PlanRow({ plan, steps, tower, onFloor }: { plan: Plan; steps: PlanStep[
 /** Start a session or a plan; in a house its folder (the one its plans use most) and its project come filled in. */
 export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: Tower; onClose: () => void }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
-  const [change, setChange] = useState(false), [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
+  const [text, setText] = useDraft(`start.${plan ? "plan" : "session"}.${tower?.id ?? "town"}`);
+  const [change, setChange] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
   const home = useMemo(() => {

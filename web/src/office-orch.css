@@ -34,6 +34,8 @@
 .oo-ph { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 0.85em; color: #fff; background: #8a5a2b; margin-right: 6px; }
 .oo-ph.build { background: #1d5fa8; } .oo-ph.optimize { background: #6a3d9a; } .oo-ph.verify, .oo-ph.live { background: #2e7d4f; }
 .oo-ph.failed { background: #b3261e; } .oo-ph.remove { background: #5a5a5a; }
+.oo-ph.held { background: #5a6677; }
+.oo-sub { margin: 8px 0 2px; font-weight: bold; }
 .oo-none { margin: 6px 0; color: #6b4c30; }
 .oo-note { font-size: 16px; color: #6b4c30; }
 .oo-bad { color: #b3261e; margin: 4px 0; }

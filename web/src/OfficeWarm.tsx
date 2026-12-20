@@ -28,7 +28,7 @@ import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx }
 import type { RoleNow } from "./office3d/floorSim";
 import { FloorRows, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
-import { NowPanel, OrderDock, RunStrip, StartSheet, type Panel } from "./OfficeOrch";
+import { NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -317,6 +317,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   }, []);
   const sessionNames = useMemo(() => new Map((sessions ?? []).map((x) => [x.id, x.title])), [sessions]);
   const liveRuns = useMemo(() => (live ?? []).filter((r) => r.action !== "stop" && r.action !== "job_stop"), [live]);
+  // live = at work now; paused and waiting runs go to their own "held" list (the owner, 2026-12-20)
+  const workRuns = useMemo(() => liveRuns.filter((r) => RUN_AT_WORK.has(r.status)), [liveRuns]);
+  const heldRuns = useMemo(() => liveRuns.filter((r) => RUN_HELD.has(r.status)), [liveRuns]);
+  // a free session at work (heartbeat under 3 min) counts as live once; one the dashboard started already has its run row
+  const freeLive = useMemo(() => free.filter((f) => f.live && !workRuns.some((r) => r.sessionId === f.id)).map((f) => ({ id: f.id, t: f.t })), [free, workRuns]);
   const failed24 = useMemo(() => (runs24 ?? []).filter((r) => r.status === "failed").sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [runs24]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
@@ -327,9 +332,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   // the orchestration parts, the same in the town and the galaxy (the owner, 2026-12-20: "yes the dock in galaxy theme")
   const orch = (tower?: Tower) => (
     <>
-      <OrderDock live={liveRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
+      <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
         onWaits={() => { setPanel(null); setWaitsOpen(!waitsOpen); }} />
-      {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={liveRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
+      {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={workRuns} free={freeLive} held={heldRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
       {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onClose={() => setWaitsOpen(false)} />
@@ -655,7 +660,7 @@ function RunWindow({ plan, run, steps, runs, role, sv, onClose }: { plan: Plan; 
  * message, Stop (two presses). */
 function SessionActs({ plan, run }: { plan: Plan; run: Run }) {
   const [askId, setAskId] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(`msg.${run.sessionId}`);
   const [armed, setArmed] = useState(false);
   const [note, setNote] = useState("");
   const [rw, setRw] = useState<RunWith>({});
