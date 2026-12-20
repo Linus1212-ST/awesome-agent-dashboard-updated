@@ -1,0 +1,73 @@
+/* The Office orchestration parts (OfficeOrch.tsx): the dock, Now, Start, the floor's run strip, the HUD switch. Warm cream
+   like the Office chips; px sizes as the approved preview (cc/dashboard/orch-preview, 2026-12-20). */
+.oo-dock, .oo-panel, .oo-strip, .oo-hud { font-family: Tahoma, sans-serif; color: #3b2414; box-sizing: border-box; }
+.oo-dock *, .oo-panel *, .oo-strip * { box-sizing: border-box; }
+.oo-dock { position: absolute; z-index: 30; left: 14px; bottom: 18px; display: flex; gap: 10px; align-items: center; background: rgba(255, 250, 242, 0.96);
+  border: 2px solid #e2c9a6; border-radius: 22px; padding: 8px 12px; box-shadow: 0 8px 22px rgba(120, 60, 20, 0.28); max-width: calc(100% - 120px); flex-wrap: wrap; }
+.oo-dock.oo-folded { padding: 4px; }
+.oo-b { border: 0; border-radius: 30px; padding: 6px 16px; font: bold 19px Tahoma, sans-serif; cursor: pointer; white-space: nowrap; min-height: 36px; }
+.oo-b:focus-visible { outline: 3px solid #1d5fa8; outline-offset: 2px; }
+.oo-b:disabled { opacity: 0.6; cursor: default; }
+.oo-go { background: #1d5fa8; color: #fff; }
+.oo-go2 { background: #2e7d4f; color: #fff; }
+.oo-stop { background: #b3261e; color: #fff; }
+.oo-st { background: #fff; color: #3b2414; box-shadow: 0 2px 6px rgba(120, 60, 20, 0.2); }
+.oo-st i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.oo-small { font-size: 16px; padding: 3px 12px; min-height: 30px; }
+.oo-hide { padding: 6px 14px; }
+.oo-sep { width: 2px; align-self: stretch; background: #e2c9a6; }
+.oo-narrow { display: none; }
+.oo-panel { position: absolute; z-index: 31; background: #fffaf2; border: 2px solid #e2c9a6; border-radius: 18px; box-shadow: 0 10px 30px rgba(120, 60, 20, 0.32);
+  padding: 14px 18px; font-size: 18px; line-height: 1.5; }
+.oo-panel h3 { margin: 0 0 6px; font-size: 21px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.oo-now { right: 24px; bottom: 84px; width: min(860px, calc(100% - 48px)); max-height: calc(100% - 170px); display: flex; flex-direction: column; }
+.oo-scroll { overflow: auto; min-height: 0; }
+.oo-start { left: 14px; bottom: 84px; width: min(760px, calc(100% - 28px)); max-height: calc(100% - 170px); overflow: auto; }
+.oo-row { display: grid; grid-template-columns: 1fr 200px auto; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid #efdcc0; }
+.oo-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.oo-row em, .oo-panel em, .oo-strip em { font-style: normal; color: #6b4c30; }
+.oo-row:not(:has(.oo-bar)) { grid-template-columns: 1fr auto; }
+.oo-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.oo-bar { height: 10px; background: #efdcc0; border-radius: 6px; overflow: hidden; display: flex; }
+.oo-bar s { display: block; background: #2e7d4f; text-decoration: none; }
+.oo-bar u { display: block; background: #b3261e; text-decoration: none; }
+.oo-ph { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 0.85em; color: #fff; background: #8a5a2b; margin-right: 6px; }
+.oo-ph.build { background: #1d5fa8; } .oo-ph.optimize { background: #6a3d9a; } .oo-ph.verify, .oo-ph.live { background: #2e7d4f; }
+.oo-ph.failed { background: #b3261e; } .oo-ph.remove { background: #5a5a5a; }
+.oo-none { margin: 6px 0; color: #6b4c30; }
+.oo-note { font-size: 16px; color: #6b4c30; }
+.oo-bad { color: #b3261e; margin: 4px 0; }
+.oo-field { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.oo-field label { color: #6b4c30; min-width: 120px; }
+.oo-end { justify-content: space-between; }
+.oo-pill { background: #fff; border: 1px solid #e2c9a6; border-radius: 12px; padding: 2px 10px; max-width: 100%; overflow-wrap: anywhere; }
+.oo-change { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.oo-change select { background: #fff; color: #3b2414; border: 1px solid #e2c9a6; border-radius: 8px; font: 17px Tahoma, sans-serif; padding: 2px 6px; }
+.oo-ta { width: 100%; min-height: 84px; resize: vertical; border: 2px solid #1d5fa8; border-radius: 12px; padding: 8px; font: 18px Tahoma, sans-serif; color: #3b2414; background: #fff; }
+.oo-strip { position: absolute; z-index: 30; top: 70px; left: 380px; right: 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; }
+.oo-strip.oo-folded { right: auto; padding: 0; background: none; border: 0; box-shadow: none; }
+.oo-live { flex-basis: 100%; font-size: 17px; }
+.oo-live .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2e7d4f; margin-right: 6px; }
+/* the HUD switch (the owner, 2026-12-20: "has a button to hide the HUD"): bottom right, the one thing left when the HUD is off */
+.oo-hud { position: absolute; z-index: 32; right: 14px; bottom: 18px; }
+.oo-hud.off { opacity: 0.75; }
+.ow-world[data-hud="off"] :is(.ow-label, .ow-head-c, .ow-switch, .oo-dock, .oo-panel, .oo-strip, .ow-over-b, .ow-free-card, .ow-legend, .ow-panel, .ow-window, .ow-shade) { display: none !important; }
+/* night: the parts keep their cream card (read the same on the dark town) */
+@media (max-width: 699px) {
+  .oo-b { font-size: 14px; padding: 5px 10px; min-height: 32px; }
+  .oo-dock { left: 6px; right: auto; bottom: 8px; gap: 6px; padding: 6px 8px; max-width: calc(100% - 96px); }
+  .oo-wide, .oo-sep { display: none; }
+  .oo-narrow { display: inline-block; }
+  .oo-hud { right: 6px; bottom: 8px; }
+  .oo-panel { padding: 10px; font-size: 15px; }
+  .oo-panel h3 { font-size: 17px; }
+  .oo-now, .oo-start { left: 6px; right: 6px; width: auto; top: 56px; bottom: 112px; max-height: none; }
+  .oo-row { grid-template-columns: 1fr auto; gap: 4px 8px; }
+  .oo-row .oo-bar { grid-column: 1 / -1; }
+  .oo-row .oo-acts { grid-column: 1 / -1; }
+  .oo-field label { min-width: 0; }
+  .oo-ta { font-size: 16px; min-height: 70px; }
+  .oo-strip { top: 118px; left: 6px; right: 6px; }
+  .oo-live { font-size: 14px; }
+}
+.oo-strip.oo-inline { position: relative; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; }

@@ -724,7 +724,7 @@ function KeptExample({ q, o, cwd }: { q: InboxItem; o: InboxItem["options"][numb
 type StepRow = Parts["steps"][number];
 // untouched, a step shows its plan bridge's Claude setting (the owner, 2026-12-09: "A: per bridge"), else the older one
 // setting, else the owner's first picks
-const pickOf = (picks: PlanPicks | null, id: string, prefs: { model?: string; effort?: string; boxes?: Record<string, BoxPrefs> } | null, box = "") => {
+export const pickOf = (picks: PlanPicks | null, id: string, prefs: { model?: string; effort?: string; boxes?: Record<string, BoxPrefs> } | null, box = "") => {
   const p = picks?.steps?.[id] ?? {};
   const mine = prefs?.boxes?.[box]?.claude ?? {};
   return { model: p.model || mine.model || prefs?.model || DEFAULT_MODEL, effort: p.effort || mine.effort || prefs?.effort || DEFAULT_EFFORT, fresh: (p.fresh ?? "auto") as Fresh,
