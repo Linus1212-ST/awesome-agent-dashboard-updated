@@ -122,6 +122,8 @@ export function FloorRows({ id, floors, steps, anchors, canvasOf, onPick }: { id
           })}
         </svg>
       )}
+      {lay && !ready && <div className="ow-fr-row ow-fr-group" role="status" style={{ left: lay.x, top: 64, width: lay.w, height: 42, fontSize: 20, ["--c" as string]: COL.idle }}>
+        <span className="t">Reading {floors.length} floors</span></div>}
       {lay && lay.rows.map((r) => { const G = r.g; return G ? (
         <button key={"g" + G.g.key} className={"ow-fr-row ow-fr-group" + (openG === G.g.key ? " open" : "")} data-group={G.g.key} aria-expanded={openG === G.g.key}
           title={`${G.g.name}: ${G.n} floor${G.n === 1 ? "" : "s"}`}
