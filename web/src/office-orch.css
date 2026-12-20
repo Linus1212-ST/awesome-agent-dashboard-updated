@@ -71,3 +71,24 @@
   .oo-live { font-size: 14px; }
 }
 .oo-strip.oo-inline { position: relative; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; }
+/* the galaxy theme (the owner, 2026-12-20: "yes the dock in galaxy theme"): the same parts in the galaxy's dark glass and cyan
+   edge; the dock sits left, above the hint line and right of the NAV tab; panels stay above the dock */
+.ow[data-theme="galaxy"] { position: relative; }
+.ow[data-theme="galaxy"] :is(.oo-dock, .oo-panel) { background: rgba(4, 14, 34, 0.92); color: #e8f4ff; border: 1px solid rgba(111, 231, 255, 0.55); border-radius: 4px; box-shadow: 0 0 14px rgba(111, 231, 255, 0.25); }
+.ow[data-theme="galaxy"] .oo-b { border-radius: 2px; }
+.ow[data-theme="galaxy"] .oo-st { background: rgba(10, 30, 60, 0.95); color: #e8f4ff; border: 1px solid rgba(111, 231, 255, 0.45); box-shadow: none; }
+.ow[data-theme="galaxy"] :is(.oo-row em, .oo-panel em, .oo-none, .oo-note, .oo-field label) { color: #b9d6f2; }
+.ow[data-theme="galaxy"] .oo-row { border-top-color: rgba(111, 231, 255, 0.25); }
+.ow[data-theme="galaxy"] .oo-bar { background: rgba(111, 231, 255, 0.18); }
+.ow[data-theme="galaxy"] .oo-pill { background: rgba(10, 30, 60, 0.95); color: #e8f4ff; border-color: rgba(111, 231, 255, 0.45); }
+.ow[data-theme="galaxy"] .oo-ta, .ow[data-theme="galaxy"] .oo-change select { background: #061428; color: #e8f4ff; border-color: #6fe7ff; }
+.ow[data-theme="galaxy"] .oo-sep { background: rgba(111, 231, 255, 0.45); }
+.ow[data-theme="galaxy"] .oo-dock { left: 56px; bottom: 80px; }
+.ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { bottom: 150px; max-height: calc(100% - 230px); }
+.ow[data-theme="galaxy"] .oo-start { left: 56px; }
+.ow[data-theme="galaxy"][data-hud="off"] :is(.oo-dock, .oo-panel, .gx-labels, .gx-hud, .gx-menu, .gx-ctl, .gx-hint, .gx-navw, .gx-card, .gx-readout, .gx-mvhud, .gx-where, .gx-chips, .gx-stick) { display: none !important; }
+@media (max-width: 699px) {
+  .ow[data-theme="galaxy"] .oo-dock { left: 46px; right: auto; top: 108px; bottom: auto; max-width: calc(100% - 52px); }
+  .ow[data-theme="galaxy"] .oo-hud { top: 196px; bottom: auto; right: 6px; }
+  .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { top: 236px; bottom: 90px; }
+}

@@ -324,12 +324,27 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
+  // the orchestration parts, the same in the town and the galaxy (the owner, 2026-12-20: "yes the dock in galaxy theme")
+  const orch = (tower?: Tower) => (
+    <>
+      <OrderDock live={liveRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
+        onWaits={() => { setPanel(null); setWaitsOpen(!waitsOpen); }} />
+      {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={liveRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
+        onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
+      {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
+      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onClose={() => setWaitsOpen(false)} />
+        : <h3>Nothing waits for you <button className="oo-b oo-st" onClick={() => setWaitsOpen(false)}>Hide</button></h3>}</div>}
+      <button className={"oo-b oo-st oo-hud" + (hud ? "" : " off")} aria-pressed={!hud} title={hud ? "Hide the HUD: only the town shows (H)" : "Show the HUD (H)"}
+        onClick={() => setHud(!hud)}><span className="oo-wide">{hud ? "Hide HUD" : "Show HUD"}</span><span className="oo-narrow">{hud ? "HUD ▾" : "HUD ▴"}</span></button>
+    </>
+  );
   if (w.at === "town" && theme === "galaxy") {
     return zoom(
-      <div className="ow" data-office="town" data-theme="galaxy">
+      <div className="ow" data-office="town" data-theme="galaxy" data-hud={hud ? "on" : "off"}>
         <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
           menu={<OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
+        {orch()}
       </div>
     );
   }
@@ -370,15 +385,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
         {w.at === "floor" && plan && <Floor key={"f:" + plan.id} plan={plan} w={w} go={go} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} link={link} />}
       </div>
       {w.at === "floor" && plan && w.view === "office" && <RunStrip key={"s:" + plan.id} plan={plan} />}
-      <OrderDock live={liveRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
-        onWaits={() => { setPanel(null); setWaitsOpen(!waitsOpen); }} />
-      {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={liveRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
-        onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
-      {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
-      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onClose={() => setWaitsOpen(false)} />
-        : <h3>Nothing waits for you <button className="oo-b oo-st" onClick={() => setWaitsOpen(false)}>Hide</button></h3>}</div>}
-      <button className={"oo-b oo-st oo-hud" + (hud ? "" : " off")} aria-pressed={!hud} title={hud ? "Hide the HUD: only the town shows (H)" : "Show the HUD (H)"}
-        onClick={() => setHud(!hud)}><span className="oo-wide">{hud ? "Hide HUD" : "Show HUD"}</span><span className="oo-narrow">{hud ? "HUD ▾" : "HUD ▴"}</span></button>
+      {orch(tower)}
     </div>
   );
 }
