@@ -63,7 +63,8 @@
   .oo-hud { right: 6px; bottom: 8px; }
   .oo-panel { padding: 10px; font-size: 15px; }
   .oo-panel h3 { font-size: 17px; }
-  .oo-now, .oo-start { left: 6px; right: 6px; width: auto; top: 56px; bottom: 112px; max-height: none; }
+  /* an open panel sits above the dock, never on it: the dock's measured height (--oo-dock-h, OrderDock) sets its bottom */
+  .oo-now, .oo-start { left: 6px; right: 6px; width: auto; top: auto; bottom: calc(16px + var(--oo-dock-h, 104px)); max-height: calc(100% - 64px - var(--oo-dock-h, 104px)); }
   .oo-row { grid-template-columns: 1fr auto; gap: 4px 8px; }
   .oo-row .oo-bar { grid-column: 1 / -1; }
   .oo-row .oo-acts { grid-column: 1 / -1; }
@@ -92,5 +93,5 @@
 @media (max-width: 699px) {
   .ow[data-theme="galaxy"] .oo-dock { left: 46px; right: auto; top: 108px; bottom: auto; max-width: calc(100% - 52px); }
   .ow[data-theme="galaxy"] .oo-hud { top: 196px; bottom: auto; right: 6px; }
-  .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { top: 236px; bottom: 90px; }
+  .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { top: max(236px, calc(116px + var(--oo-dock-h, 104px))); bottom: 90px; max-height: none; }
 }

@@ -5,7 +5,7 @@
 // hide: the order dock (+ Session, + Plan, live counts, Now), the Now panel (every live run and every plan with steps
 // left, each with its own button), the Start sheet (a house fills in its folder and project) and the floor's run strip
 // (Run the next step, Run all, Rerun failed, Stop, a live line). Each button sends the same order as the Plan page.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
   usePlanVersions, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Run } from "./data";
 import { RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
@@ -51,14 +51,21 @@ export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | 
 export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits }: { live: number; held: number; waits: number; failed: number; panel: Panel;
   setPanel: (p: Panel) => void; onWaits: () => void }) {
   const [fold, setFold] = useFold("dock");
+  // the dock's height goes to its parent as --oo-dock-h, so an open panel stands above the dock and never covers it (phone)
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current, host = el?.parentElement; if (!el || !host) return;
+    const put = () => host.style.setProperty("--oo-dock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    put(); const ro = new ResizeObserver(put); ro.observe(el); return () => ro.disconnect();
+  }, [fold]);
   if (fold) return (
-    <div className="oo-dock oo-folded" role="toolbar" aria-label="Orders">
+    <div ref={ref} className="oo-dock oo-folded" role="toolbar" aria-label="Orders">
       <button className="oo-b oo-st" title="Show the order dock" onClick={() => setFold(false)}>▴ {live} live · {held} held · {waits} wait · {failed} fail</button>
     </div>
   );
   const tog = (p: Exclude<Panel, null>) => setPanel(panel && panel.kind === p.kind && JSON.stringify(panel) === JSON.stringify(p) ? null : p);
   return (
-    <div className="oo-dock" role="toolbar" aria-label="Orders">
+    <div ref={ref} className="oo-dock" role="toolbar" aria-label="Orders">
       <button className="oo-b oo-go" onClick={() => tog({ kind: "start", plan: false })}>+ Session</button>
       <button className="oo-b oo-go2" onClick={() => tog({ kind: "start", plan: true })}>+ Plan</button>
       <span className="oo-sep" aria-hidden="true" />
