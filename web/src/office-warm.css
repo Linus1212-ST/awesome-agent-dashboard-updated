@@ -211,6 +211,7 @@
 .ow-free-dot { background: #1d8f4e; box-shadow: 0 0 0 2px rgba(29, 143, 78, 0.25); }
 .ow-hall-dot { background: #e0a400; }
 .ow-label u.h { background: #6b5a1e; }
+.ow-alert { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; margin-right: 0.35em; border-radius: 50%; background: #d93025; color: #fff; font-weight: 900; box-shadow: 0 0 0 2px #fff, 0 0 8px rgba(217, 48, 37, 0.9); }
 .ow-free-card { position: absolute; right: 12px; top: 64px; z-index: 40; width: min(460px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto;
   background: var(--card); color: var(--fg); border: 2px solid var(--ow-line); border-radius: 16px; padding: 0.5rem 0.75rem; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
 .ow-free-card .muted { color: var(--muted); }

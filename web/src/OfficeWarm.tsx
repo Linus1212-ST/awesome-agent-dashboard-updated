@@ -494,7 +494,8 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
           <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} onClick={(e) => { e.stopPropagation(); pick(t.id); }}>
-            <i style={{ background: t.colour }} />{t.name} · {t.floors.length} floor{t.floors.length === 1 ? "" : "s"}
+            {/* a ! when the house needs the owner (a question or a result to review), no floor count (the owner, 2026-12-20: "The town view will need to have the ! mark when need review or need user attention, no need the floor count in the tags") */}
+            {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} />{t.name}
             {at > 0 && <u className="n">{at} at work</u>}{waits > 0 && <u className="w">{waits} wait{waits === 1 ? "s" : ""}</u>}
           </button>
         );
