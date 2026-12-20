@@ -71,3 +71,8 @@ In pictures: **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**. Every step, part 
 
 One person's own use of their own plan, the unmodified `claude` program, and no Claude credentials collected, stored or
 passed on. See [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE). Free to use, change and share for noncommercial purposes. Commercial use is
+not allowed without written permission from the owner.
