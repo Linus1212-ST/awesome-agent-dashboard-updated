@@ -4,8 +4,8 @@ Pictures first. Every detail and setting: [GUIDE.md](GUIDE.md).
 
 ## 1. What you get
 
-<p align="center"><img src="img/town-night.png" alt="The Office town at night: one house per project, red ! where a house needs you" width="900"></p>
-<p align="center"><sub>The Office town (the public sample at /guest: invented projects, not real work)</sub></p>
+<p align="center"><img src="img/office-town-night.png" alt="The Office town at night: one house per project, the order dock at the bottom" width="900"></p>
+<p align="center"><sub>The Office town (a real screen; project names changed)</sub></p>
 
 | Tab | You use it to |
 |---|---|
@@ -60,7 +60,7 @@ Optional:
 |---|---|
 | Phone push | `python -m agent_bridge push-setup`, then on iPhone: Safari, Add to Home Screen, Turn on notifications |
 | Claude's own question box in the inbox | add the `ask-hook` (copy from [GUIDE.md](GUIDE.md#claude-codes-own-question-box)) |
-| hayaku avatar | Windows `cd avatar && cargo build --release`, then `avatar\install-startup.ps1`; WSL `bash avatar/install-hayaku-wsl.sh` |
+| hayaku avatar <br><img src="img/hayaku-menu.png" alt="hayaku ring and MENU box" width="260"> | Windows `cd avatar && cargo build --release`, then `avatar\install-startup.ps1`; WSL `bash avatar/install-hayaku-wsl.sh` |
 
 ## 4. Every day
 
@@ -81,7 +81,11 @@ Optional:
 
 <p align="center"><img src="img/guide-office.svg" alt="Town, floor, worker, red !, and the order dock" width="900"></p>
 
-<p align="center"><img src="img/town-noon.png" alt="The Office town at noon" width="900"></p>
+<p align="center"><img src="img/office-now.png" alt="The Now panel over the town at noon: runs and plans with Open, Stop and Run all" width="900"></p>
+<p align="center"><sub>Now: every live run and open plan, one tap to open, stop or run</sub></p>
+
+<p align="center"><img src="img/office-galaxy.png" alt="The Galaxy theme: each project a star system" width="900"></p>
+<p align="center"><sub>Galaxy theme: the same data as space (pictures: real screens; names changed)</sub></p>
 
 ## 8. When something is off
 

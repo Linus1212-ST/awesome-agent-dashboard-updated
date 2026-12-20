@@ -17,8 +17,13 @@
 A one-owner portal over your own Claude Code: see every session, answer its questions, run plans and approve results,
 from the page, your phone or a desktop avatar.
 
-<p align="center"><img src="docs/img/town-night.png" alt="The Office town at night: one house per project, a red ! where a house needs you" width="820"></p>
-<p align="center"><sub>The Office town (the public sample at /guest: invented projects; the real one shows only to the owner)</sub></p>
+<p align="center"><img src="docs/img/office-town-night.png" alt="The Office town at night: one house per project, the order dock at the bottom" width="820"></p>
+<p align="center"><sub>The Office town (a real screen; project names changed)</sub></p>
+<p align="center">
+  <img src="docs/img/office-now.png" alt="The Now panel: each live run with Open and Stop, each open plan with its step bar and Run all" width="405">
+  <img src="docs/img/office-galaxy.png" alt="The Galaxy theme: the same projects as star systems, with the same order dock" width="405">
+</p>
+<p align="center"><sub>Now panel (left) and the Galaxy theme (right): the same data</sub></p>
 
 <p align="center"><b><a href="docs/HOW-IT-WORKS.md">How it works, install and setup, in pictures</a></b></p>
 
@@ -39,9 +44,9 @@ from the page, your phone or a desktop avatar.
 
 ## hayaku, the desktop avatar
 
-<img align="right" src="docs/img/hayaku-menu.png" alt="hayaku: the ring of buttons and the MENU box with UPDATE" width="360">
+<img align="right" src="docs/img/hayaku-menu.png" alt="hayaku: the ring of 7 buttons and the MENU box" width="360">
 
-An always-on-top badge with a ring: status, rates, SEND, NEED, CONFIG and MENU.
+An always-on-top badge with a ring: status, rates, SEND, NEED, CONFIG, ALARM and MENU.
 
 - Windows: `cd avatar && cargo build --release`, then `avatar\install-startup.ps1`.
 - WSL: `bash avatar/install-hayaku-wsl.sh` (also `check`, `start`, `update`).
