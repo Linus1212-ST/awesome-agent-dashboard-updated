@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="395" viewBox="0 0 1000 395" font-family="Tahoma, Verdana, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ab"/></marker></defs>
+<rect width="1000" height="395" rx="14" fill="#1a1a1a"/>
+<text x="30" y="42" fill="#f8f8f8" font-size="22" font-weight="bold">Office: see and drive all work in one picture</text>
+<rect x="30" y="80" width="220" height="110" rx="10" fill="#222b33" stroke="#39ff14" stroke-width="2"/>
+<text x="140.0" y="108" fill="#39ff14" font-size="16" font-weight="bold" text-anchor="middle">Town</text>
+<text x="140.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">one house</text>
+<text x="140.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">per project</text>
+<rect x="275" y="80" width="220" height="110" rx="10" fill="#222b33" stroke="#00e5ff" stroke-width="2"/>
+<text x="385.0" y="108" fill="#00e5ff" font-size="16" font-weight="bold" text-anchor="middle">House floor</text>
+<text x="385.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">one floor per plan,</text>
+<text x="385.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">grouped by state</text>
+<rect x="520" y="80" width="220" height="110" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="630.0" y="108" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">Worker</text>
+<text x="630.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">one AI agent</text>
+<text x="630.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">per live run</text>
+<rect x="765" y="80" width="205" height="110" rx="10" fill="#222b33" stroke="#ff4d4d" stroke-width="2"/>
+<text x="867.5" y="108" fill="#ff4d4d" font-size="16" font-weight="bold" text-anchor="middle">Red !</text>
+<text x="867.5" y="132" fill="#cfe" font-size="13" text-anchor="middle">the house needs you:</text>
+<text x="867.5" y="151" fill="#cfe" font-size="13" text-anchor="middle">a question or result</text>
+<line x1="250" y1="135" x2="273" y2="135" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<line x1="495" y1="135" x2="518" y2="135" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="230" fill="#f8f8f8" font-size="16" text-anchor="start">The order dock (every level)</text>
+<rect x="30" y="245" width="220" height="85" rx="10" fill="#222b33" stroke="#ff9f1c" stroke-width="2"/>
+<text x="140.0" y="273" fill="#ff9f1c" font-size="16" font-weight="bold" text-anchor="middle">+ Session</text>
+<text x="140.0" y="297" fill="#cfe" font-size="13" text-anchor="middle">start Claude in a folder</text>
+<rect x="270" y="245" width="220" height="85" rx="10" fill="#222b33" stroke="#ff9f1c" stroke-width="2"/>
+<text x="380.0" y="273" fill="#ff9f1c" font-size="16" font-weight="bold" text-anchor="middle">+ Plan</text>
+<text x="380.0" y="297" fill="#cfe" font-size="13" text-anchor="middle">start a plan</text>
+<rect x="510" y="245" width="220" height="85" rx="10" fill="#222b33" stroke="#ff9f1c" stroke-width="2"/>
+<text x="620.0" y="273" fill="#ff9f1c" font-size="16" font-weight="bold" text-anchor="middle">live · held · failed</text>
+<text x="620.0" y="297" fill="#cfe" font-size="13" text-anchor="middle">counts; a tap lists them</text>
+<rect x="750" y="245" width="220" height="85" rx="10" fill="#222b33" stroke="#ff9f1c" stroke-width="2"/>
+<text x="860.0" y="273" fill="#ff9f1c" font-size="16" font-weight="bold" text-anchor="middle">Now</text>
+<text x="860.0" y="297" fill="#cfe" font-size="13" text-anchor="middle">each run: Open · Stop</text>
+<text x="30" y="370" fill="#9ab" font-size="13" text-anchor="start">Also: walkers = sessions with no plan · Galaxy theme = the same data as space · H hides the HUD · ≡ holds time and weather</text>
+</svg>

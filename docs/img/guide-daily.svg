@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="420" viewBox="0 0 1000 420" font-family="Tahoma, Verdana, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ab"/></marker></defs>
+<rect width="1000" height="420" rx="14" fill="#1a1a1a"/>
+<text x="30" y="42" fill="#f8f8f8" font-size="22" font-weight="bold">Every day: a session asks, you answer</text>
+<rect x="30" y="80" width="200" height="120" rx="10" fill="#222b33" stroke="#39ff14" stroke-width="2"/>
+<text x="130.0" y="108" fill="#39ff14" font-size="16" font-weight="bold" text-anchor="middle">1 · Claude Code</text>
+<text x="130.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">works on your box</text>
+<text x="130.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">needs a decision</text>
+<rect x="280" y="80" width="200" height="120" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="380.0" y="108" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">2 · Inbox</text>
+<text x="380.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">question, approval,</text>
+<text x="380.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">suggestion or result</text>
+<rect x="530" y="80" width="200" height="120" rx="10" fill="#222b33" stroke="#00e5ff" stroke-width="2"/>
+<text x="630.0" y="108" fill="#00e5ff" font-size="16" font-weight="bold" text-anchor="middle">3 · Your phone</text>
+<text x="630.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">push: tap opens</text>
+<text x="630.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">the item</text>
+<rect x="780" y="80" width="190" height="120" rx="10" fill="#222b33" stroke="#ff9f1c" stroke-width="2"/>
+<text x="875.0" y="108" fill="#ff9f1c" font-size="16" font-weight="bold" text-anchor="middle">4 · You answer</text>
+<text x="875.0" y="132" fill="#cfe" font-size="13" text-anchor="middle">pick an option</text>
+<text x="875.0" y="151" fill="#cfe" font-size="13" text-anchor="middle">or write a note</text>
+<line x1="230" y1="140" x2="278" y2="140" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="254.0" y="133.0" fill="#9ab" font-size="12" text-anchor="middle">asks</text>
+<line x1="480" y1="140" x2="528" y2="140" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="504.0" y="133.0" fill="#9ab" font-size="12" text-anchor="middle">push</text>
+<line x1="730" y1="140" x2="778" y2="140" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="754.0" y="133.0" fill="#9ab" font-size="12" text-anchor="middle">tap</text>
+<path d="M875 200 V255 H130 V202" fill="none" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="500" y="248" fill="#9ab" font-size="13" text-anchor="middle">the answer goes back; the session goes on (a closed session is resumed)</text>
+<text x="30" y="300" fill="#f8f8f8" font-size="16" text-anchor="start">Four kinds of inbox item</text>
+<rect x="30" y="315" width="220" height="80" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="140.0" y="343" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">Question</text>
+<text x="140.0" y="367" fill="#cfe" font-size="13" text-anchor="middle">options, one recommended</text>
+<rect x="270" y="315" width="220" height="80" rx="10" fill="#222b33" stroke="#ff4d4d" stroke-width="2"/>
+<text x="380.0" y="343" fill="#ff4d4d" font-size="16" font-weight="bold" text-anchor="middle">Approval</text>
+<text x="380.0" y="367" fill="#cfe" font-size="13" text-anchor="middle">Allow or Deny a tool call</text>
+<rect x="510" y="315" width="220" height="80" rx="10" fill="#222b33" stroke="#c77dff" stroke-width="2"/>
+<text x="620.0" y="343" fill="#c77dff" font-size="16" font-weight="bold" text-anchor="middle">Suggestion</text>
+<text x="620.0" y="367" fill="#cfe" font-size="13" text-anchor="middle">accept or decline</text>
+<rect x="750" y="315" width="220" height="80" rx="10" fill="#222b33" stroke="#39ff14" stroke-width="2"/>
+<text x="860.0" y="343" fill="#39ff14" font-size="16" font-weight="bold" text-anchor="middle">Result</text>
+<text x="860.0" y="367" fill="#cfe" font-size="13" text-anchor="middle">review: pass or note</text>
+</svg>

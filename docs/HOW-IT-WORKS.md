@@ -1,0 +1,93 @@
+# How it works, install and setup
+
+Pictures first. Every detail and setting: [GUIDE.md](GUIDE.md).
+
+## 1. What you get
+
+<p align="center"><img src="img/town-night.png" alt="The Office town at night: one house per project, red ! where a house needs you" width="900"></p>
+<p align="center"><sub>The Office town (the public sample at /guest: invented projects, not real work)</sub></p>
+
+| Tab | You use it to |
+|---|---|
+| Inbox | answer questions, allow or deny tools, review results |
+| Plans | run work in rounds: questions, versions, steps |
+| Runs, Sessions | start, message and stop Claude Code on any box |
+| Office | see all work as a town and drive it from the dock |
+| Files | open a run's files and pictures from your PC |
+| Money, Rates | VND, USD, EUR and gold at synced rates |
+
+## 2. The parts
+
+<p align="center"><img src="img/architecture.svg" alt="You, the page, Firebase and each box with bridge, SQLite, Claude Code and hayaku" width="900"></p>
+
+- The page holds no agent data; each box keeps its own in SQLite.
+- Firebase only signs you in (the lock) and lists the boxes.
+- Each box talks to the page through its own Cloudflare Tunnel.
+- No Claude token leaves your box.
+
+## 3. Install and setup
+
+<p align="center"><img src="img/guide-setup.svg" alt="Seven steps: Firebase, .env, the lock, the page, then per box clone, tunnel, setup-box" width="900"></p>
+
+Once per install:
+
+```bash
+cp .env.example .env          # 2. fill OWNER_EMAIL and the FIREBASE values
+npm install
+npm run rules:deploy          # 3. only your email gets in
+```
+
+4. In Cloudflare Workers, connect this repo. Build `npm run build`, deploy `npx wrangler deploy`, the `VITE_FIREBASE_*` values as build variables. From then on, a push to `main` ships the page.
+
+Once per box:
+
+```bash
+# 7. Linux, macOS
+sh bridge/setup-box.sh --url https://<box address> --roots "name=/path;..."
+```
+
+```powershell
+# 7. Windows
+powershell -ExecutionPolicy Bypass -File bridge\setup-box.ps1 -Url https://<box address> -Roots "name=path;..."
+```
+
+- Add `--dry-run` (`-DryRun`) to see what it would do.
+- Done when the box shows under Bridge health.
+
+Optional:
+
+| Want | Do |
+|---|---|
+| Phone push | `python -m agent_bridge push-setup`, then on iPhone: Safari, Add to Home Screen, Turn on notifications |
+| Claude's own question box in the inbox | add the `ask-hook` (copy from [GUIDE.md](GUIDE.md#claude-codes-own-question-box)) |
+| hayaku avatar | Windows `cd avatar && cargo build --release`, then `avatar\install-startup.ps1`; WSL `bash avatar/install-hayaku-wsl.sh` |
+
+## 4. Every day
+
+<p align="center"><img src="img/guide-daily.svg" alt="A session asks, the inbox pushes to your phone, you answer, the session goes on" width="900"></p>
+
+## 5. A run
+
+<p align="center"><img src="img/run-flow.svg" alt="A run: start, the box runs it, it asks you, you answer, you review" width="900"></p>
+
+- Approvals Manual: each tool call that needs it waits in the inbox (25 min, then denied).
+- Approvals Auto: Claude Code's own safety check; the inbox still gets what it pauses on.
+
+## 6. Plans
+
+<p align="center"><img src="img/guide-plan.svg" alt="Six phases, six parts, versions and steps" width="900"></p>
+
+## 7. Office
+
+<p align="center"><img src="img/guide-office.svg" alt="Town, floor, worker, red !, and the order dock" width="900"></p>
+
+<p align="center"><img src="img/town-noon.png" alt="The Office town at noon" width="900"></p>
+
+## 8. When something is off
+
+| You see | Do |
+|---|---|
+| A box named as off | start its bridge service; the page tries again by itself |
+| No data at all | every bridge is off; start one |
+| No push on the phone | `python -m agent_bridge push-test` on the box |
+| A message waits | the session is open in the app or a terminal; use Remote Control or Send anyway |

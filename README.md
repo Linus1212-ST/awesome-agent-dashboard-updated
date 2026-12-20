@@ -17,21 +17,24 @@
 A one-owner portal over your own Claude Code: see every session, answer its questions, run plans and approve results,
 from the page, your phone or a desktop avatar.
 
-<p align="center"><img src="docs/img/office-sample.png" alt="The Office view: AI workers at desks in project rooms, a sample replay" width="820"></p>
-<p align="center"><sub>The Office view (a sample replay with invented work; the real one shows only to the owner)</sub></p>
+<p align="center"><img src="docs/img/town-night.png" alt="The Office town at night: one house per project, a red ! where a house needs you" width="820"></p>
+<p align="center"><sub>The Office town (the public sample at /guest: invented projects; the real one shows only to the owner)</sub></p>
+
+<p align="center"><b><a href="docs/HOW-IT-WORKS.md">How it works, install and setup, in pictures</a></b></p>
 
 ## What it does
 
 - **Inbox**: approvals, questions, suggestions and results from every session, with a push to your phone.
 - **Plans**: rounds of questions and versions, as a list or a tree; run a step from the page.
 - **Runs and Sessions**: start, continue and stop your own Claude Code on any of your boxes.
-- **Office**: who works on what, now or as a replay.
+- **Office**: all work as a town (or a galaxy): a house per project, a floor per plan, a red ! where you are needed; start and stop work from its dock.
 - **Files**: open a run's files and pictures straight from your PC.
 - **Money and Rates**: VND, USD, EUR and gold, valued at rates you sync with one button.
 
 ## How it works
 
 <p align="center"><img src="docs/img/architecture.svg" alt="The page, Firebase and each box: bridge, SQLite, Claude Code and hayaku, linked by each box's own Cloudflare Tunnel" width="820"></p>
+<p align="center"><img src="docs/img/guide-daily.svg" alt="Every day: a session asks, your phone gets a push, you answer, the session goes on" width="820"></p>
 <p align="center"><img src="docs/img/run-flow.svg" alt="A run: start, the box runs it, it asks you, you answer, you review" width="820"></p>
 
 ## hayaku, the desktop avatar
@@ -49,10 +52,10 @@ An always-on-top badge with a ring: status, rates, SEND, NEED, CONFIG and MENU.
 ## Start
 
 1. A Firebase project with Google sign-in, and `.env` from `.env.example`.
-2. `npm run rules:deploy`, then deploy the page to Cloudflare (`npm run build`, `npx wrangler deploy`).
+2. `npm run rules:deploy`, then connect the repo in Cloudflare Workers: each push to `main` ships the page.
 3. On each box: `bridge/setup-box.sh` or `bridge\setup-box.ps1`.
 
-Every step, part and setting: **[docs/GUIDE.md](docs/GUIDE.md)**.
+In pictures: **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**. Every step, part and setting: **[docs/GUIDE.md](docs/GUIDE.md)**.
 
 ## Claude Code terms
 

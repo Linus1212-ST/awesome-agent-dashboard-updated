@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" font-family="Tahoma, Verdana, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9ab"/></marker></defs>
+<rect width="1000" height="600" rx="14" fill="#1a1a1a"/>
+<text x="30" y="42" fill="#f8f8f8" font-size="22" font-weight="bold">Install and setup: 7 steps</text>
+<text x="30" y="72" fill="#ffe600" font-size="15" text-anchor="start">Once per install</text>
+<rect x="30" y="85" width="220" height="130" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="140.0" y="113" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">1 · Firebase</text>
+<text x="140.0" y="137" fill="#cfe" font-size="13" text-anchor="middle">new project</text>
+<text x="140.0" y="156" fill="#cfe" font-size="13" text-anchor="middle">Google sign-in only</text>
+<text x="140.0" y="175" fill="#cfe" font-size="13" text-anchor="middle">add your site domain</text>
+<rect x="285" y="85" width="220" height="130" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="395.0" y="113" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">2 · .env</text>
+<text x="395.0" y="137" fill="#cfe" font-size="13" text-anchor="middle">copy .env.example</text>
+<text x="395.0" y="156" fill="#cfe" font-size="13" text-anchor="middle">your email + Firebase</text>
+<text x="395.0" y="175" fill="#cfe" font-size="13" text-anchor="middle">values (never committed)</text>
+<rect x="540" y="85" width="200" height="130" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="640.0" y="113" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">3 · The lock</text>
+<text x="640.0" y="137" fill="#cfe" font-size="13" text-anchor="middle">npm run rules:deploy</text>
+<text x="640.0" y="156" fill="#cfe" font-size="13" text-anchor="middle">only your email</text>
+<text x="640.0" y="175" fill="#cfe" font-size="13" text-anchor="middle">gets in</text>
+<rect x="775" y="85" width="195" height="130" rx="10" fill="#222b33" stroke="#ffe600" stroke-width="2"/>
+<text x="872.5" y="113" fill="#ffe600" font-size="16" font-weight="bold" text-anchor="middle">4 · The page</text>
+<text x="872.5" y="137" fill="#cfe" font-size="13" text-anchor="middle">connect the repo in</text>
+<text x="872.5" y="156" fill="#cfe" font-size="13" text-anchor="middle">Cloudflare Workers</text>
+<text x="872.5" y="175" fill="#cfe" font-size="13" text-anchor="middle">push to main = deploy</text>
+<line x1="250" y1="150" x2="283" y2="150" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<line x1="505" y1="150" x2="538" y2="150" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<line x1="740" y1="150" x2="773" y2="150" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="262" fill="#00e5ff" font-size="15" text-anchor="start">Once per box (each PC or server that runs Claude Code)</text>
+<rect x="30" y="275" width="220" height="130" rx="10" fill="#222b33" stroke="#00e5ff" stroke-width="2"/>
+<text x="140.0" y="303" fill="#00e5ff" font-size="16" font-weight="bold" text-anchor="middle">5 · Clone + .env</text>
+<text x="140.0" y="327" fill="#cfe" font-size="13" text-anchor="middle">git clone this repo</text>
+<text x="140.0" y="346" fill="#cfe" font-size="13" text-anchor="middle">copy .env from a</text>
+<text x="140.0" y="365" fill="#cfe" font-size="13" text-anchor="middle">box that works</text>
+<rect x="285" y="275" width="220" height="130" rx="10" fill="#222b33" stroke="#00e5ff" stroke-width="2"/>
+<text x="395.0" y="303" fill="#00e5ff" font-size="16" font-weight="bold" text-anchor="middle">6 · Tunnel</text>
+<text x="395.0" y="327" fill="#cfe" font-size="13" text-anchor="middle">Cloudflare Tunnel:</text>
+<text x="395.0" y="346" fill="#cfe" font-size="13" text-anchor="middle">your box address</text>
+<text x="395.0" y="365" fill="#cfe" font-size="13" text-anchor="middle">to 127.0.0.1:8793</text>
+<rect x="540" y="275" width="430" height="130" rx="10" fill="#222b33" stroke="#00e5ff" stroke-width="2"/>
+<text x="755.0" y="303" fill="#00e5ff" font-size="16" font-weight="bold" text-anchor="middle">7 · setup-box (one script)</text>
+<text x="755.0" y="327" fill="#cfe" font-size="13" text-anchor="middle">installs the bridge, signs you in, makes the SQLite file,</text>
+<text x="755.0" y="346" fill="#cfe" font-size="13" text-anchor="middle">adds the inbox to Claude Code, starts the service,</text>
+<text x="755.0" y="365" fill="#cfe" font-size="13" text-anchor="middle">waits until the box shows under Bridge health</text>
+<line x1="250" y1="340" x2="283" y2="340" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<line x1="505" y1="340" x2="538" y2="340" stroke="#9ab" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="452" fill="#c77dff" font-size="15" text-anchor="start">Optional</text>
+<rect x="30" y="465" width="300" height="105" rx="10" fill="#222b33" stroke="#c77dff" stroke-width="2"/>
+<text x="180.0" y="493" fill="#c77dff" font-size="16" font-weight="bold" text-anchor="middle">Phone push</text>
+<text x="180.0" y="517" fill="#cfe" font-size="13" text-anchor="middle">push-setup on one box,</text>
+<text x="180.0" y="536" fill="#cfe" font-size="13" text-anchor="middle">Add to Home Screen, Turn on</text>
+<rect x="350" y="465" width="300" height="105" rx="10" fill="#222b33" stroke="#c77dff" stroke-width="2"/>
+<text x="500.0" y="493" fill="#c77dff" font-size="16" font-weight="bold" text-anchor="middle">Question box hook</text>
+<text x="500.0" y="517" fill="#cfe" font-size="13" text-anchor="middle">Claude&#x27;s own question box</text>
+<text x="500.0" y="536" fill="#cfe" font-size="13" text-anchor="middle">goes to the inbox too</text>
+<rect x="670" y="465" width="300" height="105" rx="10" fill="#222b33" stroke="#c77dff" stroke-width="2"/>
+<text x="820.0" y="493" fill="#c77dff" font-size="16" font-weight="bold" text-anchor="middle">hayaku avatar</text>
+<text x="820.0" y="517" fill="#cfe" font-size="13" text-anchor="middle">desktop badge: status,</text>
+<text x="820.0" y="536" fill="#cfe" font-size="13" text-anchor="middle">SEND, NEED, MENU</text>
+</svg>
