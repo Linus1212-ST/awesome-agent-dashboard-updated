@@ -1,6 +1,6 @@
 // The Office on real records (plan 0fc31c73 s3, s7, s9): towers = projects, floors = plans, roles, attempt or step, XP.
 import { describe, expect, it } from "vitest";
-import { floorRoles, roleOf, runKind, sampleTown, streak, tapsOf, towersOf, xpOfPlans } from "../web/src/office3d/model";
+import { floorRoles, roleOf, runKind, streak, tapsOf, towersOf, xpOfPlans } from "../web/src/office3d/model";
 import { XP_BUILD, XP_CHECK, XP_FIRST, buildPlan, xpAt } from "../web/src/office";
 import type { InboxItem, Plan, PlanStep, Project, Run } from "../web/src/data";
 
@@ -49,11 +49,6 @@ describe("town", () => {
     expect(t[0].plans.map((p) => p.id)).toEqual(["new", "loose", "old"]);
     expect(t[0].floors[0]).toEqual({ id: "new", working: 1, waits: 1 });
     expect(t.reduce((a, x) => a + x.floors.length, 0)).toBe(plans.length);
-  });
-  it("the guest sample is 10 projects of 3 plans, all made up", () => {
-    const s = sampleTown();
-    expect(s.length).toBe(10);
-    expect(s.every((t) => t.floors.length === 3 && t.id.startsWith("sample-"))).toBe(true);
   });
 });
 

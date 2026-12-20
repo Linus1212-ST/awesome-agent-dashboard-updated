@@ -93,13 +93,6 @@ export function towersOf(projects: Project[], plans: Plan[], runs: Run[], open: 
   });
 }
 
-/** The guest's sample town (s3 check "sample 10 x 3"): 10 projects, 3 plans each, made up, never the owner's work. */
-export function sampleTown(): Tower[] {
-  const names = ["Payments", "Login", "Search", "Shop app", "Reports", "Mail", "Billing", "Maps", "Chat", "Admin"];
-  return names.map((n, i) => ({ id: "sample-" + i, name: n, colour: colourOf(i), plans: [],
-    floors: [0, 1, 2].map((k) => ({ id: `sample-${i}-${k}`, working: (i + k) % 3 === 0 ? 1 : 0, waits: (i + k) % 4 === 0 ? 1 : 0 })) }));
-}
-
 // Sessions with no plan (the owner, 2026-12-19: "the office view and galaxy view not having free style session, Add a way to
 // display them"; "B. Last 24 hours"): a session active in the last 24 hours that leads no plan and ran no plan's run. Live:
 // its heartbeat is under 3 minutes old (the bridge's rule, links.ts LIVE_MS).

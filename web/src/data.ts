@@ -1014,7 +1014,7 @@ export const sendAsk = async (w: { machine: string; sessionId: string; cwd: stri
     planId: w.planId, stepId: w.step, runId: w.runId, status: "new", createdAt: new Date().toISOString() });
   return id;
 };
-// The records of a time window over every plan, for the guest copy (field.ts guestCopy)
+// The records of a time window over every plan
 export const useRunsSince = (iso: string) => useCollection<Run>(`commands@since:${iso}`, where("startedAt", ">=", iso));
 // session heartbeats since a time (the Office's free sessions: live = a beat in the last 3 minutes, the bridge's rule)
 export type Beat = { id: string; sessionId?: string; machine?: string; cwd?: string; beatAt?: string };

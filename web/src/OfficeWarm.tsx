@@ -22,7 +22,7 @@ import { isStaleChunk, reloadForNewDeploy } from "./reload";
 import { FREE_HOURS, freeOf, freeSign, freeWords } from "./office3d/model";
 import type { FreeSess } from "./office3d/freeWalk";
 import { useBeatsSince, useRunsSince, useSessions } from "./data";
-import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, sampleTown, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
+import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
 import type { RoleNow } from "./office3d/floorSim";
@@ -84,7 +84,7 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
     return () => { gone = true; scene?.stop(); st?.stop(); };
   }, [run]);
   // the drawing fits the room the view leaves on the screen, 16 : 9 kept (the owner, 2026-12-16: "all the view must fit
-  // the screen high"); a box with no height (the guest page) takes the full width.
+  // the screen high"); a box with no height takes the full width.
   // Office fullscreen (the owner, 2026-12-17: "in the full office view I want the full background apply to the full screen"):
   // a drawing that can grow (fill: the town) covers the whole screen, 16 : 9 kept, centred: a 16 : 9 screen shows all of
   // it, a 16 : 10 laptop loses 5 % at each side. Our engine draws a fixed 1280 x 720 view (engine lib.rs VIEW), so a tall
@@ -395,7 +395,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   );
 }
 
-function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; sample?: boolean;
+function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void;
   menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
@@ -408,7 +408,7 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const box = useRef<HTMLDivElement>(null);
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
-  const pick = (id: string) => { if (!sample && !dragged.current) onPick(id, doorOf(id)); };
+  const pick = (id: string) => { if (!dragged.current) onPick(id, doorOf(id)); };
   const tags = useRef<Record<string, HTMLElement | null>>({});
   // sessions with no plan: a tag per walker (live), one on the hall; a tap opens the session's card or the hall's list
   const freeTags = useRef<Record<string, HTMLElement | null>>({}), hallTag = useRef<HTMLButtonElement | null>(null);
@@ -444,12 +444,12 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const homeTown = () => { kind.current = "home"; place(); };
   const place = () => { const s = scene.current; if (!s) return; if (lvRef.current.kind === "street") { s.reframe(); return; } if (lvRef.current.kind !== "town") return; if (kind.current === "home") s.home(); else s.fit(); };
   useLayoutEffect(() => {
-    const b = box.current; if (!b || sample) return;
+    const b = box.current; if (!b) return;
     let last = "";
     const ro = new ResizeObserver(() => { const key = [innerWidth, innerHeight, !!b.closest(".app.split.full"), b.clientWidth, b.clientHeight].join(); if (key !== last) { last = key; requestAnimationFrame(place); } });
     ro.observe(b);
     return () => ro.disconnect();
-  }, [sample]);
+  }, []);
   // the moves (the owner, 2026-12-17: "how about drag to change the angle view like the galaxy style?", picked "B: Full 3D
   // town in our engine"): drag turns and tilts, Shift or right drag pans, wheel or pinch zooms, two fingers pan;
   // Q / E or the chips still turn a quarter, T noon or night, W clear, rain or snow
@@ -457,14 +457,13 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   const nextTod = () => setTod(todNow() === "noon" ? "night" : "noon");
   const nextWx = () => { const v = wxNow(); setWx(v === "clear" ? "rain" : v === "rain" ? "snow" : "clear"); };
   useEffect(() => {
-    if (sample) return;
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null; if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
       const k = e.key.toLowerCase(); if (k === "q") turn(-1); else if (k === "e") turn(1); else if (k === "t") nextTod(); else if (k === "w") nextWx(); else return;
       e.preventDefault();
     };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
-  }, [sample]);
+  }, []);
   const dragged = useRef(false), pts = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
   const unit = () => { const r = box.current?.querySelector("canvas")?.getBoundingClientRect(); return r ? { r, k: VIEW_W / r.width, ky: VIEW_H / r.height } : null; };
   const panMode = useRef(false);
@@ -481,20 +480,20 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
   };
   const up = (e: React.PointerEvent) => { pts.current.delete(e.pointerId); if (pts.current.size < 2) pinch.current = 0; setTimeout(() => { if (!pts.current.size) dragged.current = false; }, 0); };
   useEffect(() => {
-    const el = box.current; if (!el || sample) return;
+    const el = box.current; if (!el) return;
     const wheel = (e: WheelEvent) => { const u = unit(); if (!u) return; e.preventDefault(); scene.current?.zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.ky); };
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
-  }, [sample]);
+  }, []);
   return (
     <div ref={box} className="ow-fill ow-town" data-tod={tod} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      {!sample && menu && atTown && (
+      {menu && atTown && (
         <div className="ow-head-c ow-tc">
           {menu}
           <span className="ow-cm-t ow-tc-t" title="A house is a project, a floor is a plan (newest on top), a warm glow is a session at work now. Tap a house to walk in.">Town · {side}</span>
         </div>
       )}
       {/* the turn chips, Whole town, time and weather left the scene (the owner, 2026-12-20: "remove the turn button and the whole town button, move weather and time button to top left hamburger button"); Q / E turn, T time, W weather */}
-      <EngineView run={run} fill={!sample} label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id === "__hall") setFreeCard({ kind: "hall" }); else if (id) pick(id); }}>
+      <EngineView run={run} fill label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id === "__hall") setFreeCard({ kind: "hall" }); else if (id) pick(id); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
@@ -505,13 +504,13 @@ function Town({ towers, onPick, sample = false, menu, level: lv = { kind: "town"
           </button>
         );
       })}
-      {!sample && free.filter((x) => x.live).map((x) => (
+      {free.filter((x) => x.live).map((x) => (
         <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
           onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
           <i className="ow-free-dot" />{freeSign(x.id)} · {freeWords(x.t)}
         </button>
       ))}
-      {!sample && <button ref={hallTag} className="ow-label ow-tower-tag ow-free-tag" data-free="hall" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "hall" }); }}
+      {<button ref={hallTag} className="ow-label ow-tower-tag ow-free-tag" data-free="hall" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "hall" }); }}
         title="Sessions with no plan that ended in the last 24 hours">
         <i className="ow-hall-dot" />Free work hall{free.filter((x) => !x.live).length > 0 && <u className="h">{free.filter((x) => !x.live).length} ended</u>}
       </button>}
@@ -720,8 +719,3 @@ function FloorOffice({ plan, roles, steps, done, onRole }: { plan: Plan; roles: 
   );
 }
 
-/** The guest's town: the made-up sample (10 projects, 3 plans each), never the owner's work. */
-export function GuestTown() {
-  const towers = useMemo(sampleTown, []);
-  return <div className="ow" data-office="guest"><Town towers={towers} onPick={() => undefined} sample /></div>;
-}

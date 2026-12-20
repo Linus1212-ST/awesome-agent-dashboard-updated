@@ -4,7 +4,6 @@ import { onAuthStateChanged, signInWithPopup, type User } from "firebase/auth";
 import { auth, google } from "./firebase";
 import { checkOwner } from "./owner";
 import { Dashboard } from "./Dashboard";
-import { Guest } from "./Guest";
 import { Crash } from "./Crash";
 import { watchPhoneBoxes } from "./phoneBox";
 import { reloadForNewDeploy } from "./reload";
@@ -57,8 +56,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Crash>
-      {/* /guest: no sign-in, view only, the one published replay (the owner, 2026-12-08: "another sub url which no need to login") */}
-      {location.pathname.replace(/\/+$/, "") === "/guest" ? <Guest /> : <App />}
+      <App />
     </Crash>
   </StrictMode>,
 );

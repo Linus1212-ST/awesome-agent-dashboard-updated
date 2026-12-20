@@ -55,7 +55,6 @@
 .ow-acts-box { border-top: 1px solid var(--ow-line); margin-top: 0.5rem; padding-top: 0.4rem; }
 .ow-acts-box textarea { width: 100%; font-size: 0.9rem; }
 .ow .of-pick { background: #fff3e0; border-radius: 12px; padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
-.guest-page .ow { margin-top: 0.5rem; }
 @media (max-width: 560px) {
   .ow { padding: 0.3rem 0.4rem 0.5rem; border-radius: 10px; }
   .ow-label { padding: 0 0.3rem; }
