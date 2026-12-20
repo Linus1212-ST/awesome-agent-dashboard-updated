@@ -1,12 +1,10 @@
-// One engine per canvas: our engine (Phế Thổ wgpu, WebGPU with WebGL2 on phones), the owner's pick 2026-12-16
+// One engine per canvas: our engine (Rust + wgpu, WebGPU with WebGL2 on phones), the owner's pick 2026-12-16
 // ("A. Our engine (Phế Thổ wgpu)"). The engine draws sprites: each sprite is 11 numbers (texture, centre x, centre y,
 // half width, half height, turn, red, green, blue, alpha, additive). Pictures are our own SVG drawings, rasterised once
-// and kept per page load. Engine source: K:\Projects\0-500kv\khoa\game\phetho-tactics\poc (pkg built with wasm-pack).
+// and kept per page load. The build holds no game part (the owner, 2026-12-21: "A. Rebuild the engine without the game
+// part"); its main file is scripts/engine/lib.rs.
 import init, { start, type Engine } from "./engine/pocengine.js";
 import wasmUrl from "./engine/pocengine_bg.wasm?url";
-import rig from "./engine/rig.json?raw";
-import anims from "./engine/anims.json?raw";
-import show from "./engine/show.json?raw";
 import { glowCanvas, raster } from "./scene";
 
 export const VIEW_W = 1280, VIEW_H = 720;
@@ -54,7 +52,7 @@ const freeGpu = (canvas: HTMLCanvasElement) => {
 export async function openStage(canvas: HTMLCanvasElement): Promise<Stage> {
   ready ??= init({ module_or_path: wasmUrl });
   await ready;
-  const eng = await start(canvas, rig, anims, show);
+  const eng = await start(canvas);
   eng.set_mode(2);
   const ids = new Map<string, number>();
   const tex = (key: string, c: HTMLCanvasElement) => {

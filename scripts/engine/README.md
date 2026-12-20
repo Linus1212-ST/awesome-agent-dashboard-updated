@@ -1,13 +1,13 @@
 # Office engine source
 
-`lib.rs` is the Phế Thổ engine (K:\Projects\0-500kv\khoa\game\phetho-tactics\poc\engine) with the Office additions:
-`set_sprites` (mode 2 sprite scene) and, for the city town, `update_texture` and `free_texture` (the owner, 2026-12-16:
-"B. Our engine, add texture update to it").
+`lib.rs` is the main file of the dashboard engine (Rust + wgpu). It draws three modes: the sprite scene (mode 2), space
+(mode 3) and 3D meshes (mode 4). It holds no game part: the battle and map code and the game data files left on
+2026-12-21 (the owner: "A. Rebuild the engine without the game part").
 
-Build: copy the engine crate (Cargo.toml, Cargo.lock, src/juice.rs, src/poc.wgsl) to a temp folder on K:, put this
-`lib.rs` in its `src`, then
+The repo holds the built engine in `web/src/office3d/engine/` (`pocengine.js`, `pocengine.d.ts`, `pocengine_bg.wasm`).
+The rest of the crate (`Cargo.toml`, the `.wgsl` shaders) is not in this repo. Build from the full crate:
 
     cargo build --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --out-dir pkg --out-name pocengine target/wasm32-unknown-unknown/release/pocengine.wasm
 
-and copy `pkg/pocengine.js`, `pkg/pocengine.d.ts`, `pkg/pocengine_bg.wasm` to `web/src/office3d/engine/`.
+and copy the three `pkg` files to `web/src/office3d/engine/`.

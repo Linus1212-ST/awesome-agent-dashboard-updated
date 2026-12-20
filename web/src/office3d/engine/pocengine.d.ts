@@ -6,14 +6,6 @@ export class Engine {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * queue an action: kind attack | ult | death, who 0 survivor, 1 ghoul
-     */
-    act(kind: string, who: number): void;
-    /**
-     * bitmap font: atlas texture index + {"h": px, "glyphs": {"0": [u0, v0, u1, v1, advance px], ...}}
-     */
-    add_font(tex: number, json: string): void;
-    /**
      * 3D mode: add a mesh (vertices 24 bytes each: pos f32 x3, normal snorm8 x4, colour unorm8 x4, params unorm8 x4;
      * indices u32); returns its id
      */
@@ -27,15 +19,11 @@ export class Engine {
      */
     add_texture_named(name: string, w: number, h: number, data: Uint8Array | number[]): number;
     backend(): string;
-    battle_ready(): boolean;
-    events(): string;
     frame(now_ms: number, w: number, h: number): void;
     /**
      * free a texture's GPU memory; its index stays and draws nothing (a 1 x 1 clear texel)
      */
     free_texture(id: number): void;
-    fx_names(): string;
-    set_auto(on: boolean): void;
     /**
      * space mode bodies, 16 floats each, drawn in the order given (far first), in canvas pixels: type (0 planet, 1 star),
      * kind (planet 0..10, star 0 white, 1 pulsar, 2 nursery, 3 remnant, 4 binary, 5 white dwarf, 6 yellow), centre x, y,
@@ -49,7 +37,6 @@ export class Engine {
      * grid: x0, y0, cell size, cells per side, and 32 x 32 cells of 8 lamp indices as bytes (2 u32 each, sent as f32 bits)
      */
     set_cam3(data: Float32Array | number[]): void;
-    set_fx(name: string, on: boolean): void;
     /**
      * 3D mode instances, 24 floats each, grouped by mesh: mesh id, model matrix 16 (column major), tint rgb + low cut (tint.a), glow, phase, cut height (0 = none)
      */
@@ -65,10 +52,6 @@ export class Engine {
      * office scene: flat sprite list, 11 floats each: tex, cx, cy, half w, half h, rot, r, g, b, a, add (0/1); logical 1280 x 720
      */
     set_sprites(data: Float32Array | number[]): void;
-    /**
-     * route A battle: stills from the manifest ({name: {w, h, feet, drawn_h, rim}})
-     */
-    setup_battle(stills_json: string): void;
     tex_id(name: string): number;
     time(): number;
     /**
@@ -77,46 +60,36 @@ export class Engine {
      * update to it")
      */
     update_texture(id: number, w: number, h: number, data: Uint8Array | number[]): void;
-    vertex_count(): number;
 }
 
-export function start(canvas: HTMLCanvasElement, rigs_json: string, anims_json: string, show_json: string): Promise<Engine>;
+export function start(canvas: HTMLCanvasElement): Promise<Engine>;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_engine_free: (a: number, b: number) => void;
-    readonly engine_act: (a: number, b: number, c: number, d: number) => void;
-    readonly engine_add_font: (a: number, b: number, c: number, d: number) => [number, number];
     readonly engine_add_mesh: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_add_texture: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly engine_add_texture_named: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly engine_backend: (a: number) => [number, number];
-    readonly engine_battle_ready: (a: number) => number;
-    readonly engine_events: (a: number) => [number, number];
     readonly engine_frame: (a: number, b: number, c: number, d: number) => void;
     readonly engine_free_texture: (a: number, b: number) => void;
-    readonly engine_fx_names: (a: number) => [number, number];
-    readonly engine_set_auto: (a: number, b: number) => void;
     readonly engine_set_bodies: (a: number, b: number, c: number) => void;
     readonly engine_set_cam3: (a: number, b: number, c: number) => void;
-    readonly engine_set_fx: (a: number, b: number, c: number, d: number) => void;
     readonly engine_set_inst3: (a: number, b: number, c: number) => void;
     readonly engine_set_mode: (a: number, b: number) => void;
     readonly engine_set_space: (a: number, b: number, c: number) => void;
     readonly engine_set_sprites: (a: number, b: number, c: number) => void;
-    readonly engine_setup_battle: (a: number, b: number, c: number) => [number, number];
     readonly engine_tex_id: (a: number, b: number, c: number) => number;
     readonly engine_time: (a: number) => number;
     readonly engine_update_texture: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
-    readonly engine_vertex_count: (a: number) => number;
-    readonly start: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly start: (a: any) => any;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined___js_sys_87abd1461b461a4f___Function_fn_wasm_bindgen_4824cd55fa362f71___JsValue_____wasm_bindgen_4824cd55fa362f71___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___JsValue__core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__29: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__30: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__20: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wasm_bindgen_4824cd55fa362f71___sys__JsNullable_wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuAdapter__GpuAdapter___core_608f92abc48d28da___result__Result_____wasm_bindgen_4824cd55fa362f71___JsError___true__21: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_4824cd55fa362f71___convert__closures_____invoke___wgpu_ff335b03108287a3___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent______true_: (a: number, b: number, c: any) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
