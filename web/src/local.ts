@@ -1,6 +1,6 @@
 // Local mode (the owner's words, 2026-12-21: "in local I mean using localhost and without the cloudflared, without
 // firestore, etc,... so only local dashboard, local bridge, local credential"): the bridge started with `watch --local`
-// (scripts/start-local) serves this page on http://localhost and signs in its own .env account (bridge localauth.py).
+// (start-local.ps1, start-local.sh) serves this page on http://localhost and signs in its own .env account (bridge localauth.py).
 // The page knows it is in local mode by asking its own address for /local/status; the hosted page never asks.
 import { auth } from "./firebase";
 

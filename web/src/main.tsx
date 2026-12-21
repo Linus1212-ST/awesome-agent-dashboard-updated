@@ -80,7 +80,7 @@ function App() {
     void probeLocal().then((local) => {
       if (gone) return;
       if (local) return setState(localUser() ? { kind: "in", user: null } : { kind: "local", status: local });
-      if (!auth) return setState({ kind: "out", refused: false, error: "this build has no Firebase values; for local mode run scripts/start-local" });
+      if (!auth) return setState({ kind: "out", refused: false, error: "this build has no Firebase values; for local mode run start-local.ps1 or start-local.sh" });
       stop = onAuthStateChanged(auth, async (user) => {
         if (!user) return setState((s) => ({ kind: "out", refused: s.kind === "out" && s.refused }));
         const gate = await checkOwner(user);

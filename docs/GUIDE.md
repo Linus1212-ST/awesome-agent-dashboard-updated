@@ -252,11 +252,19 @@ browser  ->  http://localhost:8793  ->  bridge (watch --local)  ->  the local da
              page + data, one address     checks LOCAL_USER + LOCAL_PASS_HASH from .env
 ```
 
-1. Start it: `powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1` (Linux and macOS: `scripts/start-local.sh`).
-   The first time it asks for the account's name and password and builds the page.
-2. Turn the login on: set `LOCAL_LOGIN=on` in `.env`. Anything else keeps it off: the page then shows the login box
-   disabled. The toggle is read on every login, so no restart is needed.
+1. Clone the repo, then run `powershell -ExecutionPolicy Bypass -File start-local.ps1` (Linux and macOS:
+   `./start-local.sh`). It installs what is missing (the bridge's Python packages, the page's packages), makes `.env`
+   and the local database, asks for the account's name and password, builds the page and starts the bridge. Run it
+   again any time: a step that is done is skipped.
+2. The login toggle is `LOCAL_LOGIN` in `.env`; the script asks once whether to turn it on. Anything but `on` keeps it
+   off: the page then shows the login box disabled. The toggle is read on every login, so no restart is needed.
 3. Open `http://localhost:8793`, type the name and password, press Log in.
+
+Needs: Python 3.11 or newer, Node.js 20 or newer, and Claude Code signed in with your own account (`claude` once).
+
+- Claude Code: the bridge runs the `claude` CLI of this machine's user, with the account that user signed in with.
+  The repo holds no Claude account and the script copies none. Each person signs in with their own account on their
+  own machine; never copy another person's `~/.claude` folder, `.credentials.json` or the bridge's data folder.
 
 - The password is never in a file: `python -m agent_bridge local-account` (run in `bridge/`) writes a one-way scrypt
   hash as `LOCAL_PASS_HASH`. Run it again to change the password; that ends every open session.

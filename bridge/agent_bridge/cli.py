@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> None:
         if name == "watch":
             c.add_argument("--every", type=float, default=60)
             c.add_argument("--local", action="store_true",
-                           help="local mode (scripts/start-local): the page and its data on http://localhost only, signed in "
+                           help="local mode (start-local.ps1, start-local.sh): the page and its data on http://localhost only, signed in "
                                 "with the .env account; no Google, no Firestore, no tunnel")
     sub.add_parser("local-account", help="local mode: set the account's name and password (a scrypt hash goes into .env)")
     sub.add_parser("inbox", help="the inbox MCP server (started by Claude Code, not by hand)")
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> None:
         except ValueError as e:
             raise SystemExit(f"Not set: {e}") from None
         print("Written to .env: LOCAL_USER and LOCAL_PASS_HASH (a one-way scrypt hash; the password is not in the file).")
-        print("The login stays off until .env says LOCAL_LOGIN=on. Start local mode with scripts/start-local.")
+        print("The login stays off until .env says LOCAL_LOGIN=on. Start local mode with start-local.ps1 or start-local.sh in the repo root.")
         return
     if getattr(a, "local", False):
         os.environ["AAD_LOCAL"] = "1"  # Config.load: no Firebase project is needed

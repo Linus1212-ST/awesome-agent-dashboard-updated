@@ -341,7 +341,7 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                 return self._json(200, local.status())
             full = local.page_file(path)
             if full is None:
-                return self._json(404, {"error": "not found (is the page built? run scripts/start-local)"})
+                return self._json(404, {"error": "not found (is the page built? run start-local.ps1 or start-local.sh)"})
             ctype = PAGE_TYPES.get(full.suffix.lower()) or mimetypes.guess_type(full.name)[0] or "application/octet-stream"
             self._head(200, ctype, full.stat().st_size, {"X-Frame-Options": "DENY"})
             with open(full, "rb") as f:
