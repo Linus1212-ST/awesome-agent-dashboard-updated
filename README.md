@@ -17,8 +17,10 @@
 A one-owner portal over your own Claude Code: see every session, answer its questions, run plans and approve results,
 from the page, your phone or a desktop avatar.
 
-<p align="center"><img src="docs/img/office-town-night.png" alt="The Office town at night: one house per project, the order dock at the bottom" width="820"></p>
-<p align="center"><sub>The Office town (a real screen; project names changed)</sub></p>
+<p align="center"><img src="docs/img/office-town.gif" alt="Demo: the Office town at night turns under a drag; one house per project, a live session walks the street, the order dock at the bottom" width="820"></p>
+<p align="center"><sub>Demo: the Office town, turned by a drag (a real screen; project names changed)</sub></p>
+<p align="center"><img src="docs/img/office-galaxy.gif" alt="Demo: the Galaxy theme, the same projects as star systems; the view turns under a drag, with the same order dock" width="820"></p>
+<p align="center"><sub>Demo: the Galaxy theme, the same projects as star systems</sub></p>
 <p align="center">
   <img src="docs/img/office-now.png" alt="The Now panel: each live run with Open and Stop, each open plan with its step bar and Run all" width="405">
   <img src="docs/img/office-galaxy.png" alt="The Galaxy theme: the same projects as star systems, with the same order dock" width="405">
