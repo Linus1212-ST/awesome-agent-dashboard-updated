@@ -10,16 +10,26 @@
 import { rank } from "./keyNav";
 
 export type CodeId = "r" | "p" | "a" | "s" | "o" | "h" | "v" | "?";
-export type CodeDef = { code: CodeId; use: string; does: string; args: boolean };
+export type CodeDef = { code: CodeId; use: string; does: string; args: boolean; eg: string };
 export const CODES: CodeDef[] = [
-  { code: "r", use: "/r @folder <prompt>", does: "Start a session with this prompt", args: true },
-  { code: "p", use: "/p @folder <prompt>", does: "Start a plan with this prompt", args: true },
-  { code: "a", use: "/a @question <answer or option number>", does: "Answer a waiting inbox question", args: true },
-  { code: "s", use: "/s @session <message>", does: "Send a message to a session", args: true },
-  { code: "o", use: "/o <name>", does: "Open a project, a plan or a session", args: true },
-  { code: "h", use: "/h <words>", does: "Search the command history", args: true },
-  { code: "v", use: "/v", does: "Switch Personal and Agent governor", args: false },
-  { code: "?", use: "/?", does: "List every code", args: false },
+  { code: "r", use: "/r @folder <prompt>", does: "Start a session with this prompt", args: true, eg: "/r @dashboard fix the failing test" },
+  { code: "p", use: "/p @folder <prompt>", does: "Start a plan with this prompt", args: true, eg: "/p @dashboard plan the new report page" },
+  { code: "a", use: "/a @question <answer or option number>", does: "Answer a waiting inbox question", args: true, eg: "/a 2" },
+  { code: "s", use: "/s @session <message>", does: "Send a message to a session", args: true, eg: "/s go on with the next step" },
+  { code: "o", use: "/o <name>", does: "Open a project, a plan or a session", args: true, eg: "/o payments" },
+  { code: "h", use: "/h <words>", does: "Search the command history", args: true, eg: "/h ^/r 'test" },
+  { code: "v", use: "/v", does: "Switch Personal and Agent governor", args: false, eg: "/v" },
+  { code: "?", use: "/?", does: "List every code", args: false, eg: "/?" },
+];
+// what /? adds under the codes: the things that are typed or pressed and are not codes
+export const HELP_KEYS: [string, string][] = [
+  ["!!", "Runs the last command again"],
+  ["@word", "Narrows the targets of /r /p /a /s to the rows it names"],
+  ["Up, Down", "Change the target (the marked row)"],
+  ["Tab", "Fills the marked row into the box"],
+  ["Enter", "Runs the code"],
+  ["Right, End", "Takes the grey suggestion; Ctrl + Right takes one word"],
+  ["/h words", "fzf words: plain = letters in order, 'word = the word itself, ^word = starts with, word$ = ends with, !word = without"],
 ];
 const AT_CODES = new Set<CodeId>(["r", "p", "a", "s"]); // codes whose first word may be @target
 

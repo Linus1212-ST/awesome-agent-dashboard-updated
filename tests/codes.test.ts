@@ -104,3 +104,12 @@ describe("history", () => {
     expect(fzf(t, "TOWN")).toBe(true);
   });
 });
+
+describe("/? help", () => {
+  it("every code has an example that is that code", () => {
+    for (const c of CODES) {
+      const p = parse(c.eg);
+      expect(c.args ? parse(c.eg + " ") ?? p : p, c.eg).toMatchObject({ mode: "code", code: c.code });
+    }
+  });
+});

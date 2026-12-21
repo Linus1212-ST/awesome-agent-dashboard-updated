@@ -4,7 +4,7 @@
 // here: the rows under the box are the possible targets, the marked row is the target, Up and Down change it, "@word"
 // narrows the rows, and one line under the box says in words what Enter will do before it is pressed.
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CODES, PAST_MAX, atKey, byAt, fzf, ghost as ghostOf, keepFolder, lastFolder, newestPast, optionPick, parse, pastId } from "./codes";
+import { CODES, HELP_KEYS, PAST_MAX, atKey, byAt, fzf, ghost as ghostOf, keepFolder, lastFolder, newestPast, optionPick, parse, pastId } from "./codes";
 import {
   batchOf, localRun, saveCodePast, saveDraft, sendMessage, startRun, useCodePast, useCodePlans, useCodeProjects, useCodeSessions,
   useProjectSettings, useRunPrefs, type InboxItem, type Plan, type Run, type Session,
@@ -90,16 +90,30 @@ export const CodePane = forwardRef<CodeHandle, {
       return { ...v, key: "!!" + v.key, say: (row) => { const s = v.say(row); return { ...s, text: `runs again: ${last.text} · ${s.text}` }; } };
     }
 
-    // "/", "/x" before its space, "/?": the codes, then the last commands that start the same way
-    if (p.mode === "list" || p.code === "?") {
-      const typed = p.mode === "list" ? p.typed.toLowerCase() : "";
+    // "/?": every code with an example, then what is typed or pressed and is not a code. The owner, 2026-12-21:
+    // "/? does nothing now" (it drew the same rows as "/", so nothing changed on the screen).
+    if (p.mode === "code" && p.code === "?") {
+      const rows: Row[] = CODES.filter((c) => c.code !== "?").map((c) => ({ id: `code-${c.code}`, label: c.use, sub: `${c.does} · example: ${c.eg}`, tag: "code", fill: c.args ? `/${c.code} ` : `/${c.code}` }));
+      const keys: Row[] = HELP_KEYS.map(([k, d], i) => ({ id: `key-${i}`, label: k, sub: d, tag: "key", fill: k === "!!" ? "!!" : undefined }));
+      const all = [...rows, ...keys];
+      return {
+        key: "help", rows: all, start: 0, pick: true,
+        say: (row) => ({ text: `help: ${rows.length} codes, then ${keys.length} keys · ` + (row?.fill !== undefined ? `Enter puts ${row.fill.trim()} in the box` : `${row?.label ?? ""}: a key, nothing to put in the box`) }),
+        enter: (row) => (row?.fill !== undefined ? { fill: row.fill } : { error: "A key, not a code: nothing to put in the box." }),
+      };
+    }
+
+    // "/", "/x" before its space: the codes, then the last commands that start the same way
+    if (p.mode === "list") {
+      const typed = p.typed.toLowerCase();
       const codes: Row[] = CODES.filter((c) => c.code.startsWith(typed)).map((c) => ({ id: `code-${c.code}`, label: c.use, sub: c.does, fill: c.args ? `/${c.code} ` : `/${c.code}` }));
-      const olds = p.mode === "list" ? pastRows.filter((h) => h.text.toLowerCase().startsWith("/" + typed)).slice(0, 10).map(pastRow) : [];
+      const olds = pastRows.filter((h) => h.text.toLowerCase().startsWith("/" + typed)).slice(0, 10).map(pastRow);
       const rows = [...codes, ...olds];
       return {
-        key: `list|${typed}|${p.mode}`, rows, start: rows.length ? 0 : -1, pick: true, reading: past === null,
+        key: `list|${typed}`, rows, start: rows.length ? 0 : -1, pick: true, reading: past === null,
         say: (row) => !row ? { text: `no code named /${typed}; /? lists every code`, bad: true }
           : row.id.startsWith("past-") ? { text: `puts in the box: ${row.label}` }
+          : row.id === "code-?" ? { text: "opens the help: every code with an example, and the keys" }
           : { text: `${row.sub}${row.id === "code-v" ? "" : " (Enter puts it in the box)"}` },
         enter: (row) => {
           if (!row) return { error: `No code named /${typed}.` };
