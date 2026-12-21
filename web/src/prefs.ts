@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 export const SETTINGS_KEY = "aad.settings";
 
-export type TabId = "home" | "inbox" | "plans" | "sessions" | "runs" | "records" | "office" | "money" | "rates" | "storage" | "settings";
+export type TabId = "home" | "inbox" | "plans" | "sessions" | "runs" | "projects" | "records" | "office" | "money" | "rates" | "storage" | "settings";
 export const HIDEABLE: TabId[] = ["money", "rates", "storage"];
 
 export type Settings = {

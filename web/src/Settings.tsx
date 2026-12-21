@@ -8,13 +8,14 @@ import { UxCheck } from "./UxCheck";
 import { SHORTCUT_COUNT, ShortcutTable } from "./ShortcutMap";
 import { dt, nf } from "./fmt";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
+import { ProjectsAndJobs } from "./ProjectSettings";
 
 // Q12 (the owner, 2026-12-15, "Let Settings make Home the start tab?": "yes"): Home is a start tab; it opens Personal
 export const TAB_NAME: Record<TabId, string> = {
-  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
+  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", projects: "Projects", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
 };
 const GROUPS = [
-  ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-time", "Time and numbers"],
+  ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-projects", "Projects and jobs"], ["set-time", "Time and numbers"],
   ["set-phone", "Phone"], ["set-speed", "Speed"], ["set-keys", "Shortcuts"], ["set-reset", "Reset and files"], ["set-avatar", "hayaku avatar"], ["set-ux", "UX check"],
 ] as const;
 
@@ -54,7 +55,7 @@ function Slide({ k, s, set, step, unit }: { k: keyof typeof LIMITS; s: Settings;
 export function SettingsSide({ onResetLayout }: { onResetLayout: () => void }) {
   return (
     <div className="pad">
-      <p className="small muted">Saved in this browser only. Nothing goes to Firestore or the bridge (except hayaku avatar packs: on the bridge PC).</p>
+      <p className="small muted">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs: on the bridge, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
       <ul className="list">
         {GROUPS.map(([id, name]) => (
           <li key={id} className="row" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}>{name}</li>
@@ -164,6 +165,11 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Sections start" why="Open or folded, for sections this browser has not opened or folded yet">
           <Pick k="foldDefault" s={s} set={set} opts={[[false, "Open"], [true, "Folded"]]} />
         </Row>
+      </Section></div>
+
+      {/* plan 54825b10 s4 (the owner, 2026-12-16: "make 5$ as first cost cap, also show me where to config this setting") */}
+      <div className="set-group" id="set-projects"><Section id="settings.projects" title="Projects and jobs" extra="2 settings, saved on the bridge">
+        <ProjectsAndJobs />
       </Section></div>
 
       <div className="set-group" id="set-time"><Section id="settings.time" title="Time and numbers">

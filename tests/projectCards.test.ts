@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProjectsBody } from "../web/src/Projects";
+import { ProjectsAndJobsBody } from "../web/src/ProjectSettings";
+import { BigJobsBody } from "../web/src/BigJobs";
+import { groupProjects, type BigJob } from "../web/src/projectData";
+import { rowsFor, viewOf } from "../web/src/views";
+import { TAB_NAME } from "../web/src/Settings";
+import type { Plan, Project } from "../web/src/data";
+
+// Plan 54825b10 s4, the approved preview (the owner, 2026-12-16: "Build as shown", "I also want a search and filter box
+// so add it on top"): the Projects tab, the Settings group "Projects and jobs", the big job card on Runs.
+const projects: Project[] = [{ id: "kai", name: "kai" }, { id: "choinao", name: "ChoiNao" }];
+const plans = [
+  { id: "0fc31c73aaaa", title: "Office warm theme for senior viewers", project: "kai", machine: "PC", updatedAt: "2026-12-16" },
+  { id: "54825b100d79", title: "Project layer + manager session", project: "kai", phase: "build", machine: "PC", updatedAt: "2026-12-15" },
+] as Plan[];
+const groups = groupProjects(projects, plans, [{ project: "kai", plan: "0fc31c73aaaa" }], "kai");
+const page = (recsLoaded = true) => renderToStaticMarkup(createElement(ProjectsBody, { groups, projects, recsLoaded, picked: "", onPick: () => undefined, press: () => undefined }));
+
+describe("the Projects tab", () => {
+  const html = page();
+  it("has the search and filter box on top, before the first project", () => {
+    expect(html).toContain('placeholder="Search plans by title or id"');
+    expect(html).toContain('aria-label="Filter by project"');
+    expect(html).toContain('aria-label="Filter by phase"');
+    expect(html.indexOf('role="search"')).toBeLessThan(html.indexOf("data-project="));
+    expect(html).toContain("2 of 2 plans");
+  });
+  it("has New project", () => {
+    expect(html).toContain('placeholder="New project name"');
+    expect(html).toContain("+ New project");
+  });
+  it("draws one fold per project with its counts on the header; the default open, the rest folded", () => {
+    expect(html).toContain("kai (default)");
+    expect(html).toContain("2 plans · 1 records");
+    expect(html).toContain("0 plans · 0 records");
+    expect([...html.matchAll(/aria-expanded="(true|false)"/g)].map((m) => m[1])).toEqual(["true", "false"]);
+  });
+  it("lists each plan as a line: phase, short id, title, its KB count, Move", () => {
+    const row = html.split("<li ").find((x) => x.startsWith('data-plan="54825b100d79"')) ?? "";
+    for (const word of ["build", "54825b10", "Project layer + manager session", "0 records", "Move"]) expect(row).toContain(word);
+  });
+  it("refuses Delete on the default and says why; Rename is there; the default has no Set default", () => {
+    const kai = html.split('data-project="kai"')[1].split("<ul")[0];
+    expect(kai).toMatch(/<button[^>]*disabled=""[^>]*>Delete \(refused: the default\)/);
+    expect(kai).toContain("Rename");
+    expect(kai).not.toContain("Set default");
+  });
+  it("never cuts a title with dots", () => {
+    expect(html).not.toMatch(/…|\.\.\./);
+  });
+  it("says the counts are still loading instead of 0", () => {
+    expect(page(false)).toContain("records loading");
+    expect(page(false)).not.toContain("0 records");
+  });
+});
+
+describe("Settings, group Projects and jobs", () => {
+  const draw = (settings: { defaultProject?: string; costCap?: number } | null) =>
+    renderToStaticMarkup(createElement(ProjectsAndJobsBody, { projects, settings, press: () => undefined }));
+  it("shows the default project and the cost cap, $5 first", () => {
+    const html = draw(null);
+    expect(html).toContain("Default project");
+    expect(html).toContain("Cost cap per big job");
+    expect(html).toContain('value="5.00"');
+    expect(html).toContain("now $5.00");
+    expect(html).toMatch(/<option value="kai" selected="">kai<\/option>/);
+  });
+  it("shows the bridge's saved values", () => {
+    const html = draw({ defaultProject: "choinao", costCap: 12.5 });
+    expect(html).toContain('value="12.50"');
+    expect(html).toMatch(/<option value="choinao" selected="">ChoiNao<\/option>/);
+  });
+});
+
+describe("the tab list", () => {
+  it("lists Projects in Agent governor, before Records, and finds it by search in Personal", () => {
+    const agent = rowsFor("agent", "").map((r) => r.label);
+    expect(agent.indexOf("Projects")).toBe(agent.indexOf("Records") - 1);
+    expect(rowsFor("personal", "").some((r) => r.id === "projects")).toBe(false);
+    expect(rowsFor("personal", "proj")).toEqual([{ id: "projects", label: "Projects", mark: "Agent governor" }]);
+    expect(viewOf("projects", "personal")).toBe("agent");
+    expect(TAB_NAME.projects).toBe("Projects");
+  });
+});
+
+describe("the big job card on Runs", () => {
+  const job: BigJob = {
+    id: "j1", title: "Build s4", planId: "54825b100d7940bd8d2f", machine: "PC", cap: 5, state: "on", costUsd: 1.24, createdAt: "2026-12-16T03:00:00Z", updatedAt: "2026-12-16T03:10:00Z",
+    order: ["a", "b", "c"],
+    parts: {
+      a: { id: "a", title: "bridge model", mode: "fresh", state: "done", files: ["bridge/agent_bridge/projects.py"], estimatePct: 30, needs: [], handoff: "K:/data/bigjobs/j1/a.md", costUsd: 0.84 },
+      b: { id: "b", title: "tests", mode: "fresh", state: "running", files: ["bridge/tests/test_projects.py"], estimatePct: 20, needs: [], costUsd: 0.4 },
+      c: { id: "c", title: "report", mode: "self", state: "waiting", files: ["report.md"], estimatePct: 20, needs: ["a", "b"], peakContext: 180000 },
+    },
+  };
+  const draw = (jobs: BigJob[] | null) => renderToStaticMarkup(createElement(BigJobsBody, { jobs, press: () => undefined }));
+  it("draws a row per part: mode, files, state, cost", () => {
+    const html = draw([job]);
+    expect([...html.matchAll(/data-part="([a-z])"/g)].map((m) => m[1])).toEqual(["a", "b", "c"]);
+    for (const word of ["a: bridge model", "fresh", "bridge/agent_bridge/projects.py", "done · handoff a.md", "$0.84", "self (est. 20%, peak 18%)", "waits for b", "running"]) expect(html).toContain(word);
+  });
+  it("shows the job's cost of its cap and Stop while it goes on", () => {
+    const html = draw([job]);
+    expect(html).toContain("$1.24 of $5.00");
+    expect(html).toContain(">Stop<");
+    expect(html).not.toContain(">Go on<");
+  });
+  it("at the cap shows why it asks, with Go on (new cap) and Stop", () => {
+    const html = draw([{ ...job, state: "asks", asks: "cost cap: $5.02 of $5.00 spent", costUsd: 5.02 }]);
+    expect(html).toContain("cost cap: $5.02 of $5.00 spent");
+    expect(html).toContain(">Go on<");
+    expect(html).toContain('value="10.00"');
+    expect(html).toContain(">Stop<");
+  });
+  it("a job that is done or stopped has no buttons and starts folded", () => {
+    const html = draw([{ ...job, state: "done" }]);
+    expect(html).not.toContain(">Stop<");
+    expect(html.split('aria-expanded="')[2].startsWith("false")).toBe(true);
+  });
+  it("says loading before the jobs are read, and none when there are none", () => {
+    expect(draw(null)).toContain("loading");
+    expect(draw(null)).not.toContain("None yet");
+    expect(draw([])).toContain("None yet");
+  });
+});

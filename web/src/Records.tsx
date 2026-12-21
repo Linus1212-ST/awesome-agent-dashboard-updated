@@ -15,7 +15,7 @@ import { dd } from "./fmt";
 // versions with the owner's words, its links and a graph, and a human copy per area (bridge records.py).
 export type Rec = {
   id: string; type: RecType; n: number; text: string; title: string; words?: string; why?: string; source?: string; area?: string;
-  plan?: string; step?: string; files?: string[]; status?: string; cited?: number; createdAt: string; updatedAt: string; kind?: string;
+  plan?: string; project?: string; step?: string; files?: string[]; status?: string; cited?: number; createdAt: string; updatedAt: string; kind?: string;
   versions?: { v: number; text: string; words?: string; at: string; by?: string; note?: string }[];
   links?: { supersedes?: string[]; supersededBy?: string[]; duplicateOf?: string; duplicates?: string[]; retryOf?: string; newReason?: string };
 };

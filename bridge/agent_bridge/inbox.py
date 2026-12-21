@@ -1112,6 +1112,11 @@ class Inbox:
             raise ValueError("A new plan starts in the latest format: give the six parts (goal, summary, rules, "
                              "lessons, leftover, steps). A plan with text only is no longer opened.")
         from . import projects
+        # the page's New plan picks the project (plan 54825b10 s4): the start command carries it; the session's own
+        # project argument wins, a project that is gone since falls back to the default
+        if not project:
+            picked = str((self.running_command() or {}).get("project") or "")
+            project = picked if picked and projects.get(self.store, picked) else ""
         if project and not projects.get(self.store, project):
             names = ", ".join(p["id"] for p in projects.all_projects(self.store)) or "none"
             raise ValueError(f"No project {project!r}; the projects are {names}. Leave it out for the default project.")

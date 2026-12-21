@@ -17,6 +17,8 @@ import { LiveText, PcText, RunPictures } from "./FileView";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
+import { useProjects, useProjectSettings } from "./data";
+import { defaultOf } from "./projectData";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
@@ -78,6 +80,12 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
+  // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
+  // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
+  const projects = useProjects(), projectSettings = useProjectSettings();
+  const [pickedProject, setPickedProject] = useState("");
+  const fallbackProject = defaultOf(projectSettings, projects ?? []);
+  const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
 
   async function start() {
     if (t.why) return setError(t.why);
@@ -86,7 +94,8 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
     setBusy(true);
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
-      else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal);
+      else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
+        plan && projects?.length ? { project } : undefined);
       setPrompt("");
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
@@ -108,6 +117,13 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
         </select>
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
+      {plan && !!projects?.length && (
+        <label className="small start-project" data-mark="project">Project{" "}
+          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label="The plan's project">
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === fallbackProject ? " (default)" : ""}</option>)}
+          </select>
+        </label>
+      )}
       {local && t.box && <FilePicker key={t.box} machine={t.box} picked={files} onChange={setFiles} />}
       {!plan && !local && (
         <label className="small keep-session">

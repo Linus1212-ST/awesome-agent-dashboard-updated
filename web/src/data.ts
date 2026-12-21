@@ -761,12 +761,13 @@ export const startRun = (machine: string, folder: string, prompt: string, w?: Ru
 // Projects above plans (bridge projects.py, plan 54825b10): every project and the Settings default (settings/projects).
 export type Project = { id: string; name: string };
 export const useProjects = () => useCollection<Project>("projects");
-export function useProjectSettings(): { defaultProject?: string } | null | undefined {
-  const [got, setGot] = useState<{ defaultProject?: string } | null | undefined>(undefined);
+export type ProjectSettings = { defaultProject?: string; costCap?: number; contextLimit?: number };
+export function useProjectSettings(): ProjectSettings | null | undefined {
+  const [got, setGot] = useState<ProjectSettings | null | undefined>(undefined);
   const active = useActive();
   useEffect(() => {
     if (!active) return;
-    return onSnapshot(doc(db, "settings", "projects"), (s) => setGot((s.data() as { defaultProject?: string }) ?? null));
+    return onSnapshot(doc(db, "settings", "projects"), (s) => setGot((s.data() as ProjectSettings) ?? null));
   }, [active]);
   return got;
 }

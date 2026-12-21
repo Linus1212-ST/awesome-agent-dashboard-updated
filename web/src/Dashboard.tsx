@@ -53,6 +53,9 @@ import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { DigestView, LocalSearch } from "./LocalSearch";
 import { RecordsSide, RecordsView, useRecords } from "./Records";
+import { ProjectsSide, ProjectsView, useProjectsData } from "./Projects";
+import { BigJobList } from "./BigJobs";
+import { useBigJobs } from "./projectData";
 import { InboxList, InboxView, cancelPending, isWaiting, shownItem } from "./Inbox";
 import { usePhone } from "./phone";
 import { useEntries, useFx, useGold } from "./moneyData";
@@ -325,7 +328,12 @@ export function Dashboard() {
   const entries = useEntries(tab === "money");
   // Records (plan bf73af63 F1): loaded only while the Records tab is open
   const [pickedRecord, setPickedRecord] = useState<string | undefined>();
-  const records = useRecords(tab === "records");
+  // Projects (plan 54825b10 s4): its plans, projects and KB counts are read only while the Projects tab is open; the
+  // big jobs only while Runs is
+  const records = useRecords(tab === "records" || tab === "projects");
+  const [pickedProject, setPickedProject] = useState("");
+  const projectsData = useProjectsData(tab === "projects");
+  const bigJobs = useBigJobs(tab === "runs");
   const fx = useFx(tab === "money" || tab === "rates");
   const gold = useGold(tab === "money" || tab === "rates");
 
@@ -373,6 +381,7 @@ export function Dashboard() {
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
     { id: "runs", label: "Runs", badge: inView(view, runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "projects", label: "Projects", title: "Projects above plans: each with its plans and its own KB records" },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
     { id: "office", label: "Office", title: "The 2.5D office town: a tower per project, a floor per plan, a robot per role" },
     ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
@@ -515,6 +524,8 @@ export function Dashboard() {
           <SettingsSide onResetLayout={resetLayout} />
         ) : tab === "storage" ? (
           <StorageSide picked={store} onPick={setStore} />
+        ) : tab === "projects" ? (
+          <ProjectsSide data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
         ) : tab === "records" ? (
           <RecordsSide rows={records} picked={pickedRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (
@@ -589,6 +600,8 @@ export function Dashboard() {
           <SettingsView onResetLayout={resetLayout} />
         ) : tab === "storage" ? (
           <StorageView name={store} />
+        ) : tab === "projects" ? (
+          <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
         ) : tab === "records" ? (
           <RecordsView rows={records} picked={pickedRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (
@@ -603,6 +616,7 @@ export function Dashboard() {
               runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
             <RunList runs={inView(view, liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
             <JobList jobs={inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
+            <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
             <PlaySessions />
             {moreRuns.rows.length > 0 && <RunList runs={inView(view, moreRuns.rows).filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
             <ul className="list"><MoreRow pager={moreRuns} what="runs" /></ul>

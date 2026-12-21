@@ -121,3 +121,10 @@ def test_plan_start_takes_the_project_or_the_default(store, monkeypatch):
     assert store.get(f"plans/{pid2}")["project"] == b
     with pytest.raises(ValueError, match="No project"):
         inbox.plan_start("three", parts=parts, project="nope")
+    # the page's New plan picker (s4): the start command carries the project; the session's own argument wins; a
+    # project that is gone since falls back to the default
+    monkeypatch.setattr(inbox, "running_command", lambda: {"project": b})
+    assert store.get(f"plans/{inbox.plan_start('four', parts=parts)}")["project"] == b
+    assert store.get(f"plans/{inbox.plan_start('five', parts=parts, project='kai')}")["project"] == "kai"
+    monkeypatch.setattr(inbox, "running_command", lambda: {"project": "gone"})
+    assert store.get(f"plans/{inbox.plan_start('six', parts=parts)}")["project"] == "kai"

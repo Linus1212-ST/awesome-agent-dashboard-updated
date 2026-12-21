@@ -7,7 +7,7 @@ import { closeOnLeave, focusInto } from "./keyNav";
 import { planLink } from "./planName";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
-import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
+import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, useProjects, useProjectSettings, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
 import { approvals, approvedFiles, checkGenerate, compareBase, FORMATS, generateFolder, generatePrompt, relPath, versionFolderOf, kindName, lastOrder, ownKind, PICK, resumePrompt, type Base, type Format, type GenerateCheck, type Kind } from "./planCheck";
 import { openFile } from "./FileView";
 import { HarnessSection } from "./HarnessView";
@@ -19,6 +19,7 @@ import { MoreMenu } from "./MoreMenu";
 import { PartsView } from "./PlanParts";
 import { RunWithPicker } from "./Runs";
 import type { RunWith } from "./data";
+import { defaultOf, projectOf } from "./projectData";
 import { isWaiting } from "./Inbox";
 import { Md } from "./Markdown";
 import { PlanGraphs } from "./PlanRadial";
@@ -36,6 +37,13 @@ const roundName = (n: number) => (n === 0 ? "Questions before v1" : `Questions o
 
 export function PlanList({ plans, items, picked, onPick, loading }: { plans: Plan[]; items: InboxItem[]; picked?: string; onPick: (id: string) => void; loading?: boolean }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  // the project chip (plan 54825b10 s4, the approved preview part 3): the plan's project, the Settings default when it has none
+  const projects = useProjects(), projectSettings = useProjectSettings();
+  const projectName = (p: Plan) => {
+    if (!projects?.length) return "";
+    const id = projectOf(p, projects.map((x) => x.id), defaultOf(projectSettings, projects));
+    return projects.find((x) => x.id === id)?.name ?? id;
+  };
   return (
     <ul className="list">
       {plans.map((p) => {
@@ -44,7 +52,7 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
           <li key={p.id} className={p.id === picked ? "row on" : "row"} onClick={() => onPick(p.id)}>
             <span className={waiting ? "dot wait" : isClosed(p) ? "dot" : "dot live"} />
             <div className="grow">
-              <div className="title"><PersonalTag x={p} />{p.title}</div>
+              <div className="title"><PersonalTag x={p} />{projectName(p) && <span className="pj-tag" data-project-chip title={`Project ${projectName(p)}`}>{projectName(p)}</span>}{p.title}</div>
               <div className="muted small">
                 <StatusChips plan={p} />v{p.current} · {p.workType}
                 {waiting > 0 && ` · ${waiting} waiting for you`}
