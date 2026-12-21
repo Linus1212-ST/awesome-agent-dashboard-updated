@@ -26,6 +26,7 @@ import { summary } from "./bridgeHealth";
 import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
+import type { CodeCtx } from "./CodePane";
 import { ItemFind } from "./ItemFind";
 import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, pageTop, screenBox } from "./keyNav";
 import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
@@ -405,6 +406,26 @@ export function Dashboard() {
     return { ...r, title: r.mark ? `Enter switches to ${r.mark} and opens ${r.label}` : t?.title, badge: t?.badge };
   }).concat(personal ? [] : startRows(q))
     .concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present, both views
+  // codes in the Ctrl + Space box (codes.ts; the owner's idea, 2026-12-21): what a code works on and how it opens things.
+  // A thing of the other view switches the view first, as a tab found by search does (dec:738).
+  const [codeNote, setCodeNote] = useState<{ text: string; open?: () => void; n: number } | null>(null);
+  useEffect(() => {
+    if (!codeNote) return;
+    const t = setTimeout(() => setCodeNote((c) => (c?.n === codeNote.n ? null : c)), 12000);
+    return () => clearTimeout(t);
+  }, [codeNote]);
+  const goTab = (t: TabId, v: View = viewOf(t, view)) => (v !== view ? switchView(v, t) : setTab(t));
+  const codeCtx: CodeCtx = {
+    view, inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
+    current: tab === "sessions" ? current : undefined,
+    switchView: () => switchView(otherView(view)),
+    openSession: (x) => { void openSession(x.id).then((ok) => ok && goTab("sessions", isPersonal(x) ? "personal" : "agent")); },
+    openPlan: (x) => { setWt("all"); setPickedPlan(x.id); goTab("plans", isPersonal(x) ? "personal" : "agent"); },
+    openProject: (id) => { setPickedProject(id); goTab("projects"); },
+    openItem: (id) => { setWt("all"); pickItem(id); goTab("inbox"); },
+    openRuns: () => goTab("runs"),
+    note: (text, open) => setCodeNote({ text, open, n: Date.now() }),
+  };
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
   // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
@@ -493,6 +514,14 @@ export function Dashboard() {
           Sign out
         </button>
         </>}
+        {/* the line that confirms where a code went (codes.ts): its own row of the top bar, on the folded strip too */}
+        {codeNote && (
+          <div className="code-note" role="status" data-code-note>
+            <span>{codeNote.text}</span>
+            {codeNote.open && <button className="chip" onClick={() => { codeNote.open!(); setCodeNote(null); }}>Open</button>}
+            <button className="chip" onClick={() => setCodeNote(null)}>Hide</button>
+          </div>
+        )}
         {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
             left and yes I need the toggle in right side which open the current right panel") */}
         {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
@@ -503,7 +532,7 @@ export function Dashboard() {
 
       <TabHold />
       <ShortcutPopup />
-      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} />}
+      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
@@ -518,7 +547,7 @@ export function Dashboard() {
             </button>
           ))}
         </div>)}
-        {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} />}
+        {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} codes={codeCtx} />}
         {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />

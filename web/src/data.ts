@@ -772,6 +772,27 @@ export function useProjectSettings(): ProjectSettings | null | undefined {
   return got;
 }
 // The open plans, all of them (Present's plan pick names any open plan, not only the newest ten)
+// Codes in the Ctrl + Space box (codes.ts): the commands the owner ran, one record per command text, newest first, kept
+// on the bridge so phone and PC share them (the owner's pick, 2026-12-21: "the dashboard database, shared by phone and
+// PC"). Each list below is read only while its code is being typed (CodePane.tsx is drawn only then; on: this code needs it).
+function useWhen<T>(on: boolean, key: string, ...constraints: QueryConstraint[]): T[] | null {
+  const [rows, setRows] = useState<T[] | null>(null);
+  const active = useActive();
+  const name = key.split("@")[0];
+  useEffect(() => {
+    if (!active || !on) return;
+    return onSnapshot(query(collection(db, name), ...constraints), (s) => (setRows(s.docs.map((d) => d.data() as T))));
+  }, [key, active, on]);
+  return rows;
+}
+export type CodePast = { id: string; text: string; target: string; at: string };
+export const useCodePast = (max: number) => useWhen<CodePast>(true, "codeHistory", orderBy("at", "desc"), limit(max));
+export const saveCodePast = (id: string, text: string, target: string) =>
+  setDoc(doc(db, "codeHistory", id), { id, text, target, at: new Date().toISOString() });
+// the newest sessions for /s and /o, also the ones older than the Sessions tab's one day; every plan and project for /o
+export const useCodeSessions = (on: boolean, max: number) => useWhen<Session>(on, "sessions@codes", orderBy("lastAt", "desc"), limit(max));
+export const useCodePlans = (on: boolean) => useWhen<Plan>(on, "plans@codes");
+export const useCodeProjects = (on: boolean) => useWhen<Project>(on, "projects@codes");
 export const useOpenPlans = () => useCollection<Plan>("plans@open", where("status", "==", "open"));
 // One run, live (Present's replies follow each message it sent)
 export function useRunDoc(id: string): Run | null | undefined {

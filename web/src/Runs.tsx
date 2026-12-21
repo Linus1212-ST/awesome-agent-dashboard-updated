@@ -8,6 +8,7 @@ import {
   addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, setRunMode, startRun, stopRun, clearJob, stopJob, useRunMode,
   FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
   type LocalModel, type Machine, type Run, type Session, type Job } from "./data";
+import { keepFolder } from "./codes";
 import { BridgeSettings, ClaudePicker, RunTargetPicker, folderShort, useBridges, useRunTarget } from "./runTarget";
 import { postTo, registry } from "./bridge";
 import { boxFor } from "./eachBox";
@@ -96,6 +97,7 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
         plan && projects?.length ? { project } : undefined);
+      if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));

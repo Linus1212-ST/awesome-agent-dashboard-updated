@@ -1,6 +1,8 @@
 import { keyName } from "./keyMap";
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
+import { CodePane, type CodeCtx, type CodeHandle } from "./CodePane";
+import { ghostWord, isCode } from "./codes";
 import { closeOnLeave, isPlainTab, isSearchKey, markJump, nextAt, otherPopupOpen, ranked } from "./keyNav";
 
 // The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
@@ -20,14 +22,25 @@ export type Row = { id: string; label: string; title?: string; badge?: ReactNode
 // the key is Ctrl + Space now, Ctrl + K is gone. popup: the desktop form, no button, the list drawn as a popup in the
 // middle of the screen; the caller opens the tab's item popup after a tab pick.
 // list: the rows for what is typed (views.ts rowsFor); without it the tabs then the actions, filtered by their label
-export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean; list?: (q: string) => Row[] }) {
+// codes (the owner's idea, 2026-12-21: "think about the Ctrl + Space can do something with code"): a line that starts
+// with "/" is a code (codes.ts); its rows, target line and run are CodePane.tsx. In a code Tab fills the marked row into
+// the box and Enter runs (the owner's pick, 2026-12-21); outside a code Tab stays pick. The grey text after the cursor
+// is the newest command of the history that starts the same way: Right or End takes it, Ctrl + Right one word.
+export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, codes }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean; list?: (q: string) => Row[]; codes?: CodeCtx }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const find = useRef<HTMLInputElement>(null);
+  const pane = useRef<CodeHandle>(null);
+  const [cs, setCs] = useState({ ghost: "", active: "" });
+  // the grey suggestion lies on the box while it fits there; a longer one (a phone, a long command) shows whole on a
+  // line under the box, and a press on that line takes it (a phone has no Right key)
+  const ghostBox = useRef<HTMLSpanElement>(null);
+  const [ghostFits, setGhostFits] = useState(true);
   const rows: Row[] = [...tabs, ...actions];
+  const code = !!codes && isCode(q);
   // the owner, 2026-12-15: "search will only search and sort the list, I can move like old time" (pick "Rank + keep
   // all"): the rows that hold what is typed come first, best first; every other row stays under them, dimmed
   const hits = ranked(list ? list(q) : rows, q, (t) => t.label).filter((x) => x.hit).map((x) => x.row);
@@ -58,8 +71,12 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   }, [open]);
   // the owner, 2026-12-14: "when goes down pass the screen the list not move with the focus": the marked row stays in view
   useLayoutEffect(() => {
-    if (open && shown[at]) document.getElementById(`tab-menu-${shown[at].id}`)?.scrollIntoView({ block: "nearest" });
+    if (open && !code && shown[at]) document.getElementById(`tab-menu-${shown[at].id}`)?.scrollIntoView({ block: "nearest" });
   }, [open, at, q]);
+  useLayoutEffect(() => {
+    const g = ghostBox.current;
+    setGhostFits(!g || g.scrollWidth <= g.clientWidth + 1);
+  }, [q, cs.ghost, open]);
   function pick(row: Row) {
     setOpen(false);
     if (row.run) return row.run(); // an action: the popup it opens takes the focus
@@ -70,6 +87,15 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
   }
   function keys(e: React.KeyboardEvent) {
     if (e.key === "Escape") { e.preventDefault(); setOpen(false); (btn.current ?? document.querySelector<HTMLElement>("main.main"))?.focus({ preventScroll: true }); }
+    else if (code) {
+      const el = find.current;
+      const atEnd = !!el && el.selectionStart === q.length && el.selectionEnd === q.length;
+      const word = e.key === "ArrowRight" && e.ctrlKey;
+      if (cs.ghost && atEnd && !e.altKey && !e.shiftKey && !e.metaKey && (e.key === "ArrowRight" || (e.key === "End" && !e.ctrlKey))) {
+        e.preventDefault();
+        setQ(q + (word ? ghostWord(cs.ghost) : cs.ghost));
+      } else if (pane.current?.key(e)) { e.preventDefault(); e.stopPropagation(); }
+    }
     else if (markJump(e.nativeEvent, at, shown.length, perScreen()) !== null) { e.preventDefault(); e.stopPropagation(); setAt(markJump(e.nativeEvent, at, shown.length, perScreen())!); }
     // the owner, 2026-12-16: "undo it and do "Tab = pick"" (replaces 2026-12-15 "I need that tab to select the next
     // target item"); first asked 2026-12-15: "in all menu popup kind, tab hotkey mean select (like enter)". Tab picks the
@@ -100,10 +126,19 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
       {open && (
         <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}
           onBlur={popup ? closeOnLeave(() => setOpen(false)) : undefined}>
-          <input ref={find} className="tab-menu-find" type="search" placeholder="Search tabs and actions" aria-label="Search tabs and actions"
-            role="combobox" aria-expanded="true" aria-controls="tab-menu-items" aria-activedescendant={shown[at] ? `tab-menu-${shown[at].id}` : undefined}
-            value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
-          <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
+          <div className="tab-menu-box">
+            <input ref={find} className="tab-menu-find" type="search" placeholder={codes ? "Search tabs and actions, or / for a code" : "Search tabs and actions"} aria-label="Search tabs and actions"
+              role="combobox" aria-expanded="true" aria-controls="tab-menu-items" autoComplete="off" spellCheck={false}
+              aria-activedescendant={code ? cs.active || undefined : shown[at] ? `tab-menu-${shown[at].id}` : undefined}
+              value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
+            {code && cs.ghost && <span ref={ghostBox} className={ghostFits ? "tab-menu-ghost" : "tab-menu-ghost off"} aria-hidden="true" data-code-ghost={cs.ghost}><span className="typed">{q}</span>{cs.ghost}</span>}
+          </div>
+          {code && cs.ghost && !ghostFits && <button className="tab-menu-ghost-line" data-code-ghost-line tabIndex={-1} title="Take this command (Right or End)"
+            onClick={() => { setQ(q + cs.ghost); find.current?.focus(); }}><span className="muted">last time: </span>{q}{cs.ghost}</button>}
+          {code && <CodePane ref={pane} q={q} ctx={codes!} onState={setCs} refocus={() => find.current?.focus()}
+            setQ={(v) => { setQ(v); find.current?.focus(); }}
+            close={() => { setOpen(false); requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true })); }} />}
+          {!code && <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
                 data-action={t.run ? t.id : undefined}
@@ -116,7 +151,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list }
             ))}
             {shown[at]?.mark && <p className="muted small tab-menu-none" data-view-hint>Enter switches to {shown[at].mark} and opens {shown[at].label}</p>}
             {q.trim() && !hits.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
-          </div>
+          </div>}
         </div>
       )}
     </div>
