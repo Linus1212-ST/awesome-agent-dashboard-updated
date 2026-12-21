@@ -32,7 +32,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
-  const find = useRef<HTMLInputElement>(null);
+  const find = useRef<HTMLTextAreaElement>(null);
   const pane = useRef<CodeHandle>(null);
   const [cs, setCs] = useState({ ghost: "", active: "" });
   // the grey suggestion lies on the box while it fits there; a longer one (a phone, a long command) shows whole on a
@@ -75,8 +75,16 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
   }, [open, at, q]);
   useLayoutEffect(() => {
     const g = ghostBox.current;
-    setGhostFits(!g || g.scrollWidth <= g.clientWidth + 1);
+    setGhostFits(!g || (g.scrollWidth <= g.clientWidth + 1 && g.scrollHeight <= g.clientHeight + 1));
   }, [q, cs.ghost, open]);
+  // the owner, 2026-12-21: "the input box when type long then the display text is missed 1 or 2 words at the end of the
+  // line": the box wraps and grows with its text (to its CSS max height, then it scrolls), so every typed word shows
+  useLayoutEffect(() => {
+    const el = find.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [q, open]);
   function pick(row: Row) {
     setOpen(false);
     if (row.run) return row.run(); // an action: the popup it opens takes the focus
@@ -104,6 +112,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
     else if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => nextAt(i, shown.length, 1)); }
     else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); setAt((i) => nextAt(i, shown.length, -1)); }
     else if (e.key === "Enter" && shown[at]) { e.preventDefault(); pick(shown[at]); }
+    if (e.key === "Enter") e.preventDefault(); // the box is one text, never a new line
   }
   // rows that fit in one screen of the list: Ctrl + Up / Down moves the mark by this many (the owner, 2026-12-15:
   // "I'll need the way to faster transverse in search box")
@@ -127,10 +136,11 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
         <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}
           onBlur={popup ? closeOnLeave(() => setOpen(false)) : undefined}>
           <div className="tab-menu-box">
-            <input ref={find} className="tab-menu-find" type="search" placeholder={codes ? "Search tabs and actions, or / for a code" : "Search tabs and actions"} aria-label="Search tabs and actions"
-              role="combobox" aria-expanded="true" aria-controls="tab-menu-items" autoComplete="off" spellCheck={false}
+            <textarea ref={find} className="tab-menu-find" rows={1} enterKeyHint="go" placeholder={codes ? "Search tabs and actions, or / for a code" : "Search tabs and actions"} aria-label="Search tabs and actions"
+              role="combobox" aria-expanded="true" aria-controls="tab-menu-items" autoComplete="off" autoCapitalize="off" spellCheck={false}
               aria-activedescendant={code ? cs.active || undefined : shown[at] ? `tab-menu-${shown[at].id}` : undefined}
-              value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />
+              value={q} onChange={(e) => { setQ(e.target.value.replace(/\r?\n/g, " ")); setAt(0); }} />
+            {q && <button className="tab-menu-clear" tabIndex={-1} aria-label="Clear the box" title="Clear the box" onClick={() => { setQ(""); setAt(0); find.current?.focus(); }}>×</button>}
             {code && cs.ghost && <span ref={ghostBox} className={ghostFits ? "tab-menu-ghost" : "tab-menu-ghost off"} aria-hidden="true" data-code-ghost={cs.ghost}><span className="typed">{q}</span>{cs.ghost}</span>}
           </div>
           {code && cs.ghost && !ghostFits && <button className="tab-menu-ghost-line" data-code-ghost-line tabIndex={-1} title="Take this command (Right or End)"

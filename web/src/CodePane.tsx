@@ -87,7 +87,7 @@ export const CodePane = forwardRef<CodeHandle, {
       const last = pastRows[0];
       if (!last || again) return none("bang", { text: "no command in the history yet", bad: true });
       const v = build(last.text, true);
-      return { ...v, key: "!!" + v.key, say: (row) => { const s = v.say(row); return { ...s, text: `runs again: ${last.text} · ${s.text}` }; } };
+      return { ...v, key: "!!" + v.key, say: (row) => { const s = v.say(row); return { ...s, text: `runs again: ${last.text} · ${s.text}`, preview: ["Runs again: `" + last.text + "`", s.preview].filter(Boolean).join("\n\n") }; } };
     }
 
     // "/?": every code with an example, then what is typed or pressed and is not a code. The owner, 2026-12-21:
@@ -153,9 +153,9 @@ export const CodePane = forwardRef<CodeHandle, {
       return {
         key: `${p.code}|${p.at ?? ""}`, rows, start: named[0]?.hit ? 0 : -1, pick: false,
         say: (row) => t.why ? { text: `cannot start: ${t.why}`, bad: true }
-          : local ? { text: `starts a local model run · ${withRun}` }
+          : local ? { text: `starts a local model run · ${withRun}`, preview: `Local model run · ${withRun}` }
           : !row ? { text: p.at ? `no work folder named @${p.at} on ${t.box}` : `no work folder on ${t.box}`, bad: true }
-          : { text: `starts a ${what} in ${row.label} · ${withRun}`, preview: p.rest.trim() ? `Folder: \`${row.sub}\`\n\nPrompt:\n\n${p.rest.trim()}` : `Folder: \`${row.sub}\`` },
+          : { text: `starts a ${what} in ${row.label} · ${withRun}`, preview: `Starts a ${what} · ${withRun}\n\nFolder: \`${row.sub}\`` + (p.rest.trim() ? `\n\nPrompt:\n\n${p.rest.trim()}` : "") },
         enter: async (row) => {
           const prompt = p.rest.trim();
           if (t.why) return { error: t.why };
@@ -197,7 +197,12 @@ export const CodePane = forwardRef<CodeHandle, {
             text: `answers: "${nameQ(i)}" · ${i.workType} · asked ${ago(i.createdAt)}`
               + (o && "labels" in o ? ` · picks ${o.labels.join(", ")}` : o ? ` · ${o.error}` : "")
               + (left && !(o && "error" in o) ? ` · saved now, sent when ${left === 1 ? "the other question" : `the other ${left} questions`} of its batch ${left === 1 ? "is" : "are"} answered` : ""),
-            bad: !!o && "error" in o, preview: [i.text, opts].filter(Boolean).join("\n\n"), cwd: i.cwd,
+            bad: !!o && "error" in o, cwd: i.cwd,
+            preview: [
+              o && "labels" in o ? `Picks: **${o.labels.join(", ")}**` : "",
+              left && !(o && "error" in o) ? `Saved now, sent when ${left === 1 ? "the other question" : `the other ${left} questions`} of its batch ${left === 1 ? "is" : "are"} answered.` : "",
+              i.text, opts,
+            ].filter(Boolean).join("\n\n"),
           };
         },
         enter: async (row) => {
@@ -318,7 +323,10 @@ ${s.lastPrompt}` : undefined, cwd: s.cwd };
 
   return (
     <>
-      <p className={said.bad ? "code-target bad" : "code-target"} data-code-target role="status">→ {said.text}</p>
+      {/* the owner, 2026-12-21: "the view now is full due to the text below the search and input ox like in /s I see the text
+          "-> Send to" that line is useless so remove it." The marked row is the target; the line stays only to say why Enter
+          cannot run (no target, a wrong option number). */}
+      {said.bad && <p className="code-target bad" data-code-target role="alert">{said.text}</p>}
       {error && <p className="code-error bad small" data-code-error role="alert">{error}</p>}
       <div id="tab-menu-items" role="listbox" aria-label="Targets of the code" tabIndex={-1} ref={list}>
         {v.rows.map((r, i) => (

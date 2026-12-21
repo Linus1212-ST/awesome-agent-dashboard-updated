@@ -640,8 +640,13 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 /* codes in the Ctrl + Space box (codes.ts; the owner, 2026-12-21): the grey suggestion lies on the box, the target line
    says what Enter does, the rows are the targets, the preview shows the marked target's own text */
 .tab-menu-box { position: relative; flex: none; }
-.tab-menu-ghost { position: absolute; inset: 0.375rem 0.75rem; padding: 0.375rem 0.625rem; border: 1px solid transparent; font: inherit; line-height: normal;
-  display: flex; align-items: center; white-space: pre; overflow: hidden; pointer-events: none; color: var(--muted); }
+/* the box wraps and grows to 8 lines; the grey suggestion wraps the same way on top of it */
+.tab-menu-box .tab-menu-find { display: block; resize: none; overflow-x: hidden; overflow-y: auto; line-height: 1.4; max-height: calc(11.2em + 0.75rem + 2px); padding-right: 2.5rem;
+  white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; }
+.tab-menu-clear { position: absolute; top: 0.375rem; right: 0.75rem; width: 2.5rem; height: calc(1.4em + 0.75rem + 2px); border: none; background: transparent; color: var(--fg);
+  font: inherit; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; }
+.tab-menu-ghost { position: absolute; inset: 0.375rem 0.75rem; padding: 0.375rem 2.5rem 0.375rem 0.625rem; border: 1px solid transparent; font: inherit; line-height: 1.4;
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; pointer-events: none; color: var(--muted); }
 .tab-menu-ghost .typed { visibility: hidden; }
 .tab-menu-ghost.off { visibility: hidden; }
 .tab-menu-ghost-line { flex: none; border: none; border-radius: 0; background: transparent; color: var(--fg); text-align: left; font: inherit; font-size: 0.875rem;
