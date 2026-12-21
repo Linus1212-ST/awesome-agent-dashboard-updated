@@ -9,7 +9,10 @@ import {
   batchOf, localRun, saveCodePast, saveDraft, sendMessage, startRun, useCodePast, useCodePlans, useCodeProjects, useCodeSessions,
   useProjectSettings, useRunPrefs, type InboxItem, type Plan, type Run, type Session,
 } from "./data";
-import { ago } from "./fmt";
+import { bridgePostEach } from "./bridge";
+import type { FromBox } from "./eachBox";
+import { ago, dt } from "./fmt";
+import { limitFacts, limitRows, type ClaudeUsage, type Tone } from "./limits";
 import { isPlainTab, markJump, nextAt, ranked } from "./keyNav";
 import { Md } from "./Markdown";
 import { defaultOf } from "./projectData";
@@ -30,9 +33,9 @@ export type CodeCtx = {
 };
 export type CodeHandle = { key: (e: KeyboardEvent) => boolean };
 
-type Row = { id: string; label: string; sub?: string; tag?: string; fill?: string; dim?: boolean };
+type Row = { id: string; label: string; sub?: string; tag?: string; fill?: string; dim?: boolean; value?: string; pct?: number; tone?: Tone };
 type Said = { text: string; bad?: boolean; preview?: string; cwd?: string };
-type Done = { fill?: string; note?: string; open?: () => void; error?: string };
+type Done = { fill?: string; note?: string; open?: () => void; error?: string; stay?: boolean }; // stay: the box stays open (/u reads again)
 type Shown = {
   key: string; // the mark stays on its row while this stays the same
   rows: Row[]; start: number; // the row marked first; -1 none
@@ -67,6 +70,16 @@ export const CodePane = forwardRef<CodeHandle, {
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => setError(""), [q]);
+  // /u: the plan limits of every plugged box, read when the code is typed and again on each Enter; nothing is stored
+  const [limits, setLimits] = useState<FromBox<ClaudeUsage>[] | string | null>(null);
+  const [readNo, setReadNo] = useState(0);
+  useEffect(() => {
+    if (need !== "u") return;
+    let on = true;
+    setLimits(null);
+    bridgePostEach<ClaudeUsage>("/usage", { what: "claude" }).then((a) => { if (on) setLimits(a); }, (e) => { if (on) setLimits(String((e as Error).message ?? e)); });
+    return () => { on = false; };
+  }, [need === "u", readNo]);
 
   const personal = ctx.view === "personal";
   const save = (text: string, target: string) => void saveCodePast(pastId(text), text, target).catch(() => undefined);
@@ -126,6 +139,20 @@ export const CodePane = forwardRef<CodeHandle, {
     if (p.code === "v") {
       const to = VIEW_LABEL[otherView(ctx.view)];
       return { key: "v", rows: [{ id: "v", label: `Switch to ${to}` }], start: 0, pick: true, say: () => ({ text: `switches the view to ${to}` }), enter: () => { ctx.switchView(); return {}; } };
+    }
+
+    // "/u": the Claude plan limits as rows in the box (the owner's pick, 2026-12-21: "A. Rows in the box")
+    if (p.code === "u") {
+      if (limits === null) return none("u", { text: "reading the plan limits" }, true);
+      if (typeof limits === "string") return { ...none("u", { text: limits, bad: true }), enter: () => { setReadNo((n) => n + 1); return { stay: true }; } };
+      const rows: Row[] = limitRows(limits, dt);
+      const facts = limitFacts(limits, dt);
+      return {
+        key: "u", rows, start: rows.length ? 0 : -1, pick: true,
+        say: () => ({ text: "", preview: facts ? `${facts}
+- Enter reads again` : undefined }),
+        enter: () => { setReadNo((n) => n + 1); return { stay: true }; },
+      };
     }
 
     if (p.code === "h") {
@@ -300,6 +327,7 @@ ${s.lastPrompt}` : undefined, cwd: s.cwd };
     setBusy(false);
     if (d.error) return setError(d.error === said.text || said.text.endsWith(d.error) ? "" : d.error); // the target line already says it
     if (d.fill !== undefined) return setQ(d.fill);
+    if (d.stay) return;
     close();
     if (d.note) ctx.note(d.note, d.open);
   }
@@ -335,6 +363,8 @@ ${s.lastPrompt}` : undefined, cwd: s.cwd };
             onClick={() => { markAt(i); if (v.pick) void run(r); else refocus(); }}>
             <span className="code-label">{r.label}</span>
             {r.tag && <span className="view-mark">{r.tag}</span>}
+            {r.value && <b className="code-value">{r.value}</b>}
+            {r.pct !== undefined && <span className="code-bar" aria-hidden="true"><i className={"ubar-fill " + (r.tone ?? "ok")} style={{ width: `${r.pct}%` }} /></span>}
             {r.sub && <span className="code-sub">{r.sub}</span>}
           </button>
         ))}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CODES, atKey, atScore, byAt, fzf, ghost, ghostWord, isCode, newestPast, optionPick, parse, pastId, type Past } from "../web/src/codes";
+import { left, limitFacts, limitRows, tone } from "../web/src/limits";
 
 // Codes in the Ctrl + Space box (the owner's idea, 2026-12-21): "/r <prompt> can direct start a new session with the
 // input prompt", "/p <prompt> start a new plan with input prompt"; pick B "/r @folder <prompt>, with the last folder
@@ -31,7 +32,7 @@ describe("what is typed", () => {
     expect(parse("!!")).toEqual({ mode: "bang" });
   });
   it("every code is listed once with how to type it", () => {
-    expect(CODES.map((c) => c.code)).toEqual(["r", "p", "a", "s", "o", "h", "v", "?"]);
+    expect(CODES.map((c) => c.code)).toEqual(["r", "p", "a", "s", "o", "h", "v", "u", "?"]);
     for (const c of CODES) expect(c.use.startsWith("/" + c.code)).toBe(true);
   });
 });
@@ -111,5 +112,45 @@ describe("/? help", () => {
       const p = parse(c.eg);
       expect(c.args ? parse(c.eg + " ") ?? p : p, c.eg).toMatchObject({ mode: "code", code: c.code });
     }
+  });
+});
+
+// /u (the owner, 2026-12-21: "for the / commands I need another / command to check the usage"; picks "Plan limits",
+// "A. Rows in the box"): the limit windows of every plugged box as rows, each with its share used and its reset.
+describe("/u plan limits", () => {
+  const now = Date.parse("2026-12-21T16:03:00Z");
+  const when = (iso: string) => iso.slice(0, 16);
+  const pc = { box: "PC", got: { plan: "pro", extraUsage: false, checkedAt: "2026-12-21T16:02:53+00:00", windows: [
+    { key: "five_hour", label: "5-hour window", percent: 32, resetsAt: "2026-12-21T20:00:00+00:00" },
+    { key: "seven_day", label: "weekly, all models", percent: 25, resetsAt: "2026-12-27T14:00:00+00:00" },
+  ] } };
+  it("/u needs no space and takes no words", () => {
+    expect(parse("/u")).toMatchObject({ mode: "code", code: "u" });
+    expect(parse("/u now")).toMatchObject({ mode: "code", code: "u" });
+  });
+  it("one row per window: the share used, the time left and the reset, under the box's name", () => {
+    expect(limitRows([pc], when, now)).toEqual([
+      { id: "u-PC-five_hour", label: "5-hour window", tag: "PC", value: "32% used", pct: 32, tone: "ok", sub: "3 h 57 min left · resets 2026-12-21T20:00" },
+      { id: "u-PC-seven_day", label: "weekly, all models", tag: "PC", value: "25% used", pct: 25, tone: "ok", sub: "5 d 21 h left · resets 2026-12-27T14:00" },
+    ]);
+  });
+  it("the bar colour follows the Spend panel: under 50, 50 to 80, 80 and over; a share past 100 fills the bar and no more", () => {
+    expect([0, 49.9, 50, 79.9, 80, 100].map(tone)).toEqual(["ok", "ok", "warm", "warm", "hot", "hot"]);
+    const over = limitRows([{ box: "PC", got: { ...pc.got, windows: [{ key: "five_hour", label: "5-hour window", percent: 104, resetsAt: null, locked: "limit reached" }] } }], when, now)[0];
+    expect(over).toMatchObject({ pct: 100, value: "100% used", tone: "hot", sub: "locked: limit reached" });
+  });
+  it("a box that did not answer, or reports no window, keeps a row that says so", () => {
+    const rows = limitRows([pc, { box: "Linux", error: "its bridge does not answer" }, { box: "Mac", got: { ...pc.got, windows: [] } }], when, now);
+    expect(rows.map((r) => `${r.tag}: ${r.label}`)).toEqual(["PC: 5-hour window", "PC: weekly, all models", "Linux: no answer", "Mac: no limit window"]);
+    expect(rows[2].sub).toBe("its bridge does not answer");
+    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
+  });
+  it("the facts name each box that answered, and the bar legend; none when no box answered", () => {
+    const f = limitFacts([pc, { box: "Linux", error: "off" }], when);
+    expect(f).toContain("- PC: plan pro · extra usage off · checked 2026-12-21T16:02");
+    expect(f).not.toContain("Linux");
+    expect(f).toContain("green under 50% used");
+    expect(limitFacts([{ box: "Linux", error: "off" }], when)).toBe("");
+    expect(left("2026-12-21T16:00:00Z", now)).toBe("reset passed");
   });
 });

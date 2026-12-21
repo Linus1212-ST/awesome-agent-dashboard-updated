@@ -5,6 +5,7 @@ import { Section } from "./Section";
 import { pageReads } from "./pageReads";
 import { countAll } from "./storeData";
 import { dt, nf } from "./fmt";
+import { left, tone, type ClaudeUsage } from "./limits";
 
 // Usage check, in the right spend panel as its own block (the owner's words, 2026-11-09: "I want the usage check for
 // my agent dashboard too, make it as a manual check button and render together in the spend zone"; the pick: "Both.
@@ -14,22 +15,12 @@ import { dt, nf } from "./fmt";
 // Several bridges (the owner, 2026-12-01: "build them all"): Claude is read on every plugged bridge, each under its own
 // name (each box has its own sign-in); Firestore is one project, so the bridges' counts are added up, each share named.
 
-type Window = { key: string; label: string; percent: number; resetsAt?: string | null; locked?: string | null };
-type ClaudeUsage = { windows: Window[]; plan?: string; tier?: string; extraUsage: boolean; checkedAt: string };
 type FirestoreUsage = {
   today: { day?: string; reads?: number; writes?: number; deletes?: number; since?: string; at?: string };
   freeTier: Record<string, number>; checkedAt: string; counted: boolean;
 };
 
-const tone = (pct: number) => (pct >= 80 ? "hot" : pct >= 50 ? "warm" : "ok");
 const when = (iso?: string | null) => (iso ? dt(iso) : "unknown");
-const left = (iso?: string | null) => {
-  if (!iso) return "";
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return "reset passed";
-  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
-  return h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h left` : `${h} h ${m} min left`;
-};
 
 function Bar({ label, pct, value, means }: { label: string; pct: number; value: string; means: string }) {
   const p = Math.max(0, Math.min(100, pct));
