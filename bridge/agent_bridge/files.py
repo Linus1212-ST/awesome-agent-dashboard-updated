@@ -40,6 +40,11 @@ from urllib.parse import quote, unquote, urlsplit
 TICKET_SECONDS = 600
 JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com"
 CHUNK = 64 * 1024
+# the built page's files in local mode: named here, since Windows may map .js to text/plain and a module then never runs
+PAGE_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+              ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json",
+              ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png", ".ico": "image/x-icon",
+              ".woff2": "font/woff2"}
 SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
 
 KINDS = {
@@ -273,7 +278,8 @@ class Files:
         return full if inside(full, root) and os.path.isfile(full) and not secret(full) else None
 
 
-def handler(files: Files, origins: list[str], texts=None, usage=None, health=None, data=None, packs=None, sends=None):
+def handler(files: Files, origins: list[str], texts=None, usage=None, health=None, data=None, packs=None, sends=None,
+            local=None):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -305,7 +311,46 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                                               "Access-Control-Allow-Headers": "Authorization, Content-Type",
                                               "Access-Control-Max-Age": "600"})
 
+        def _local_login(self) -> None:
+            """Local mode (localauth.py): the name and password against this bridge's .env; the answer is a session."""
+            from .localauth import Locked, Off, local_request
+
+            size = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(min(size, 8192))
+            self.close_connection = self.close_connection or size > 8192
+            origin = self.headers.get("Origin", "")
+            if local is None or not local_request(self.headers) or (origin and origin != "http://" + self.headers.get("Host", "")):
+                return self._json(404, {"error": "not found"})
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json(200, local.auth.login(str(body.get("user") or ""), str(body.get("password") or "")))
+            except Off:
+                return self._json(403, {"error": "Local login is off: set LOCAL_LOGIN=on in the bridge's .env."})
+            except Locked as e:
+                return self._json(429, {"error": f"Too many wrong tries: locked for {(e.seconds + 59) // 60} min.", "seconds": e.seconds})
+            except (PermissionError, ValueError, AttributeError):
+                return self._json(401, {"error": "Wrong name or password."})
+
+        def _page(self, path: str) -> None:
+            """Local mode: the built page (dist/) from this bridge, so the page and its data share one localhost address."""
+            from .localauth import local_request
+
+            if not local_request(self.headers):
+                return self._json(404, {"error": "not found"})
+            if path == "/local/status":
+                return self._json(200, local.status())
+            full = local.page_file(path)
+            if full is None:
+                return self._json(404, {"error": "not found (is the page built? run scripts/start-local)"})
+            ctype = PAGE_TYPES.get(full.suffix.lower()) or mimetypes.guess_type(full.name)[0] or "application/octet-stream"
+            self._head(200, ctype, full.stat().st_size, {"X-Frame-Options": "DENY"})
+            with open(full, "rb") as f:
+                while chunk := f.read(CHUNK):
+                    self.wfile.write(chunk)
+
         def do_POST(self):
+            if self.path == "/local/login":
+                return self._local_login()
             if self.path == "/data" and data is not None:
                 # the data API (dataapi.py): the local database, for the owner's page and the owner's other machines
                 auth = self.headers.get("Authorization", "")
@@ -417,6 +462,8 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
             parts = path.split("/", 3)  # "", "t", ticket, rel
             if sends is not None and len(parts) == 4 and parts[1] == "copy":
                 return self._copy(parts[2], parts[3])
+            if local is not None and not (len(parts) == 4 and parts[1] == "t"):
+                return self._page(path)
             full = files.open(parts[2], parts[3]) if len(parts) == 4 and parts[1] == "t" else None
             if full is None:
                 return self._json(404, {"error": "not found or expired"})
@@ -444,7 +491,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(files: Files, origins: list[str], port: int, texts=None, usage=None, health=None, data=None, packs=None,
-          sends=None) -> ThreadingHTTPServer:
+          sends=None, local=None) -> ThreadingHTTPServer:
     """Starts the server on 127.0.0.1:port in a daemon thread. texts: a texts.Texts, for POST /text. usage: a
     usage.UsageCheck for POST /usage; the bridge's default one when texts is given and usage is not."""
     if usage is None and texts is not None:
@@ -455,7 +502,7 @@ def serve(files: Files, origins: list[str], port: int, texts=None, usage=None, h
         if fs.counter is None:
             fs.set_counter(Counter(data_dir() / "firestore-usage.json"))
         usage = UsageCheck(fs.counter, default_creds_path())
-    srv = Server(("127.0.0.1", port), handler(files, origins, texts, usage, health, data, packs, sends))
+    srv = Server(("127.0.0.1", port), handler(files, origins, texts, usage, health, data, packs, sends, local))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

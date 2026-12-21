@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { auth } from "./firebase";
+import { idToken } from "./local";
 import { registry, setLook, setPlugged, type Box } from "./bridge";
 import { BoxTag, looksChanged, useLooks } from "./boxLook";
 import { BRIDGE_COLOURS, LABEL_MAX, cleanLabel, isColour, lookFor, type Look } from "./look";
@@ -66,7 +66,7 @@ const FAST_MS = 3_000; // after a restart tap, until the bridge answers with a n
 const TIMEOUT_MS = 8_000;
 
 async function call<T>(b: Box, path: string, body: unknown): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await idToken();
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
   let r: Response;

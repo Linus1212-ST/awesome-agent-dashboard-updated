@@ -10,6 +10,7 @@ import { OfficeTab } from "./OfficeTab";
 import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
+import { isLocal, localSignOut } from "./local";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
@@ -167,7 +168,8 @@ export function Dashboard() {
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
   const tab = split.tab;
-  const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
+  // local mode (local.ts): Money and Rates live on Firestore and the price routes, so they are not offered
+  const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t) && !(isLocal() && (t === "money" || t === "rates"));
   useEffect(() => { if (!shownTab(tab)) setTab(viewFirstTab(view, settings.startTab)); }, [settings.hiddenTabs]);
   // s6 (dec:738): Ctrl + Shift + Space switches the view, anywhere
   useEffect(() => {
@@ -480,7 +482,7 @@ export function Dashboard() {
         <SplitChip mode={split.mode} onMode={split.setMode} onFull={split.toggleFull} />
         <span className="stat">{myRunning} running</span>
         <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>
-        <button className="right" onClick={() => signOut(auth)}>
+        <button className="right" onClick={() => (isLocal() ? localSignOut() : signOut(auth))}>
           Sign out
         </button>
         </>}
@@ -510,7 +512,7 @@ export function Dashboard() {
             {PUSH_LABEL[push]}
           </button>
         )}
-        <button className="right" onClick={() => signOut(auth)}>
+        <button className="right" onClick={() => (isLocal() ? localSignOut() : signOut(auth))}>
           Sign out
         </button>
         </>}

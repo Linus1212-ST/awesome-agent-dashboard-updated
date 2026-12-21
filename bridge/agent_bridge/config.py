@@ -174,13 +174,15 @@ class Config:
     status_hosts: tuple[tuple[str, str], ...] = ()  # name=host pairs whose ssh and Ollama ports /status checks
     play_port: int = 8796  # s123 play sessions (playcalls.py): the game's Claude calls; 127.0.0.1, never tunnelled
     db_host_url: str = ""  # another machine: the address of the bridge that hosts the database (its FILES_URL)
+    local: bool = False  # local mode (`watch --local`, localauth.py): this machine only; no Google, Firestore or tunnel
 
     @classmethod
     def load(cls, env_path: Path | None = None) -> Config:
         env = {**read_env(env_path or REPO / ".env"), **os.environ}
         project = env.get("FIREBASE_PROJECT_ID") or env.get("VITE_FIREBASE_PROJECT_ID") or ""
         key = env.get("VITE_FIREBASE_API_KEY", "")
-        if not project or not key:
+        local = env.get("AAD_LOCAL") == "1"
+        if (not project or not key) and not local:
             raise SystemExit("FIREBASE_PROJECT_ID and VITE_FIREBASE_API_KEY must be set in .env")
         roots = []
         for part in env.get("WORK_ROOTS", "").split(";"):
@@ -192,6 +194,11 @@ class Config:
         origins = tuple(o.strip().rstrip("/") for o in env.get("SITE_ORIGINS", "").split(";") if o.strip())
         hosts = tuple((n.strip(), h.strip()) for n, _, h in
                       (p.partition("=") for p in env.get("STATUS_HOSTS", "").split(";")) if n.strip() and h.strip())
+        if local:  # the page and its data on one localhost address; no other bridge hosts the database
+            port = int(env.get("FILES_PORT") or 8793)
+            return cls(project, key, machine, logs, roots, env.get("CLAUDE_BIN", ""), env.get("OWNER_EMAIL", ""),
+                       f"http://localhost:{port}", port, (f"http://localhost:{port}", f"http://127.0.0.1:{port}"),
+                       int(env.get("STATUS_PORT") or 8794), hosts, play_port=int(env.get("PLAY_PORT") or 8796), local=True)
         return cls(project, key, machine, logs, roots, env.get("CLAUDE_BIN", ""), env.get("OWNER_EMAIL", ""),
                    env.get("FILES_URL", "").rstrip("/"), int(env.get("FILES_PORT") or 8793), origins,
                    int(env.get("STATUS_PORT") or 8794), hosts,

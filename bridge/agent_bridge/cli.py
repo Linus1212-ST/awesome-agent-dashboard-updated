@@ -112,6 +112,10 @@ def main(argv: list[str] | None = None) -> None:
         c.add_argument("--dry-run", action="store_true", help="read and count, write nothing")
         if name == "watch":
             c.add_argument("--every", type=float, default=60)
+            c.add_argument("--local", action="store_true",
+                           help="local mode (scripts/start-local): the page and its data on http://localhost only, signed in "
+                                "with the .env account; no Google, no Firestore, no tunnel")
+    sub.add_parser("local-account", help="local mode: set the account's name and password (a scrypt hash goes into .env)")
     sub.add_parser("inbox", help="the inbox MCP server (started by Claude Code, not by hand)")
     sub.add_parser("ask-hook", help="the question hook: Claude Code's question box goes to the inbox first")
     sub.add_parser("kb-hook", help="the KB hook (UserPromptSubmit): the records that match a terminal prompt go to the session")
@@ -128,6 +132,24 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--log", action="append", default=[], metavar="PATH=AREA", help="an owner feedback log and its area")
     r.add_argument("--claude-md", default=str(Path.home() / ".claude" / "RULES-FULL.md"))
     a = p.parse_args(argv)
+    if a.cmd == "local-account":
+        import getpass
+
+        from .localauth import set_account
+
+        user = input("Local account name: ")
+        pw = getpass.getpass("Password (at least 8 characters, not shown): ")
+        if pw != getpass.getpass("The password again: "):
+            raise SystemExit("The two passwords differ: nothing was written.")
+        try:
+            set_account(user, pw)
+        except ValueError as e:
+            raise SystemExit(f"Not set: {e}") from None
+        print("Written to .env: LOCAL_USER and LOCAL_PASS_HASH (a one-way scrypt hash; the password is not in the file).")
+        print("The login stays off until .env says LOCAL_LOGIN=on. Start local mode with scripts/start-local.")
+        return
+    if getattr(a, "local", False):
+        os.environ["AAD_LOCAL"] = "1"  # Config.load: no Firebase project is needed
 
     if a.cmd == "inbox":
         from .startlog import StartLog
@@ -279,7 +301,7 @@ def main(argv: list[str] | None = None) -> None:
         from .identity import settle
 
         try:
-            id_lines, former = settle(store, cfg.machine, data_dir(), Firestore(Session(cfg)) if is_local(store) else None)
+            id_lines, former = settle(store, cfg.machine, data_dir(), Firestore(Session(cfg)) if is_local(store) and not cfg.local else None)
             runs.former = set(former)
             for line in id_lines:
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} box name: {line}", flush=True)
@@ -365,7 +387,13 @@ def main(argv: list[str] | None = None) -> None:
             threading.Thread(target=_local_loop, daemon=True).start()
             from .filelinks import attached_paths
 
-            files = Files([*cfg.roots, ("plans", str(plans))], firebase_verifier(cfg.project_id, cfg.owner_email),
+            local_site = None
+            if cfg.local:  # the .env account signs in on this machine (localauth.py); the built page comes from here too
+                from .localauth import LocalAuth, LocalSite, session_key
+
+                local_site = LocalSite(LocalAuth(session_key()), REPO / "dist", cfg.machine)
+            files = Files([*cfg.roots, ("plans", str(plans))],
+                          local_site.auth.verify if local_site else firebase_verifier(cfg.project_id, cfg.owner_email),
                           attached=lambda: list(attached_paths(store)))
             from .copies import copies_dir
 
@@ -375,9 +403,13 @@ def main(argv: list[str] | None = None) -> None:
             serve(files,
                   list(cfg.site_origins), cfg.files_port, Texts(cfg.logs, data_dir() / "runs", local, store, on_pictures=files.allow_made, on_named=files.allow_named, backup=backup), health=health,
                   data=_data_api(store) if is_local(store) else None,
-                  packs=_packs(store) if is_local(store) else None, sends=runs.sends if runs is not None else None)
+                  packs=_packs(store) if is_local(store) else None, sends=runs.sends if runs is not None else None,
+                  local=local_site)
             store.put_many({"meta/files": {"url": cfg.files_url}})
             print(f"file viewer on 127.0.0.1:{cfg.files_port} for {cfg.files_url}", flush=True)
+            if local_site is not None:
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} local mode: open {cfg.files_url} (local login {local_site.auth.state()}; "
+                      f"page {'built' if (REPO / 'dist' / 'index.html').is_file() else 'NOT built: run npm run build'})", flush=True)
         from .status import Publisher, Status, serve as serve_status
 
         status = Status(store, cfg.machine, cfg.status_hosts, runs)
@@ -400,7 +432,7 @@ def main(argv: list[str] | None = None) -> None:
             runs.prefs_feed = doc_feed(store, "meta/runs")
         if runs is not None:  # s9: this box's address, and the database it works on
             runs.sends.url, runs.sends.db = cfg.files_url, cfg.db_host_url or cfg.files_url
-        if is_local(store) or cfg.db_host_url:
+        if (is_local(store) or cfg.db_host_url) and not cfg.local:  # local mode: no control plane, this box alone
             from .registry import Registry
 
             control = Firestore(Session(cfg))

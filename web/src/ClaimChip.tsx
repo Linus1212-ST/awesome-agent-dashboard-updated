@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { deleteDoc as fbDelete, doc as fbDoc } from "firebase/firestore";
 import { db } from "./firebase";
+import { isLocal } from "./local";
 import { deleteDoc, doc } from "./fs";
 import type { Claim } from "./data";
 import { dt } from "./fmt";
@@ -23,7 +24,7 @@ export function ClaimChip({ c }: { c?: Claim }) {
 
 // The claim on the control plane (Firestore claims/<key>) and the box's copy (boxClaims/<key>, on that box).
 export async function releaseClaim(c: Claim): Promise<void> {
-  await fbDelete(fbDoc(db, "claims", c.key));
+  if (!isLocal()) await fbDelete(fbDoc(db, "claims", c.key)); // local mode has no control plane: the box's copy only
   await deleteDoc(doc(db, "boxClaims", c.key)).catch(() => undefined); // a dead box does not answer: its copy waits
 }
 

@@ -7,7 +7,8 @@
 // registry is read at most every 10 minutes per browser and kept in localStorage, so a load costs no Firestore read.
 import { collection, doc, getDocs, setDoc } from "firebase/firestore";
 import type { FromBox } from "./eachBox";
-import { auth, db } from "./firebase";
+import { db } from "./firebase";
+import { idToken, isLocal, localMachine, localRefused } from "./local";
 
 export type Box = { name: string; url: string; plugged: boolean; db?: string; dbHost?: string; seenAt?: string; label?: string; color?: string }; // db "host": it works on the database of the box at dbHost
 
@@ -32,6 +33,8 @@ function keep(key: string, v: unknown): void {
 let reading: Promise<Box[]> | null = null;
 // Every registered box, plugged or not. force: read Firestore now (Bridge health's Refresh, or after a plug).
 export function registry(force = false): Promise<Box[]> {
+  // local mode: the one box is the bridge that serves this page; no registry is read from Firestore
+  if (isLocal()) return Promise.resolve([{ name: localMachine(), url: location.origin, plugged: true, db: "local" }]);
   const c = kept<{ at: number; boxes: Box[] }>(KEY);
   if (!force && c && Date.now() - c.at < FRESH_MS) return Promise.resolve(c.boxes);
   if (!force && c) {
@@ -58,6 +61,7 @@ export const filesUrl = async (): Promise<string | null> => (await boxes())[0]?.
 // Plug or unplug a box: its registry document's `plugged`, written by the owner; the page then leaves that box out, or
 // takes it in again. Works while the box is off. The box's own data and bridge are not touched.
 export async function setPlugged(name: string, plugged: boolean): Promise<Box[]> {
+  if (isLocal()) throw new Error("Local mode has one box, this machine: nothing to plug or unplug.");
   await setDoc(doc(db, "bridges", name), { plugged }, { merge: true });
   return registry(true);
 }
@@ -66,6 +70,7 @@ export async function setPlugged(name: string, plugged: boolean): Promise<Box[]>
 // owner's, like `plugged`; the bridge never writes them. An empty value takes the default back (the registered name, the
 // next free colour). See look.ts.
 export async function setLook(name: string, label: string, color: string): Promise<Box[]> {
+  if (isLocal()) throw new Error("Local mode keeps no bridge list: the name and colour are not saved.");
   await setDoc(doc(db, "bridges", name), { label, color }, { merge: true });
   return registry(true);
 }
@@ -75,7 +80,7 @@ const DOWN = "The PC does not answer: is the bridge running and the tunnel up?";
 
 // One signed POST to one box. Throws BridgeDown when it does not answer at all (off, no tunnel), Error on a refusal.
 export async function postTo<T>(url: string, path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await idToken();
   let r: Response;
   try {
     r = await fetch(url + path, {
@@ -89,6 +94,7 @@ export async function postTo<T>(url: string, path: string, body: unknown, signal
   }
   if (r.status === 502 || r.status === 503 || r.status === 504 || r.status === 530) throw new BridgeDown(DOWN);
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401) localRefused(); // local mode: the session is over, back to the login card
   if (r.status === 404 && path === "/data") throw new BridgeDown("This bridge has no data API: update it.");
   if (!r.ok) throw Object.assign(new Error(j.error ?? `The bridge answered ${r.status}.`), { status: r.status });
   return j as T;

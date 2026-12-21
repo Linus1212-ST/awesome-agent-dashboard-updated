@@ -241,6 +241,32 @@ This project follows Anthropic's terms for Claude Code: one person's own use of 
 `claude` program, and no Claude credentials collected, stored or passed on. See
 [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance).
 
+## Local mode
+
+The whole dashboard on one machine: the bridge serves the page and its data on `http://localhost:8793` and signs in one
+account from `.env`. No Google sign-in, no Firestore, no Cloudflare Tunnel. The `FIREBASE_` and `VITE_` values may stay
+empty.
+
+```
+browser  ->  http://localhost:8793  ->  bridge (watch --local)  ->  the local database, your files, your runs
+             page + data, one address     checks LOCAL_USER + LOCAL_PASS_HASH from .env
+```
+
+1. Start it: `powershell -ExecutionPolicy Bypass -File scripts\start-local.ps1` (Linux and macOS: `scripts/start-local.sh`).
+   The first time it asks for the account's name and password and builds the page.
+2. Turn the login on: set `LOCAL_LOGIN=on` in `.env`. Anything else keeps it off: the page then shows the login box
+   disabled. The toggle is read on every login, so no restart is needed.
+3. Open `http://localhost:8793`, type the name and password, press Log in.
+
+- The password is never in a file: `python -m agent_bridge local-account` (run in `bridge/`) writes a one-way scrypt
+  hash as `LOCAL_PASS_HASH`. Run it again to change the password; that ends every open session.
+- A session lasts 12 hours and lives in its browser tab. 5 wrong passwords within 15 minutes lock the login for 15 minutes.
+- Only this machine can log in: the bridge listens on 127.0.0.1 and refuses a request that came through a tunnel, a
+  proxy or another host name. The password travels only inside this machine.
+- Not in local mode: Money and Rates (they live on Firestore and the price routes), the list of several boxes, and
+  the risky `.env` keys on the page (`WORK_ROOTS`, `SITE_ORIGINS`, `OWNER_EMAIL`): edit those in `.env` by hand.
+- One bridge runs per machine: stop the normal bridge before starting local mode. Both use the same local database.
+
 ## The local database
 
 The bridge keeps all agent data (runs, sessions, plans, inbox) in one SQLite file on its own machine
