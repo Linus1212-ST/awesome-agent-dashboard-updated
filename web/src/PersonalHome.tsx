@@ -7,6 +7,11 @@
 // (Ctrl + Enter sends), Send and Open thread; a running task one line with its live last line; done tasks last.
 // Thread: the context strip (folder, files read and written, the first ask, the session id), the whole talk, a continue
 // box that resumes the SAME session, and Stop, Fork, Done, Move to Agent (clears the personal mark).
+//
+// OK, close (the owner, 2026-12-21: "the thread on personal tab need to close with ok when need me trigger, current I
+// cannot close the need me thread"): a task that needs you closes with one press, on its Home card and in its thread.
+// It marks the task done (bridge personal.py set_state) and sends nothing to the session: an "ok" typed in the box is a
+// message, the session answers it and that new reply put the task back in "needs you".
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./personal.css";
 import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
@@ -132,7 +137,7 @@ function TaskCard({ t: given, open, onExpand, onThread }: { t: HomeTask; open: b
       {t.state === "needs" && t.reply && (open ? <div className="ph-reply"><Clamp lines={6}><Md text={t.reply} cwd={t.cwd} /></Clamp></div>
         : <p className="muted ph-one">{oneLine(t.reply)}</p>)}
       {t.state === "done" && t.reply && <p className="muted ph-one" data-mark="result">{oneLine(t.reply)}</p>}
-      {t.state === "needs" && open && <ContinueBox t={t} onThread={onThread} />}
+      {t.state === "needs" && open && <ContinueBox t={t} onThread={onThread}>{() => <OkClose t={t} />}</ContinueBox>}
     </li>
   );
 }
@@ -189,6 +194,33 @@ function ContinueBox({ t, onThread, children }: { t: HomeTask; onThread?: () => 
   );
 }
 
+// Closes a task that needs you: Done on its mark, no message to the session. The task leaves "needs you" when the bridge
+// has written the mark; a bridge that does not answer in 15 s is said so and the button works again.
+const CLOSE_WAIT_MS = 15000;
+function OkClose({ t, onSent }: { t: HomeTask; onSent?: () => void }) {
+  const [state, setState] = useState<"" | "closing" | "late">("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (state !== "closing") return;
+    const id = setTimeout(() => setState("late"), CLOSE_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [state]);
+  const can = !!t.sessionId && !!t.machine;
+  function close() {
+    setError("");
+    setState("closing");
+    setPersonal(t.machine, t.sessionId, { done: true }).then(() => onSent?.(), (e) => (setState(""), setError(`Not closed: ${String((e as { code?: string }).code ?? (e as Error).message ?? e)}`)));
+  }
+  return <>
+    <button className="chip ph-ok" data-mark="ok-close" disabled={!can || state === "closing"} onClick={close}
+      title={can ? "Close this task: it moves to done and nothing is sent to its session" : "This task has no session yet: wait for its first turn to start"}>
+      {state === "closing" ? "closing" : "OK, close"}
+    </button>
+    {state === "late" && <span className="bad small" role="status">Not closed yet: the bridge on {t.machine} has not answered.</span>}
+    {error && <span className="bad small" role="status">{error}</span>}
+  </>;
+}
+
 function useThread(t: HomeTask, given?: Thread): Thread | string | null {
   const [got, setGot] = useState<Thread | string | null>(null);
   const shape = `${t.sessionId} ${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`; // read again when the talk moves
@@ -212,6 +244,9 @@ function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; 
     return () => cancelAnimationFrame(id);
   }, [focusBox, t.key]);
   const [said, setSaid] = useState("");
+  // OK, close in the thread: back to Home once the task shows done, so Home never shows it as "needs you" again
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { if (closing && t.state === "done") onBack(); }, [closing, t.state]);
   const started = t.runs.at(-1)?.startedAt ?? t.runs.at(-1)?.createdAt ?? t.session?.startedAt ?? "";
   const strip = typeof thread === "object" && thread ? contextStrip(thread, started ? tm(started) : "") :
     contextStrip({ cwd: t.cwd, read: [], wrote: [], first: t.session?.firstPrompt ?? "", sessionId: t.sessionId }, started ? tm(started) : "");
@@ -249,9 +284,10 @@ function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; 
           <button className="chip" disabled={!t.sessionId} title="A new session that goes on from a copy of this talk, with the text in the box"
             onClick={() => forkText.trim() ? act("Fork sent: it shows on Home as its own task", sendMessage(t.machine, t.sessionId, t.cwd, forkText.trim(), undefined, { personal: true, forkSession: true }), clear)
               : setSaid("Write what the fork should do in the box first.")}>Fork</button>
-          <button className="chip" disabled={!t.sessionId} onClick={() => act(t.state === "done" ? "Opened again" : "Done", setPersonal(t.machine, t.sessionId, { done: t.state !== "done" }))}>
-            {t.state === "done" ? "Open again" : "Done"}
-          </button>
+          {t.state === "needs" ? <OkClose t={t} onSent={() => setClosing(true)} /> :
+            <button className="chip" disabled={!t.sessionId} onClick={() => act(t.state === "done" ? "Opened again" : "Done", setPersonal(t.machine, t.sessionId, { done: t.state !== "done" }))}>
+              {t.state === "done" ? "Open again" : "Done"}
+            </button>}
           <button className="chip" disabled={!t.sessionId} title="Agent work from now on: it leaves Home and its Personal tag goes"
             onClick={() => act("Moved to Agent governor", setPersonal(t.machine, t.sessionId, { on: false }), onBack)}>Move to Agent</button>
         </>}</ContinueBox>
