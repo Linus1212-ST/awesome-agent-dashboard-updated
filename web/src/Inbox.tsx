@@ -156,12 +156,15 @@ function PlainReviewQuestions({ item, items }: { item: InboxItem; items: InboxIt
 // the result need to visible so user can check the log like the history but do pagination to optimize the load"):
 // the newest text, then History, a log of the earlier versions, newest first, 5 a page; a row reads its title only, and
 // its work when opened ("use the list but only load title, the body will load only when clicked").
-function ResultWork({ item }: { item: InboxItem }) {
+export function ResultWork({ item }: { item: InboxItem }) {
   const v = item.version ?? 1;
   if (!item.text.trim() && v <= 1) return null;
   return (
     <Section id="inbox.result.done" title="Done" extra={v > 1 ? `v${v} · ${v - 1} earlier` : undefined}>
-      {item.text.trim() && <Md text={item.text} cwd={item.cwd} />}
+      {/* lines: the work is written as typed lines (a table with no --- row, a heading line right above its bullets); keepLines writes it as
+          markdown so tables, lists and line breaks all render (the owner, 2026-12-21: "fix the done section not display markdown preview
+          correct (in this case is the table and I want all markdown style display correctly)") */}
+      {item.text.trim() && <Md lines text={item.text} cwd={item.cwd} />}
       {v > 1 && (
         <Section id="inbox.result.history" title="History" extra={v - 1} open={false}>
           <VersionLog item={item} version={v} />
@@ -211,7 +214,7 @@ function VersionRow({ r, cwd }: { r: VersionHead; cwd: string }) {
         {asked && r.answer?.text && <p className="small"><b>Your note:</b> {r.answer.text}</p>}
         {!asked ? null : body === undefined ? <p className="muted">loading</p> : body === null ? <p className="muted">this version's work is not found</p> : (
           <>
-            {body.text?.trim() ? <Md text={body.text} cwd={cwd} /> : <p className="muted">no text</p>}
+            {body.text?.trim() ? <Md lines text={body.text} cwd={cwd} /> : <p className="muted">no text</p>}
             {(body.files?.length ?? 0) > 0 && (
               <ul className="small">
                 {body.files!.map((f) => (
