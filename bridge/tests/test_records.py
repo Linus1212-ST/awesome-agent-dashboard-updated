@@ -256,7 +256,7 @@ def test_search_vector_holds_the_owners_words_and_the_same_fact_vector_does_not(
     plain = rec.add("dec", "No words here", check=False)
     d = rec.store.get(f"recordVecs/{rid}")
     assert d["v"] == fake_embed(["Ship by push only"])[0] and d["w"] != d["v"] and "w" not in rec.store.get(f"recordVecs/{plain}")
-    assert rec._vecs()[rid] == d["v"] and rec._vecs(search=True)[rid] == d["w"] and rec._vecs(search=True)[plain]
+    assert list(rec._vecs()[rid]) == d["v"] and list(rec._vecs(search=True)[rid]) == d["w"] and rec._vecs(search=True)[plain]  # kept in memory as arrays: the same numbers
     assert rec.search("never do this, only push to github", k=1)["results"][0]["id"] == rid
     rec.store.put_many({f"recordVecs/{rid}": {"v": d["v"], "hash": d["hash"]}}, log=False)  # a vector made by the older code
     assert rec.reindex() == 1 and rec.store.get(f"recordVecs/{rid}")["w"] == d["w"] and rec.reindex() == 0
@@ -310,3 +310,29 @@ def test_new_log_rows_are_imported_once_per_change(tmp_path):
     assert import_new_rows(rec, state, dry=True) == {str(log): [1, 1]} and len(rec.all()) == 1
     assert import_new_rows(rec, state) == {str(log): [1, 1]} and import_new_rows(rec, state) == {}
     assert rec.all("dec")[1]["area"] == "dashboard"
+
+
+# -- the record vectors kept in memory (the owner, 2026-12-22, review a35f6191 v6: "A. Build it, measure, report before a push")
+
+def test_the_vectors_in_memory_are_the_stored_ones_and_follow_every_write(rec, tmp_path):
+    from agent_bridge.records import cached_vecs
+    a = rec.add("dec", "Health keeps the watchdog only", check=False)
+    stored = lambda: {d["__id"]: d for d in rec.store.find("recordVecs", with_id=True)}
+    assert list(rec._vecs()[a]) == stored()[a]["v"]
+    b = rec.add("dec", "The inbox shows every question under its review", words_="show the questions", check=False)
+    got = rec._vecs(search=True)
+    assert set(got) == {a, b} and list(got[b]) == stored()[b]["w"] and list(rec._vecs()[b]) == stored()[b]["v"]
+    other = Records(LocalStore(tmp_path / "db.sqlite"), fake_embed, by="s2")  # another process writes: seen at the next read
+    other.edit(a, text="Health keeps the watchdog and the restart log", words_="keep the restart log too")
+    assert list(rec._vecs()[a]) == stored()[a]["v"]
+    rec.store.delete(f"recordVecs/{b}")
+    assert set(rec._vecs()) == {a} and set(cached_vecs(rec.store)) == {a}
+
+
+def test_a_search_gives_the_same_records_with_the_vectors_in_memory(rec, monkeypatch):
+    import agent_bridge.records as R
+    for i, t in enumerate(["the watchdog restarts the bridge", "the inbox lists questions", "a plan has six parts", "the bridge restarts when idle"]):
+        rec.add("dec", t, check=False)
+    kept = [(r["id"], r["meaning"]) for r in rec.search("bridge restarts", k=4)["results"]]
+    monkeypatch.setattr(R, "cached_vecs", lambda store: None)  # the old read, every vector from the database
+    assert [(r["id"], r["meaning"]) for r in rec.search("bridge restarts", k=4)["results"]] == kept

@@ -24,7 +24,9 @@ import hashlib
 import json
 import math
 import re
+import threading
 import time
+from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -113,6 +115,38 @@ def vec_text(text: str, words_: str = "") -> str:
     return (words_.strip() + "\n" + text) if (words_ or "").strip() else text
 
 
+# The record vectors, kept in memory (the owner, 2026-12-22, review a35f6191 v6, on the 4 s start wait: "A. Build it,
+# measure, report before a push"). Measured on 1,810 records: every run decoded every vector document from the
+# database again, 2.2 s of the 2.97 s KB step. A long-lived process (the bridge) now decodes a vector document once and
+# again only when it was written since: each read compares the documents' write time and size (LocalStore.stamps, no
+# decoding), so a vector another process wrote (a session's record_add) is seen at the next read. Vectors are kept as
+# arrays of doubles (the same numbers as the stored lists). A store with no stamps (another box's data API, a test
+# fake) is read as before.
+_VECS: dict[str, dict[str, tuple[tuple[float, int], "array", "array | None"]]] = {}
+_VECS_LOCK = threading.Lock()
+
+
+def cached_vecs(store) -> dict[str, tuple] | None:
+    """{record id: (v, w or None)} from memory, brought up to date first; None for a store that cannot be stamped."""
+    if not hasattr(store, "stamps") or not hasattr(store, "some"):
+        return None
+    with _VECS_LOCK:
+        kept = _VECS.setdefault(str(getattr(store, "path", id(store))), {})
+        now = store.stamps("recordVecs")
+        for gone in [i for i in kept if i not in now]:
+            del kept[gone]
+        moved = [i for i, s in now.items() if i not in kept or kept[i][0] != s]
+        if moved:
+            docs = store.some("recordVecs", moved)
+            for i in moved:
+                d = docs.get(i) or {}
+                if d.get("v"):
+                    kept[i] = (now[i], array("d", d["v"]), array("d", d["w"]) if d.get("w") else None)
+                else:
+                    kept.pop(i, None)
+        return {i: (v, w) for i, (_, v, w) in kept.items()}
+
+
 class Refused(ValueError):
     """A write the KB refuses: the message says why and names the record ids."""
 
@@ -134,6 +168,8 @@ class Records:
     def _every(self, coll: str, filters=None, order: str = "n") -> list[dict]:
         """Every document, in pages of PAGE: a read through another box's data API returns at most 500
         (dataapi.py MAX_LIMIT), so one find would cut the records short there."""
+        if hasattr(self.store, "stamps"):  # the local database has no cap: one read (each page decoded every document again)
+            return self.store.find(coll, filters, order, False, 0, with_id=True)
         out, after = [], None
         while True:
             got = self.store.find(coll, filters, order, False, PAGE, *([after] if after else []), with_id=True)
@@ -152,7 +188,10 @@ class Records:
     def _vecs(self, search: bool = False) -> dict[str, list[float]]:
         """v: the vector of the record's text (the same-fact line DUP was measured on it). search: the vector of the
         owner's words + text (w) where the record has one, else v."""
-        return {d["__id"]: (d.get("w") if search and d.get("w") else d["v"]) for d in self._every("recordVecs", order="hash") if d.get("v")}
+        kept = cached_vecs(self.store)
+        if kept is not None:
+            return {i: (w if search and w is not None else v) for i, (v, w) in kept.items()}
+        return {d["__id"]:(d.get("w") if search and d.get("w") else d["v"]) for d in self._every("recordVecs", order="hash") if d.get("v")}
 
     def search(self, about: str, type_: str = "", k: int = 10, status: str = "", only: list[dict] | None = None) -> dict:
         """Records ranked by meaning (cosine of the embedded text) and by words (the share of the query's words the
