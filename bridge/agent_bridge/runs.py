@@ -75,7 +75,7 @@ from pathlib import Path
 
 from .aggregate import work_type_of
 from .archiver import Archiver
-from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_prompt, last_call, last_context, should_fresh, should_fresh_idle
+from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_hints, handoff_prompt, last_call, last_context, should_fresh, should_fresh_idle
 from .digest import find_log, write_pages
 from .logs import window_cost
 from .inbox import KINDS, PLAN_FORMAT, Inbox, format_of, now_iso
@@ -1812,7 +1812,8 @@ class Runs:
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
         kb = {**kb, **bu}
-        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts)
+        logs, skills = handoff_hints(path, cwd)
+        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts, feedback=logs, skills=skills)
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         step = str(c.get("stepId") or "")[:20]
