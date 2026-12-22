@@ -34,3 +34,27 @@ def test_a_handoff_keeps_the_map_only_for_a_free_old_session(tmp_path):
     s.put_many({"commands/a": {"id": "a", "action": "message", "sessionId": "old", "planId": "p1", "createdAt": "2026-12-20T01:00:00"}})
     assert r.map_first({"id": "c2"}, "go on", "old") == ("go on", {})
     assert "<project-map>" in r.map_first({"id": "c2"}, "go on", "other")[0]
+
+
+def no_embed(texts, kind="document"):
+    raise OSError("Ollama off in tests")
+
+
+def test_the_projects_the_owner_picked_come_first_with_their_records(tmp_path):
+    from agent_bridge.records import Records
+    r, s = runs(tmp_path)
+    r.picked_embed = no_embed
+    game = projects.create(s, "Game")
+    Records(s, no_embed, project=game).add("dec", "the dice powers boost stats and chances too", check=False)
+    Records(s, no_embed).add("dec", "the dice of the core project stay out", check=False)
+    text, fields = r.map_first({"id": "c1", "action": "start", "askProjects": [game, "gone", game]}, "what is open on the dice powers")
+    lines = text.split("\n")
+    assert lines[5] == "- game: Game (picked by the owner) | 0 open plans | 1 KB records" and "(picked" not in lines[6]
+    block = text.split("<picked-records>\n")[1]
+    assert block.count("\n- ") == 1 and "- [game] dec:" in block and "boost stats" in block and "stay out" not in text
+    assert fields["askProjects"] == [game] and len(fields["askGiven"]) == 1
+
+
+def test_a_pick_on_a_plan_start_is_ignored(tmp_path):
+    r, s = runs(tmp_path)
+    assert r.map_first({"id": "c1", "planId": "p1", "askProjects": ["kai"]}, "do the step") == ("do the step", {})

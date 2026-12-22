@@ -20,6 +20,7 @@ import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { useProjects, useProjectSettings } from "./data";
 import { defaultOf } from "./projectData";
+import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
@@ -89,6 +90,11 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [pickedProject, setPickedProject] = useState(preset);
   const fallbackProject = defaultOf(projectSettings, projects ?? []);
   const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
+  // way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r", "this default collapsed"): the projects
+  // a free session asks; the row is folded on every open and shows only on a free start (no plan, no Start here)
+  const [ask, setAsk] = useState<string[]>([]);
+  const canAsk = !plan && !local && !preset && !!projects?.length;
+  const asked = canAsk ? ask.filter((id) => projects!.some((p) => p.id === id)) : [];
 
   async function start() {
     if (t.why) return setError(t.why);
@@ -98,9 +104,10 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
-        (plan || preset) && projects?.length ? { project } : undefined);
+        (plan || preset) && projects?.length ? { project } : asked.length ? { askProjects: asked } : undefined);
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
+      setAsk([]);
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
     }
@@ -128,6 +135,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
           </select>
         </label>
       )}
+      {canAsk && <AskProjects projects={projects!} picked={asked} onChange={setAsk} />}
       {local && t.box && <FilePicker key={t.box} machine={t.box} picked={files} onChange={setFiles} />}
       {!plan && !local && (
         <label className="small keep-session">

@@ -750,13 +750,17 @@ const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 // personal: started from Personal (s5, the owner's pick dec:736: work "Started from Personal" is personal)
 // on: Present's Start a session (Present.tsx): the plan the session works on (the bridge's KB gate pins that plan's
 // records), its project, and the owner's own words when the prompt carries a plan line first. Resolves to the run's id.
-export type StartOn = { planId?: string; project?: string; ownerText?: string };
+// askProjects: the projects the owner picked for a free session to ask (the Start box's Ask projects, /r #project; the
+// owner, 2026-12-22: "A. Chips in the Start box + #project in /r"): the bridge names them first in the project map and
+// gives their best matching KB records with the first message; the session stays free (no project of its own)
+export type StartOn = { planId?: string; project?: string; ownerText?: string; askProjects?: string[] };
 export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true, personal = false, on?: StartOn) => {
   const id = newId();
   return setDoc(doc(db, "commands", id), {
     id, action: "start", machine, folder, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(keep ? {} : { noSession: true }),
     ...(personal ? { personal: true } : {}),
     ...(on?.planId ? { planId: on.planId } : {}), ...(on?.project ? { project: on.project } : {}), ...(on?.ownerText ? { ownerText: on.ownerText } : {}),
+    ...(on?.askProjects?.length && !on.project && !on.planId ? { askProjects: on.askProjects } : {}),
   }).then(() => id);
 };
 // Projects above plans (bridge projects.py, plan 54825b10): every project and the Settings default (settings/projects).

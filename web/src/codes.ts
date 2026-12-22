@@ -12,7 +12,7 @@ import { rank } from "./keyNav";
 export type CodeId = "r" | "p" | "a" | "s" | "o" | "h" | "v" | "u" | "?";
 export type CodeDef = { code: CodeId; use: string; does: string; args: boolean; eg: string };
 export const CODES: CodeDef[] = [
-  { code: "r", use: "/r @folder <prompt>", does: "Start a session with this prompt", args: true, eg: "/r @dashboard fix the failing test" },
+  { code: "r", use: "/r @folder #project <prompt>", does: "Start a session with this prompt", args: true, eg: "/r @dashboard fix the failing test" },
   { code: "p", use: "/p @folder <prompt>", does: "Start a plan with this prompt", args: true, eg: "/p @dashboard plan the new report page" },
   { code: "a", use: "/a @question <answer or option number>", does: "Answer a waiting inbox question", args: true, eg: "/a 2" },
   { code: "s", use: "/s @session <message>", does: "Send a message to a session", args: true, eg: "/s go on with the next step" },
@@ -26,6 +26,7 @@ export const CODES: CodeDef[] = [
 export const HELP_KEYS: [string, string][] = [
   ["!!", "Runs the last command again"],
   ["@word", "Narrows the targets of /r /p /a /s to the rows it names"],
+  ["#project", "In /r, before the prompt: a project the new free session asks (named first in its map, its records go with the prompt)"],
   ["Up, Down", "Change the target (the marked row)"],
   ["Tab", "Fills the marked row into the box"],
   ["Enter", "Runs the code"],
@@ -81,6 +82,24 @@ export function byAt<T>(rows: T[], word: string, texts: (r: T) => string[]): { r
   const s = rows.map((row, i) => ({ row, i, r: atScore(word, texts(row)) }));
   const key = (x: { i: number; r: number }) => (x.r < 0 ? 9 : x.r) * 1e6 + x.i;
   return s.sort((a, b) => key(a) - key(b)).map((x) => ({ row: x.row, hit: x.r >= 0 }));
+}
+
+// ---- /r #project: the projects a free session asks ----
+// The owner, 2026-12-22 (review a35f6191): "A. Chips in the Start box + #project in /r". The #words at the start of the
+// prompt name projects by id or name ("@" stays the folder); a # later in the prompt is prompt text. ids: the projects
+// named, in order, once each; unknown: the #words that name no project; rest: the prompt without them.
+export function hashPicks(rest: string, projects: { id: string; name: string }[]): { ids: string[]; unknown: string[]; rest: string } {
+  const ids: string[] = [], unknown: string[] = [];
+  let left = rest;
+  for (;;) {
+    const m = /^\s*#(\S+)(\s+|$)/.exec(left);
+    if (!m) break;
+    const best = byAt(projects, m[1], (p) => [p.id, p.name, atKey(p.name)])[0];
+    if (best?.hit) { if (!ids.includes(best.row.id)) ids.push(best.row.id); }
+    else unknown.push(m[1]);
+    left = left.slice(m[0].length);
+  }
+  return { ids, unknown, rest: ids.length || unknown.length ? left : rest };
 }
 
 // ---- /a: an option by its number ----

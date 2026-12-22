@@ -1441,6 +1441,11 @@ class Runs:
                   "rulesAt": rules["versions"], "rulesChanged": rules["changed"]}
         return (text + "\n\n" + got["block"] if got["block"] else text), fields
 
+    @staticmethod
+    def picked_embed(texts, kind="document"):
+        from .records import ollama_embed
+        return ollama_embed(texts, kind, timeout=30)
+
     def map_first(self, c: dict, text: str, sid: str = "") -> tuple[str, dict]:
         """Way 1 of the owner's auto discovery (2026-12-22, review a35f6191: "A. Project map at start + ask on demand"):
         a free session's first message carries one line per project (projects.project_map); it reads a project's KB
@@ -1450,8 +1455,21 @@ class Runs:
         try:
             if not projects.is_free(self.store, c, sid):
                 return text, {}
-            body = "\n".join(["", "", "<project-map>", projects.project_map(self.store), "</project-map>"])
-            return text + body, {"projectMap": now_iso()}
+            # way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r"): the projects he picked at the
+            # start come first in the map, and their best matching records go with this first message
+            picked = projects.picked_of(self.store, c)
+            body = ["", "", "<project-map>", projects.project_map(self.store, picked), "</project-map>"]
+            fields: dict = {"projectMap": now_iso()}
+            if picked:
+                fields["askProjects"] = picked
+                try:
+                    block, ids = projects.picked_records(self.store, picked, text, self.picked_embed)
+                except Exception:  # noqa: BLE001: the map still goes
+                    block, ids = "", []
+                if block:
+                    body += ["", "<picked-records>", block, "</picked-records>"]
+                    fields["askGiven"] = ids
+            return text + "\n".join(body), fields
         except Exception:  # noqa: BLE001
             return text, {}
 

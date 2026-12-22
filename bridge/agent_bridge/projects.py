@@ -335,19 +335,51 @@ def is_free(store, command: dict | None = None, session_id: str = "") -> bool:
                    for r in store.where("commands", "sessionId", session_id) if r.get("action") in RUNS)
 
 
-def project_map(store) -> str:
-    """One line per project, sorted by name: id, name, open plans and the newest one, KB records, last work."""
+PICKED = "picked by the owner"  # way 2: the projects the owner pressed at the start (Ask projects, /r #project)
+PICKED_K = 3                    # records of each picked project that go with the first message
+
+
+def picked_of(store, command: dict | None) -> list[str]:
+    """The projects the owner picked at this start (askProjects on the command), the ones that exist, in his order."""
+    ids = {p["id"] for p in all_projects(store)}
+    out: list[str] = []
+    for x in (command or {}).get("askProjects") or []:
+        if str(x) in ids and str(x) not in out:
+            out.append(str(x))
+    return out
+
+
+def picked_records(store, picked: list[str], text: str, embed=None) -> tuple[str, list[str]]:
+    """(the block, the record ids): the PICKED_K records of each picked project that match the message best, read-only
+    (the owner, 2026-12-22, review a35f6191 v5: "A. Chips in the Start box + #project in /r")."""
+    from .records import TYPES, Records, query_of
+
+    lines, ids = [], []
+    for pid in picked:
+        rec = Records(store, by="bridge", project=pid) if embed is None else Records(store, embed, by="bridge", project=pid)
+        for r in rec.search(query_of(text), "", PICKED_K)["results"]:
+            ids.append(r["id"])
+            lines.append(f"- [{pid}] {r['id']} [{TYPES[r['type']]}] {' '.join(str(r.get('text') or '').split())[:300]}")
+    if not lines:
+        return "", []
+    return "Records of the projects the owner picked for this session (read-only; ask for more with record_query(project=...)):\n" + "\n".join(lines), ids
+
+
+def project_map(store, picked: list[str] | None = None) -> str:
+    """One line per project: id, name, open plans and the newest one, KB records, last work. The projects the owner
+    picked come first, marked; the rest by name."""
     st = (store.get(STATS) or stats(store)).get("projects") or {}
     plans, n = list(store.find("plans")), counts(store)
     fallback = default_project(store)
     lines = [MAP_HEAD]
-    for p in sorted(all_projects(store), key=lambda p: str(p.get("name") or "").lower()):
+    picked = picked or []
+    for p in sorted(all_projects(store), key=lambda p: (picked.index(p["id"]) if p["id"] in picked else len(picked), str(p.get("name") or "").lower())):
         pid = p["id"]
         open_ = sorted((q for q in plans if (str(q.get("project") or "") or fallback) == pid and q.get("status") == "open"),
                        key=lambda q: str(q.get("updatedAt") or ""), reverse=True)
         g = st.get(pid) or _blank()
         last = " ".join(str(g["top"][0].get("title") or "").split())[:70] if g.get("top") else ""
-        lines.append(f"- {pid}: {p.get('name') or pid} | {len(open_)} open plans"
+        lines.append(f"- {pid}: {p.get('name') or pid}" + (f" ({PICKED})" if pid in picked else "") + f" | {len(open_)} open plans"
                      + (f", newest: {' '.join(str(open_[0].get('title') or '').split())[:60]}" if open_ else "")
                      + f" | {n.get(pid, {}).get('records', 0)} KB records"
                      + (f" | last work {str(g.get('lastAt') or '')[:10]}: {last}" if last else ""))
