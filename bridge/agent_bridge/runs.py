@@ -1427,6 +1427,11 @@ class Runs:
         rec = Records(self.store, lambda t, k="document": ollama_embed(t, k, timeout=30), by="bridge")
         try:
             rules = rec.sync_rules(claude_md or RULES_MD)  # rule records are synced across every project
+            try:  # the feedback logs' new rows become records first (records.py import_new_rows); never stops a run
+                from .records import import_new_rows
+                import_new_rows(Records(self.store, rec.embed, by="import"))
+            except Exception:  # noqa: BLE001
+                pass
             # a start from Present names its project (Present.tsx): with no plan, its records come from that project
             rec.project = str(c.get("project") or "")
             got = rec.gate_for_run(text, str(c.get("planId") or ""), str(c.get("stepId") or ""))

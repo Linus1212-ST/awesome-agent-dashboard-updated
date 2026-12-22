@@ -238,3 +238,75 @@ def test_kb_stop_sends_back_once_a_reply_that_misses_an_id(rec, monkeypatch, tmp
     ask("bridge restarts only on the owner word")
     ask("zzz qqq")  # a new prompt with no match clears the old ids
     assert stop("done") is None
+
+
+def test_query_of_drops_the_bridge_wrapper():
+    from agent_bridge.inbox import _answer_text, parent_note
+    from agent_bridge.records import query_of
+
+    item = {"kind": "result", "title": "Office town: grown streets", "answer": {"choice": "Reviewed, see note", "text": "walk all streets"}}
+    text = _answer_text(item) + "\n\n" + parent_note(["86890789e6e74963b9e0"])
+    assert query_of(text) == '"Office town: grown streets" Choice: Reviewed, see note. Note: walk all streets'
+    assert query_of("The owner answered 2 items; all their answers come together in this message.\n\n" + text).startswith('"Office town')
+    assert query_of("plain message") == "plain message" and query_of("on the dashboard.") == "on the dashboard."
+
+
+def test_search_vector_holds_the_owners_words_and_the_same_fact_vector_does_not(rec):
+    rid = rec.add("dec", "Ship by push only", words_='(2026-12-19) "never do this, only push to github"', check=False)
+    plain = rec.add("dec", "No words here", check=False)
+    d = rec.store.get(f"recordVecs/{rid}")
+    assert d["v"] == fake_embed(["Ship by push only"])[0] and d["w"] != d["v"] and "w" not in rec.store.get(f"recordVecs/{plain}")
+    assert rec._vecs()[rid] == d["v"] and rec._vecs(search=True)[rid] == d["w"] and rec._vecs(search=True)[plain]
+    assert rec.search("never do this, only push to github", k=1)["results"][0]["id"] == rid
+    rec.store.put_many({f"recordVecs/{rid}": {"v": d["v"], "hash": d["hash"]}}, log=False)  # a vector made by the older code
+    assert rec.reindex() == 1 and rec.store.get(f"recordVecs/{rid}")["w"] == d["w"] and rec.reindex() == 0
+
+
+def test_a_plan_with_many_records_gives_three_closest_and_leaves_room(rec):
+    from agent_bridge.records import PLAN_GIVE
+
+    for i in range(8):
+        rec.add("dec", f"plan note {i} about topic{i}", plan="p1", check=False)
+    own = rec.add("dec", "the step's own record", plan="p1", step="s2", check=False)
+    free = rec.add("dec", "galaxy black hole glow", check=False)
+    g = rec.gate_for_run("galaxy black hole glow and topic5", "p1", "s2")["ids"]
+    loose = [i for i in g if i not in (own, free)]
+    assert g[0] == own and free in g and len(loose) == PLAN_GIVE and "dec:6" in loose
+    few = Records(rec.store, fake_embed)
+    assert len(few.gate_for_run("anything", "p1", "s9")["ids"]) <= 4  # 3 plan records at most, plus a match
+
+
+def test_bullet_log_rows_and_rows_a_session_already_stored(tmp_path):
+    log = tmp_path / "log.md"
+    log.write_text('- 2026-12-19, the owner (on "deploy was refused", galaxy 1bf0564): "never do this, only push to github". Meaning: (rule) ship by push only.\n'
+                   "  Done: written.\n"
+                   '- 2026-12-22, the owner (terminal): "walk all streets and push"\n  Meaning: walkers use the grown streets.\n'
+                   '- 2026-12-22, the owner: "add the hook" Means: a hook keeps the copy fresh.\n', encoding="utf-8")
+    rows = feedback_rows(log)
+    assert [(r["date"], r["means"]) for r in rows] == [("2026-12-19", "(rule) ship by push only."), ("2026-12-22", "walkers use the grown streets."),
+                                                       ("2026-12-22", "a hook keeps the copy fresh.")]
+    assert rows[0]["words"] == '(on "deploy was refused", galaxy 1bf0564) "never do this, only push to github".'
+    rec = Records(LocalStore(tmp_path / "db.sqlite"), fake_embed)
+    by_hand = rec.add("dec", '2026-12-22, the owner (terminal): "walk all streets and push"; meaning the walkers', check=False)
+    same = []
+    assert import_feedback(rec, log, "dashboard", dry=True) == (2, 1) and len(rec.all()) == 1
+    assert import_feedback(rec, log, "dashboard", project="kai", same=same) == (2, 1) and same == [[3, by_hand]]
+    assert import_feedback(rec, log, "dashboard") == (0, 3)
+    made = rec.all("dec")[1]
+    assert made["text"] == "(rule) ship by push only." and made["project"] == "kai" and made["date"] == "2026-12-19"
+
+
+def test_new_log_rows_are_imported_once_per_change(tmp_path):
+    from agent_bridge.records import import_new_rows
+
+    log = tmp_path / "log.md"
+    log.write_text('- 2026-12-01, the owner: "first row here"\n', encoding="utf-8")
+    rec = Records(LocalStore(tmp_path / "db.sqlite"), fake_embed)
+    state = tmp_path / "state.json"
+    assert import_new_rows(rec, state) == {}  # the KB holds no row of any log yet
+    assert import_feedback(rec, log, "dashboard") == (1, 0)
+    assert import_new_rows(rec, state) == {str(log): [0, 1]} and import_new_rows(rec, state) == {}
+    log.write_text(log.read_text(encoding="utf-8") + '- 2026-12-02, the owner: "a second row, new"\n', encoding="utf-8")
+    assert import_new_rows(rec, state, dry=True) == {str(log): [1, 1]} and len(rec.all()) == 1
+    assert import_new_rows(rec, state) == {str(log): [1, 1]} and import_new_rows(rec, state) == {}
+    assert rec.all("dec")[1]["area"] == "dashboard"
