@@ -59,7 +59,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from .liveturn import LIVE_FLAGS, Live, LiveRow
+from .liveturn import LIVE_FLAGS, Live, LiveRow, rest_of_turn
 
 # B (the owner's picks, 2026-12-02: "Fork only when cache is warm", "Used < 50%", capacity "Both": "a for claude and b
 # for local tasks"): the window gate for a Claude fork; local runs keep their resources gate (_resources_wait)
@@ -628,6 +628,16 @@ class Runs:
                 if c.get("sessionId"):
                     self.sid_of[c["id"]] = c["sessionId"]
                 log.append(f"{c['id']}: still running after a bridge restart (pid {live.pid}), followed again")
+                continue
+            # fix E: the process is gone, but its turn may have ended while no bridge was up: the result then sits in
+            # the live process's stream, past what the copier wrote to this row's .out. A fed row with an empty .out
+            # is left alone: the next result in the stream may be a notice turn's, not its own.
+            stream = self.out_dir / f"{c.get('liveIn') or c['id']}.stream"
+            mine = not c.get("liveIn") or (out.is_file() and out.stat().st_size > 0)
+            if stream.is_file() and mine and rest_of_turn(stream, out, int(c.get("streamFrom") or 0)):
+                r = parse_result(out.read_text(encoding="utf-8", errors="replace"))
+                self.procs[c["id"]] = _Ended(1 if r.get("is_error") else 0)
+                log.append(self._finish(c["id"], self.procs[c["id"]]) + " (finished from its stream after a bridge restart)")
                 continue
             error = "The bridge restarted while this run was going; its result is in the session log."
             self.store.update(f"commands/{c['id']}", {"status": "lost", "endedAt": now_iso(), "error": error})
