@@ -5,7 +5,8 @@
 // lot on a street or the ring road), a bigger town never moves a house of a smaller one, and up to 9 projects nothing grows.
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import { grownTown, greenOf, layoutFaults, type Grow } from "../web/src/office3d/grow";
+import { grownTown, greenOf, layoutFaults, chainsOf, type Grow } from "../web/src/office3d/grow";
+import { streetLoop, at, WALK } from "../web/src/office3d/freeWalk";
 
 const man = JSON.parse(fs.readFileSync("web/public/town3d/city.json", "utf8")) as { grow: Grow; rings: { outer: number; half: number }; zones: Record<string, number[]>; light_zone: string[]; lights: unknown[]; meshes: { name: string }[] };
 const G = man.grow, R = man.rings;
@@ -50,6 +51,25 @@ describe("the grown town", () => {
         expect(L.lots.some((p) => Math.abs(t.x - p.x) < G.lot + 0.5 && Math.abs(t.y - p.y) < G.lot + 0.5), "on a lot").toBe(false);
         expect(Math.hypot(t.x, t.y)).toBeGreaterThan(R.outer + 2); expect(Math.abs(t.x) > 1 && Math.abs(t.y) > 1, "on a road out").toBe(true);
       }
+    }
+  });
+  it("gives the walkers a loop on every grown street, on its walks, clear of every lot (the owner: \"walk all streets\")", () => {
+    for (const n of [7, 21, 60, 191]) {
+      const L = grownTown(G, n, R.outer, R.half), chains = chainsOf(L.segs);
+      const ends = L.segs.filter((s) => !L.segs.some((q) => Math.abs(q.x0 - s.x1) < 1e-6 && Math.abs(q.y0 - s.y1) < 1e-6)).length;
+      expect(chains.length, `one loop per street end at ${n}`).toBe(ends);
+      const covered = new Set<number>();
+      for (const c of chains) {
+        const loop = streetLoop(c), len = loop.cum[loop.cum.length - 1]; expect(len).toBeGreaterThan(12);
+        for (let s = 0; s < len; s += 0.2) {
+          const p = at(loop, s), r = Math.hypot(p.x, p.y);
+          const d = L.segs.map((q) => { const vx = q.x1 - q.x0, vy = q.y1 - q.y0, t = Math.max(0, Math.min(1, ((p.x - q.x0) * vx + (p.y - q.y0) * vy) / (vx * vx + vy * vy))); return Math.hypot(p.x - q.x0 - t * vx, p.y - q.y0 - t * vy); });
+          const near = Math.min(...d); covered.add(d.indexOf(near));
+          expect(near < 0.62 || Math.abs(r - WALK.outer) < 0.35, `on a walk at ${n}: ${near.toFixed(2)} from a street, radius ${r.toFixed(2)}`).toBe(true);
+          expect(L.lots.some((q) => Math.abs(p.x - q.x) < G.lot && Math.abs(p.y - q.y) < G.lot), "inside a lot").toBe(false);
+        }
+      }
+      expect(covered.size, `every street walked at ${n}`).toBe(L.segs.length);
     }
   });
 });

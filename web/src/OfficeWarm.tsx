@@ -309,7 +309,10 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   // galaxy; the reads start at the top of the hour 24 h back, so their key changes once an hour, not every tick
   const since = useMemo(() => new Date(Math.floor((Date.now() - FREE_HOURS * 3600e3) / 3600e3) * 3600e3).toISOString(), [Math.floor(now / 3600)]);
   const sessions = useSessions(false), beats = useBeatsSince(since), runs24 = useRunsSince(since);
-  const free = useMemo(() => freeOf(sessions ?? [], plans, runs24 ?? [], beats ?? [], now), [sessions, plans, runs24, beats, now]);
+  const free = useMemo(() => { const f = freeOf(sessions ?? [], plans, runs24 ?? [], beats ?? [], now), n = Number(import.meta.env.VITE_OFFICE_WALK ?? 0);
+    // check builds only (VITE_OFFICE_WALK=24): that many invented live sessions with no plan, to see walkers on every street
+    return n ? [...f, ...Array.from({ length: n }, (_, k) => ({ id: "walk-" + k, t: "Sample walk " + (k + 1), live: true, lastAt: new Date(now * 1000).toISOString() }))] : f;
+  }, [sessions, plans, runs24, beats, now]);
   const xp = useMemo(() => (results && steps && checks ? xpOfPlans(plans, steps, checks, results, now) : null), [plans, steps, checks, results, now]);
   // the orchestration parts (OfficeOrch.tsx) and the HUD switch (the owner, 2026-12-20: "has a button to hide the HUD"; H)
   const [panel, setPanel] = useState<Panel>(null), [waitsOpen, setWaitsOpen] = useState(false);

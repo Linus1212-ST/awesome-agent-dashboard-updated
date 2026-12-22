@@ -10,7 +10,7 @@ import { styleOf, type Tod } from "./styles";
 import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFloor";
 import type { RoleNow } from "./floorSim";
 import { avenuesOf, makeWalk, type FreeSess, type Hall } from "./freeWalk";
-import { grownTown, greenOf, type Grow } from "./grow";
+import { grownTown, greenOf, chainsOf, type Grow } from "./grow";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
 export type Wx = "clear" | "rain" | "snow";
@@ -267,7 +267,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const robots = man.robots.map((p, k) => ({ x: p[0], y: p[1], ph: k * 2.1, r: 0.25 + 0.2 * fr(Math.sin(k * 3.1) * 77) }));
   // sessions with no plan (freeWalk.ts): the live ones walk the sidewalks as people (the Company tower's own family,
   // loaded the first time one walks), an ended one walks into the Free work hall (the owner, 2026-12-19)
-  const walk = hall ? makeWalk(avenuesOf(man.houses), hall) : null, WK = 0.9, LOOKS = ["PO", "Leader", "Dev", "DBA", "QA"];
+  const walk = hall ? makeWalk(avenuesOf(man.houses), hall, chainsOf(L.segs)) : null, WK = 0.9, LOOKS = ["PO", "Leader", "Dev", "DBA", "QA"];
   let freeTags: Record<string, HTMLElement | null> = {}, hallTag: HTMLElement | null = null, freeLive = 0;
   // instances: one growing buffer, written in place each frame
   let IB = new Float32Array(INST * 1024), iN = 0;
@@ -610,7 +610,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     /** lamps lit now, cells that had more than 8 lamps (0 expected), instances last frame: for the frame-cost check */
     stats: () => ({ lamps: lampN, lampDrop, inst: iN }),
     /** the town's layout now (the Office checks): houses drawn, those on grown streets, streets, how far the land moved out */
-    layout: () => ({ houses: H.length, projects: T.length, grown: grownN, streets: L.segs.length, d: +D.toFixed(2), half: +HALF.toFixed(2), green: greenN, at: H.map((h) => [h.t.id, +h.x.toFixed(3), +h.y.toFixed(3)]) }),
+    layout: () => ({ houses: H.length, projects: T.length, grown: grownN, streets: L.segs.length, d: +D.toFixed(2), half: +HALF.toFixed(2), green: greenN, segs: L.segs.map((s) => [s.x0, s.y0, s.x1, s.y1]), at: H.map((h) => [h.t.id, +h.x.toFixed(3), +h.y.toFixed(3)]) }),
     /** the house under a point of the view (1280 x 720 units): the nearest box the ray enters */
     hit: (vx: number, vy: number) => {
       if (focus.kind !== "town") return null;

@@ -59,3 +59,15 @@ export function greenOf(L: Layout, outer: number, busy: number[][], lot = 1.75):
   }
   return out;
 }
+
+/** The grown streets as whole streets: for every street end (a stretch nothing grows from), the points from the ring road
+ *  out to that end. A stretch starts where the stretch before it ends. The walkers' loops follow these (freeWalk.ts). */
+export function chainsOf(segs: Seg[]): [number, number][][] {
+  const same = (ax: number, ay: number, bx: number, by: number) => Math.abs(ax - bx) < 1e-6 && Math.abs(ay - by) < 1e-6;
+  const parent = segs.map((s) => segs.findIndex((q) => q !== s && same(q.x1, q.y1, s.x0, s.y0)));
+  const leaf = segs.map((s, i) => !parent.some((p) => p === i));
+  const out: [number, number][][] = [];
+  segs.forEach((s, i) => { if (!leaf[i]) return; const pts: [number, number][] = [[s.x1, s.y1]]; let k = i;
+    while (k >= 0) { pts.unshift([segs[k].x0, segs[k].y0]); k = parent[k]; } out.push(pts); });
+  return out;
+}
