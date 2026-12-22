@@ -7,7 +7,8 @@ import { StartForm } from "./Runs";
 export type StartKind = "session" | "plan";
 
 // personal: opened from Personal (s5): the start is marked personal (the owner's pick: work "Started from Personal" is personal)
-export function StartDialog({ kind, onKind, onClose, personal = false }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void; personal?: boolean }) {
+// project: opened by Start here on the Projects page: the form starts on that project
+export function StartDialog({ kind, onKind, onClose, personal = false, project = "" }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void; personal?: boolean; project?: string }) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current;
@@ -33,7 +34,7 @@ export function StartDialog({ kind, onKind, onClose, personal = false }: { kind:
             </div>
             <button className="start-dialog-close" onClick={onClose}>Close</button>
           </div>
-          <StartForm key={kind} plan={kind === "plan"} personal={personal} />
+          <StartForm key={kind + project} plan={kind === "plan"} personal={personal} project={project} />
         </div>
       )}
     </dialog>

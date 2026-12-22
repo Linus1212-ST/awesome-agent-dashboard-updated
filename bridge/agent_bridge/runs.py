@@ -552,6 +552,7 @@ class Runs:
         self.prefs_feed = None  # listen.QueryFeed on meta/runs; None = read the document
         # "new" commands already acted on: a listener snapshot can lag behind our own write, never act twice
         self.acted: set[str] = set()
+        self.calm = None  # calm.Calm, set by cli.py watch: the lost-server retry waits for a calm box
         self.reading: dict[str, dict] = {}  # plan commands still reading pages: {"proc": the page run, "stop": bool}
         # paused runs to continue at the reset: {run id: {"due": epoch seconds, "by": "last" | "owner"}}; read from the
         # store once on the first step, so a bridge restart keeps them
@@ -787,6 +788,31 @@ class Runs:
             if line:
                 log.append(line)
         return self._after_commands(log)
+
+    def wants(self, c: dict) -> bool:
+        """A new command for this box that step() has not acted on yet: it ends the wait between two rounds (wake.py)."""
+        return (c.get("status") == "new" and (c.get("machine") == self.machine or c.get("machine") in self.former)
+                and c.get("id") not in self.acted)
+
+    def _server_wait(self, c: dict) -> str | None:
+        """F: the one retry after a lost inbox server (serverRetry) goes only when this box starts Python fast again
+        (calm.py); until then it waits (waitReason "server") with the measured start time on its row. Returns None
+        to go on, "" while it keeps waiting, or the log line when it starts to wait."""
+        if not c.get("serverRetry") or self.calm is None:
+            return None
+        path = f"commands/{c['id']}"
+        go, n = self.calm.ready(c["id"])
+        if go:
+            self.store.update(path, {"serverWait": {**n, "at": now_iso()}, **({"waitReason": None} if c.get("waitReason") == "server" else {})})
+            return None
+        if c.get("status") == "waiting" and c.get("waitReason") == "server":
+            if (c.get("serverWait") or {}).get("startMs") != n["startMs"]:
+                self.store.update(path, {"serverWait": {**n, "at": now_iso()}})
+            return ""
+        self.store.update(path, {"status": "waiting", "waitReason": "server", "waitingSince": c.get("waitingSince") or now_iso(),
+                                 "serverWait": {**n, "at": now_iso()}})
+        self._answer_back(c, {"waitReason": "server"})
+        return f"{c['id']}: the retry waits until this box starts the inbox server fast again"
 
     def _act(self, c: dict, action) -> str | None:
         """One command, by its action."""
@@ -1439,6 +1465,9 @@ class Runs:
         if not self.claude:
             self.store.update(path, {"status": "failed", "error": NO_CLI})
             return f"{c['id']}: no claude CLI"
+        held = self._server_wait(c)
+        if held is not None:
+            return held or None
         waits = self._resources_wait(c, c["folder"])
         if waits is not None:
             return waits or None
@@ -1563,6 +1592,9 @@ class Runs:
                 self._answer_back(c, {"waitReason": "round"})
                 return f"{c['id']}: plan {c.get('planId')} round is over, the message waits"
             return None
+        held = self._server_wait(c)
+        if held is not None:
+            return held or None
         waits = self._resources_wait(c, cwd)
         if waits is not None:
             return waits or None

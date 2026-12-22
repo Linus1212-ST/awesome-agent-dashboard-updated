@@ -137,6 +137,7 @@ export function Dashboard() {
     return true;
   };
   const source = useSource(); // which bridges answer now (fs.ts)
+  const [startProject, setStartProject] = useState(""); // Start here on the Projects page: the project the form starts on
   const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
   const usage = useUsage(spendDays);
@@ -530,7 +531,7 @@ export function Dashboard() {
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
       {personal && <HomeNeeds onCount={setHomeNeeds} />}
-      <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} personal={personal} />
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); }} personal={personal} project={startProject} />
 
       <TabHold />
       <ShortcutPopup />
@@ -632,7 +633,9 @@ export function Dashboard() {
         ) : tab === "storage" ? (
           <StorageView name={store} />
         ) : tab === "projects" ? (
-          <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
+          <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject}
+            onStart={(id) => { setStartProject(id); setStarting("session"); }}
+            onOpenSession={(id) => { void openSession(id).then((ok) => ok && goTab("sessions")); }} />
         ) : tab === "records" ? (
           <RecordsView rows={records} picked={pickedRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (

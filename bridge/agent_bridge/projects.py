@@ -20,7 +20,8 @@ so every new plan and record gets one.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 
 KAI = "kai"
 SETTINGS = "settings/projects"
@@ -212,3 +213,94 @@ def owner(store, op: str, project: str = "", name: str = "", plan: str = "", val
         return f"plan {plan} moved to {project} with {n} records"
     set_cost_cap(store, value)
     return f"cost cap is ${cost_cap(store):.2f}"
+
+
+# -- What runs in each project (the owner, 2026-12-22, on the flow rating's fix B: "do B C F fixes") ------------------
+# The Projects page showed plans and KB counts only: no sessions, no live runs, no cost. The bridge counts them once
+# for the page (projectStats/now), so the page reads one small record instead of every run.
+
+STATS = "projectStats/now"
+STATS_DAYS = 30  # the runs counted: the last 30 days, and every run going or held now
+STATS_TOP = 5    # sessions listed per project: the ones at work first, then the newest
+RUNS = ("start", "message")  # the commands that are a run of a session
+
+
+def _blank() -> dict:
+    return {"sessions": 0, "runs": 0, "costUsd": 0.0, "running": 0, "held": 0, "lastAt": "", "top": []}
+
+
+def stats(store, now: datetime | None = None) -> dict:
+    """{"at", "days", "projects": {project id: counts}, "free": counts}. A run's project: its plan's project, else
+    the project its start named (Start here), else the project its session last worked for; a run with none of these
+    is free. counts: sessions, runs and costUsd of the last STATS_DAYS days, running (running or stopping now) and
+    held (new, waiting or paused now), lastAt, and top: the STATS_TOP sessions, the ones at work first."""
+    from .titles import work_title
+
+    now = now or datetime.now(timezone.utc)
+    since = (now - timedelta(days=STATS_DAYS)).isoformat(timespec="seconds")[:19]
+    ids = {p["id"] for p in all_projects(store)}
+    fallback = default_project(store)
+    plan_of: dict[str, str] = {}
+    by_session: dict[str, str] = {}
+    for p in store.find("plans", with_id=True):
+        pj = str(p.get("project") or "")
+        plan_of[str(p.get("id") or p["__id"])] = pj if pj in ids else fallback
+        if p.get("sessionId"):
+            by_session[str(p["sessionId"])] = plan_of[str(p.get("id") or p["__id"])]
+    rows = sorted((c for c in store.find("commands") if c.get("action") in RUNS), key=lambda c: str(c.get("createdAt") or "")[:19])
+
+    def own(c: dict) -> str:
+        if c.get("planId") and str(c["planId"]) in plan_of:
+            return plan_of[str(c["planId"])]
+        pj = str(c.get("project") or "")
+        return pj if pj in ids else ""
+
+    for c in rows:  # oldest first: the project a session worked for last wins
+        if own(c) and c.get("sessionId"):
+            by_session[str(c["sessionId"])] = own(c)
+    out: dict[str, dict] = {}
+    sess: dict[tuple[str, str], dict] = {}
+    for c in rows:
+        at, status = str(c.get("createdAt") or "")[:19], c.get("status")
+        running, held = status in ("running", "stopping"), status in ("new", "waiting", "paused")
+        if at < since and not running and not held:
+            continue
+        sid = str(c.get("sessionId") or "")
+        pj = own(c) or by_session.get(sid, "")
+        cost = float(c.get("costUsd") or 0)
+        for g in (out.setdefault(pj, _blank()), sess.setdefault((pj, sid), {"id": sid, **_blank()}) if sid else None):
+            if g is not None:
+                g["runs"] += 1
+                g["costUsd"] += cost
+                g["running"] += int(running)
+                g["held"] += int(held)
+                g["lastAt"] = max(g["lastAt"], at)
+    for (pj, _sid) in sess:
+        out[pj]["sessions"] += 1
+    for pj, g in out.items():
+        mine = sorted((s for (k, _), s in sess.items() if k == pj), key=lambda s: (s["running"] + s["held"] > 0, s["lastAt"]), reverse=True)
+        for s in mine[:STATS_TOP]:
+            row = store.get(f"sessions/{s['id']}") or {}
+            title = str(row.get("title") or "").strip() or str(row.get("firstPrompt") or "").strip().split("\n")[0]
+            title = work_title(title) or title  # an older title still carries a handoff wrapper (titles.py)
+            g["top"].append({"id": s["id"], "title": title[:160], "runs": s["runs"], "costUsd": round(s["costUsd"], 2),
+                             "running": s["running"], "held": s["held"], "lastAt": s["lastAt"]})
+        g["costUsd"] = round(g["costUsd"], 2)
+    return {"at": now.isoformat(timespec="seconds"), "days": STATS_DAYS,
+            "projects": {pid: out.get(pid) or _blank() for pid in sorted(ids)}, "free": out.get("") or _blank()}
+
+
+def publish_stats(store, state: dict, every: float = 10.0, clock=time.time) -> bool:
+    """Writes projectStats/now when a command changed since the last count, at most once every `every` seconds, and
+    only when a number changed. state: the caller's dict, kept between rounds. True when it wrote."""
+    seq = store.seq("commands")
+    if seq == state.get("seq") or clock() - state.get("at", 0.0) < every:
+        return False
+    s = stats(store)
+    state.update(seq=seq, at=clock())
+    body = {k: v for k, v in s.items() if k != "at"}
+    if body == state.get("body"):
+        return False
+    state["body"] = body
+    store.put_many({STATS: s})
+    return True

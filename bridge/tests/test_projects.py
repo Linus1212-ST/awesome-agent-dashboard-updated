@@ -128,3 +128,75 @@ def test_plan_start_takes_the_project_or_the_default(store, monkeypatch):
     assert store.get(f"plans/{inbox.plan_start('five', parts=parts, project='kai')}")["project"] == "kai"
     monkeypatch.setattr(inbox, "running_command", lambda: {"project": "gone"})
     assert store.get(f"plans/{inbox.plan_start('six', parts=parts)}")["project"] == "kai"
+
+
+# -- what runs in each project (the owner, 2026-12-22, the flow rating's fix B) ----------------------------------------
+from datetime import datetime, timezone
+
+NOW = datetime(2026, 12, 22, 3, 0, 0, tzinfo=timezone.utc)
+
+
+def run(s, cid, **f):
+    s.put_many({f"commands/{cid}": {"id": cid, "machine": "PC", "action": "message", "status": "done", "createdAt": "2026-12-20T01:00:00+00:00", **f}})
+
+
+def test_stats_count_each_projects_sessions_runs_and_cost(store):
+    projects.ensure(store)
+    b = projects.create(store, "Beta")
+    projects.move_plan(store, "p2", b)
+    store.put_many({"sessions/s1": {"id": "s1", "title": "fix the kai page"}, "sessions/s2": {"id": "s2", "title": "", "firstPrompt": "beta work\nmore"}})
+    run(store, "a", sessionId="s1", planId="p1", costUsd=1.25)
+    run(store, "b", sessionId="s1", planId="p1", costUsd=0.75, status="running", createdAt="2026-12-22T02:59:00.123Z")
+    run(store, "c", sessionId="s2", planId="p2", costUsd=2, status="waiting")
+    run(store, "old", sessionId="s1", planId="p1", costUsd=99, createdAt="2026-11-01T00:00:00+00:00")  # older than 30 days
+    run(store, "x", action="evidence", planId="p1", costUsd=5)  # not a run of a session
+    got = projects.stats(store, NOW)
+    kai, beta = got["projects"]["kai"], got["projects"][b]
+    assert (kai["sessions"], kai["runs"], kai["costUsd"], kai["running"], kai["held"]) == (1, 2, 2.0, 1, 0)
+    assert kai["lastAt"] == "2026-12-22T02:59:00" and kai["top"][0] == {"id": "s1", "title": "fix the kai page", "runs": 2, "costUsd": 2.0, "running": 1, "held": 0, "lastAt": "2026-12-22T02:59:00"}
+    assert (beta["sessions"], beta["runs"], beta["costUsd"], beta["running"], beta["held"]) == (1, 1, 2.0, 0, 1)
+    assert beta["top"][0]["title"] == "beta work"  # no title yet: the first line of its first prompt
+    assert got["free"]["runs"] == 0 and got["days"] == 30
+
+
+def test_a_run_with_no_plan_follows_its_start_or_its_session_else_it_is_free(store):
+    projects.ensure(store)
+    b = projects.create(store, "Beta")
+    run(store, "st", action="start", sessionId="s5", project=b, costUsd=1)   # Start here on project Beta
+    run(store, "m1", sessionId="s5", costUsd=1, createdAt="2026-12-21T01:00:00+00:00")  # a later message of that session
+    run(store, "f1", action="start", sessionId="s6", costUsd=3)               # no plan, no project
+    run(store, "f2", sessionId="s6", costUsd=1, project="gone")              # a project that does not exist
+    run(store, "k1", sessionId="s7", planId="p1", costUsd=1)                  # a session that worked for a plan
+    run(store, "k2", sessionId="s7", costUsd=1, createdAt="2026-12-21T01:00:00+00:00")  # its plain message follows
+    got = projects.stats(store, NOW)
+    assert (got["projects"][b]["runs"], got["projects"][b]["sessions"], got["projects"][b]["costUsd"]) == (2, 1, 2.0)
+    assert (got["free"]["runs"], got["free"]["sessions"], got["free"]["costUsd"]) == (2, 1, 4.0)
+    assert (got["projects"]["kai"]["runs"], got["projects"]["kai"]["sessions"]) == (2, 1)
+    total = sum(g["runs"] for g in got["projects"].values()) + got["free"]["runs"]
+    assert total == 6  # every run counted once
+
+
+def test_a_run_going_now_counts_even_when_it_started_long_ago_and_work_comes_first(store):
+    projects.ensure(store)
+    for i in range(7):
+        run(store, f"r{i}", sessionId=f"s{i}", planId="p1", createdAt=f"2026-12-1{i}T00:00:00+00:00")
+    run(store, "long", sessionId="sold", planId="p1", status="paused", createdAt="2026-10-01T00:00:00+00:00")
+    kai = projects.stats(store, NOW)["projects"]["kai"]
+    assert kai["sessions"] == 8 and kai["held"] == 1 and len(kai["top"]) == 5
+    assert [s["id"] for s in kai["top"]] == ["sold", "s6", "s5", "s4", "s3"]  # held first, then newest
+
+
+def test_publish_writes_only_on_a_change_and_not_more_often_than_asked(store):
+    projects.ensure(store)
+    t = [100.0]
+    state = {}
+    run(store, "a", sessionId="s1", planId="p1", costUsd=1)
+    assert projects.publish_stats(store, state, clock=lambda: t[0]) is True
+    assert store.get(projects.STATS)["projects"]["kai"]["runs"] == 1
+    assert projects.publish_stats(store, state, clock=lambda: t[0]) is False  # no command changed
+    run(store, "b", sessionId="s1", planId="p1", costUsd=1)
+    assert projects.publish_stats(store, state, clock=lambda: t[0] + 5) is False  # under 10 s since the last count
+    assert projects.publish_stats(store, state, clock=lambda: t[0] + 11) is True
+    assert store.get(projects.STATS)["projects"]["kai"]["runs"] == 2
+    store.update("commands/b", {"headline": {"now": "works"}})  # a change that moves no number
+    assert projects.publish_stats(store, state, clock=lambda: t[0] + 30) is False

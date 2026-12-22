@@ -70,7 +70,7 @@ export const scoreText = (x: LocalModel) =>
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
 // personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
-export function StartForm({ plan = false, personal = false }: { machines?: Machine[]; plan?: boolean; personal?: boolean }) {
+export function StartForm({ plan = false, personal = false, project: preset = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
@@ -84,7 +84,9 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
   // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
   // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
   const projects = useProjects(), projectSettings = useProjectSettings();
-  const [pickedProject, setPickedProject] = useState("");
+  // preset: opened by Start here on the Projects page (the owner, 2026-12-22, fix B): the start carries that project,
+  // a session's too, so its first run reads that project's KB and the Projects page counts it there
+  const [pickedProject, setPickedProject] = useState(preset);
   const fallbackProject = defaultOf(projectSettings, projects ?? []);
   const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
 
@@ -96,7 +98,7 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
-        plan && projects?.length ? { project } : undefined);
+        (plan || preset) && projects?.length ? { project } : undefined);
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
     } catch (e) {
@@ -119,9 +121,9 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
         </select>
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
-      {plan && !!projects?.length && (
+      {(plan || (!!preset && !local)) && !!projects?.length && (
         <label className="small start-project" data-mark="project">Project{" "}
-          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label="The plan's project">
+          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === fallbackProject ? " (default)" : ""}</option>)}
           </select>
         </label>
@@ -322,6 +324,7 @@ const WAIT_LABEL: Record<string, string> = {
   copy: "its folder copy is being made",
   steps: "waiting: it touches a running step's work, it goes when that step ends",
   heavy: "waiting: a heavy step runs alone",
+  server: "waiting: this box is slow to start the inbox server, the retry goes when it starts fast again",
 };
 
 // What the wait rule saw on the last "Check now" (the owner's choice, 2026-11-02: "do both").

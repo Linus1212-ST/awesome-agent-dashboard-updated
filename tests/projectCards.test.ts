@@ -126,3 +126,56 @@ describe("the big job card on Runs", () => {
     expect(draw([])).toContain("None yet");
   });
 });
+
+// The flow rating's fix B (the owner, 2026-12-22: "do B C F fixes"): each project shows its sessions, live runs and
+// cost, with Start here; the sessions with no project have their own group.
+import { statLine, sessionState, type ProjectStats } from "../web/src/projectData";
+
+describe("what runs in each project", () => {
+  const stats: ProjectStats = {
+    at: "2026-12-22T03:00:00+00:00", days: 30,
+    projects: {
+      kai: { sessions: 12, runs: 85, costUsd: 123.456, running: 2, held: 1, lastAt: "2026-12-22T02:59:00",
+        top: [{ id: "aaaaaaaa-1111", title: "Office town: grown streets", runs: 9, costUsd: 14.2, running: 1, held: 0, lastAt: "2026-12-22T02:59:00" },
+          { id: "bbbbbbbb-2222", title: "", runs: 1, costUsd: 0.5, running: 0, held: 1, lastAt: "2026-12-21T10:00:00" }] },
+      choinao: { sessions: 0, runs: 0, costUsd: 0, running: 0, held: 0, lastAt: "", top: [] },
+    },
+    free: { sessions: 3, runs: 7, costUsd: 9.5, running: 0, held: 0, lastAt: "2026-12-21T00:00:00", top: [{ id: "cccccccc-3333", title: "what is the progress of my slash?", runs: 7, costUsd: 9.5, running: 0, held: 0, lastAt: "2026-12-21T00:00:00" }] },
+  };
+  const draw = (s: ProjectStats | null | undefined, on = true) => renderToStaticMarkup(createElement(ProjectsBody, { groups, projects, recsLoaded: true, picked: "", onPick: () => undefined, press: () => undefined,
+    stats: s, ...(on ? { onStart: () => undefined, onOpenSession: () => undefined } : {}) }));
+  const html = draw(stats);
+  it("says a project's numbers in words", () => {
+    expect(statLine(stats.projects.kai, 30)).toBe("12 sessions · 85 runs · $123.46 in 30 days · 2 running now · 1 held");
+    expect(statLine(stats.projects.choinao, 30)).toBe("0 sessions · 0 runs · $0.00 in 30 days · 0 running now");
+    expect(html).toContain("12 sessions · 85 runs · $123.46 in 30 days · 2 running now · 1 held · last run");
+  });
+  it("puts what is at work and the cost on the fold's header", () => {
+    expect(html).toContain("2 plans · 1 records · 2 running · 1 held · $123.46");
+    expect(html).toContain("0 plans · 0 records · $0.00");
+  });
+  it("lists the sessions as lines: state, short id, title as a button, runs, cost", () => {
+    const row = html.split("<li ").find((x) => x.startsWith('data-session="aaaaaaaa-1111"')) ?? "";
+    for (const word of ["running", "aaaaaaaa", "<button", "Office town: grown streets", "9 runs", "$14.20"]) expect(row).toContain(word);
+    const held = html.split("<li ").find((x) => x.startsWith('data-session="bbbbbbbb-2222"')) ?? "";
+    for (const word of ["held", "(no title yet)", "1 run ", "$0.50"]) expect(held).toContain(word);
+    expect(sessionState({ running: 0, held: 0 })).toBe("");
+    expect(html).toContain("Sessions (2 of 12: at work first, then newest)");
+  });
+  it("has Start here on a project's card (a folded project draws none)", () => {
+    expect([...html.matchAll(/data-start-here/g)].length).toBe(1);
+    expect(html.split('data-project="kai"')[1]).toContain("Start here");
+    expect(draw(stats, false)).not.toContain("data-start-here");
+  });
+  it("shows the sessions with no project in their own group, after the projects", () => {
+    expect(html.indexOf("data-project-free")).toBeGreaterThan(html.lastIndexOf('data-project="'));
+    const free = html.split("data-project-free")[1];
+    for (const word of ["no plan and no project", "3 sessions · 7 runs · $9.50 in 30 days · 0 running now", "what is the progress of my slash?"]) expect(free).toContain(word);
+    expect(draw({ ...stats, free: { ...stats.free, runs: 0, sessions: 0, top: [] } })).not.toContain("data-project-free");
+  });
+  it("says loading before the counts are read, and says so when the bridge has counted none", () => {
+    expect(draw(undefined)).toContain("Sessions and runs loading");
+    expect(draw(undefined)).not.toContain("0 sessions");
+    expect(draw(null)).toContain("not counted yet");
+  });
+});

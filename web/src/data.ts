@@ -99,7 +99,7 @@ export type InboxItem = {
   answer: { choice: string; text: string; at: string; note?: string } | null; // note: what the owner had written before Cancel
   deliveredAt?: string;
   deliveredVia?: "live" | "resume";
-  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | null; // why an answer has not reached the session yet (bridge runs.py)
+  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | "server" | null; // why an answer has not reached the session yet (bridge runs.py)
   commandId?: string; // the message run that carries the answer to the session
   force?: boolean;
   error?: string | null;
@@ -359,7 +359,7 @@ export type Run = {
   phaseOrder?: boolean; // the owner's order to move the plan's phase (phases.ts)
   phase?: string; // a phase order: the phase it asks for
   quotes?: { checked: number; marked: number }; // plan from a session: quotes in the notes not found on their page
-  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy";
+  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | "server";
   // beside steps (bridge beside.py): the tick, the steps it ran beside, the files both wrote, its BESIDE-WAIT and send again
   beside?: boolean; besideSteps?: string[]; besideOverlap?: { file: string; stepId?: string }[]; besideWrote?: number;
   besideWait?: string; besideAgain?: string; besideOf?: string; besideAfter?: string[];
