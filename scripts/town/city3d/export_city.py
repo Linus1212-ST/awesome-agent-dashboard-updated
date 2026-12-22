@@ -31,9 +31,47 @@ def car(x, y, along_x, col, night, bus=False):
     _car(x, y, along_x, col, False, bus)
 def plight(x, y, z, e, col, r=0.2): LIGHTS.append([x, -y, z, e, col])
 
+# ---- which part of the town each piece belongs to (the owner, 2026-12-22: "E. Grown streets (recommended)"): the old town
+# inside the ring road stays where it is ("static"); the land outside it is cut into pieces the page moves outward when
+# streets grow past the ring road (river west, rides north-east, park south-west, sports south-east, playground north,
+# meadow east); the loose trees outside the ring ("scatter") are drawn only while no street has grown. Each piece made by
+# a top call of build_v3 is tagged by where that call puts it (town coords).
+TAG, _depth, _zone_now, _otree = {}, [0], [None], [0]
+def _zone(x, y, name=""):
+    if name in ("ground", "out") or math.hypot(x, y) <= 15.6: return "static"
+    if x < -15.3: return "out:river"
+    if x > 9.3 and y < -9.6: return "out:fun"
+    if x < -8.8 and y > 9.4: return "out:park"
+    if x > 9.3 and y > 9.6: return "out:sport"
+    if abs(x) < 4 and y < -14: return "out:play"
+    if x > 15 and abs(y) < 6: return "out:east"
+    return "scatter"
+def _tagged(fn, where):
+    def w(*a, **k):
+        if _depth[0]: return fn(*a, **k)
+        z = where(*a); before = set(o.name for o in bpy.context.scene.collection.objects); _depth[0] = 1; _zone_now[0] = z
+        try: r = fn(*a, **k)
+        finally: _depth[0] = 0; _zone_now[0] = None
+        for o in bpy.context.scene.collection.objects:
+            if o.name not in before: TAG[o.name] = z
+        return r
+    return w
+def _tree_zone(x, y, *a):
+    z = _zone(x, y)
+    if z == "static": return z
+    _otree[0] += 1; return "out:park" if _otree[0] <= 10 else "scatter"     # build_v3: the park's 10 trees, then the loose ones
+box = _tagged(box, lambda name, m, x0, y0, z0, x1, y1, z1: _zone((x0 + x1) / 2, (y0 + y1) / 2, name))
+cyl = _tagged(cyl, lambda name, m, x, y, *a: _zone(x, y, name))
+tree = _tagged(tree, _tree_zone)
+bench = _tagged(bench, lambda x, y, *a: _zone(x, y)); pond = _tagged(pond, lambda x, y, *a: _zone(x, y)); lamp_post = _tagged(lamp_post, lambda x, y, *a: _zone(x, y))
+flower_bed = _tagged(flower_bed, lambda x0, y0, x1, y1: _zone((x0 + x1) / 2, (y0 + y1) / 2))
+ferris = _tagged(ferris, lambda *a: "out:fun"); carousel = _tagged(carousel, lambda *a: "out:fun"); balloon_stand = _tagged(balloon_stand, lambda *a: "out:fun")
+sport = _tagged(sport, lambda *a: "out:sport"); playground = _tagged(playground, lambda *a: "out:play")
+def plight(x, y, z, e, col, r=0.2): LIGHTS.append([x, -y, z, e, col, _zone_now[0] or _zone(x, y)])
+
 # pass 1: night build, only to record where the night lights are
 build_v3(True)
-NIGHT_LIGHTS = list(LIGHTS); ROBOTS.clear(); CARS.clear()
+NIGHT_LIGHTS = list(LIGHTS); ROBOTS.clear(); CARS.clear(); TAG.clear(); _otree[0] = 0
 # pass 2: the geometry at noon (the engine lights it; emission and lamps come on at night in the shader)
 sc = build_v3(False)
 
@@ -117,7 +155,26 @@ buf.add("carousel", take({"croof", "croofc", "ctop", "cpole", "horse"}, (C[0], C
 buf.add("globe", take({"globe", "land"}, (0, 0), 2.0), Vector((0, 0, 2.2)))
 orbits = take({"orbit"}, (0, 0), 3.0)
 for k, o in enumerate(orbits): buf.add(f"orbit{k}", [o], Vector((0, 0, 2.2)))
+ZONES = {"out:river": [-1, 0], "out:fun": [1, 1], "out:park": [-1, -1], "out:sport": [1, -1], "out:play": [0, 1], "out:east": [1, 0]}   # the way each piece moves out (engine coords)
+for z in list(ZONES) + ["scatter"]:
+    zs = [o for o in objs if o not in used and TAG.get(o.name) == z]; used.update(zs); buf.add(z, zs)
 buf.add("static", [o for o in objs if o not in used])
+
+# prototypes for the grown town, made by the same builders and materials as the old town: unit blocks (x, y -0.5..0.5,
+# z 0..1) the page stretches into ground, street, walk, lot, bank and water; trees (3 kinds, leafy ones in 3 shapes), a
+# pond, a flower bed, a street lamp
+def proto(name, fn):
+    before = set(bpy.context.scene.collection.objects); fn()
+    new = [o for o in set(bpy.context.scene.collection.objects) - before if o.type == "MESH"]; buf.add(name, new)
+    for o in set(bpy.context.scene.collection.objects) - before: bpy.data.objects.remove(o)
+for nm, mt in (("grass", mat("grass", "#9ccc78", 0.95)), ("road", mat("road", "#8f857b", 0.9)), ("walk", mat("walk", "#e6d9c4", 0.85)), ("line", mat("line", "#f4e7b0", 0.6)),
+               ("lot", mat("lot", "#efdcbc", 0.85)), ("bank", mat("sandbank", "#d9c08f", 0.95)), ("water", mat("water", "#3f8fc7", 0.05, 0.2))):
+    proto("u:" + nm, lambda mt=mt: box("u", mt, -0.5, -0.5, 0, 0.5, 0.5, 1))
+for kind, shapes in ((0, 3), (1, 1), (2, 3)):
+    for v in range(shapes): proto(f"tree:{kind}:{v}", lambda kind=kind: tree(0, 0, 1.0, kind))
+proto("pond", lambda: pond(0, 0, 0.75, 0.5, False)); proto("bed", lambda: flower_bed(-0.5, -0.35, 0.5, 0.35)); proto("lamp", lambda: lamp_post(0, 0, False))
+sys.path.insert(0, os.path.join(TOWN, "city3d")); import grow as GROW   # TOWN: the town scripts dir (ring_preview.py)
+GSEG, GSLOT = GROW.grow(191)      # places for projects 10 to 200, in the order they are made (town coords; y flips below)
 
 # prototypes: one car per colour and kind, one robot
 protos = sorted({(c["col"], c["bus"]) for c in CARS})
@@ -135,7 +192,8 @@ buf.add("robot", [o for o in set(bpy.context.scene.collection.objects) - before 
 
 man = {"format": "pos f32x3, normal snorm8x4, colour unorm8x4 (sRGB, emit/8), params unorm8x4 (rough, metal, flag*60, -)", "stride": 24,
        "meshes": buf.meshes, "houses": houses, "robots": ROBOTS, "cars": CARS, "cabins": cabins,
-       "lights": [[l[0], l[1], l[2], l[3], l[4]] for l in NIGHT_LIGHTS],
+       "lights": [[l[0], l[1], l[2], l[3], l[4]] for l in NIGHT_LIGHTS], "light_zone": [l[5] for l in NIGHT_LIGHTS], "zones": ZONES,
+       "grow": {"segs": [[round(s[0], 3), round(-s[1], 3), round(s[2], 3), round(-s[3], 3)] for s in GSEG], "slots": [[round(x, 3), round(-y, 3), k] for (x, y, k) in GSLOT], "lot": GROW.LOT, "lamp": [0.95, 14, "#ffd08a"]},
        "hall": HALL, "extra_slots": [[-2.6, -17.4], [2.6, 17.6]], "rings": {"plaza": R_PLAZA, "inner": R_IN, "house": R_HOUSE, "outer": R_OUT, "half": H}, "ferris": list(F), "carousel": [C[0], C[1]],
        "vbytes": len(buf.v), "ibytes": len(buf.i)}
 open(os.path.join(OUTD, "city.bin"), "wb").write(bytes(buf.v) + bytes(buf.i))

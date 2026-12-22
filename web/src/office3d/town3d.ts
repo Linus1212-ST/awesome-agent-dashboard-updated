@@ -10,6 +10,7 @@ import { styleOf, type Tod } from "./styles";
 import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFloor";
 import type { RoleNow } from "./floorSim";
 import { avenuesOf, makeWalk, type FreeSess, type Hall } from "./freeWalk";
+import { grownTown, greenOf, type Grow } from "./grow";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
 export type Wx = "clear" | "rain" | "snow";
@@ -19,7 +20,10 @@ type M3 = { name: string; v0: number; nv: number; i0: number; ni: number; lo: nu
 type Man = { meshes: M3[]; houses: { id: string; x: number; y: number; mesh: string }[]; robots: number[][];
   cars: { x: number; y: number; ang: number; col: string; bus: boolean }[]; cabins: { x: number; y: number; z: number; col: string }[];
   lights: [number, number, number, number, string][]; extra_slots: number[][]; rings: { plaza: number; inner: number; house: number; outer: number; half: number };
-  ferris: number[]; carousel: number[]; vbytes: number; hall?: Hall };
+  ferris: number[]; carousel: number[]; vbytes: number; hall?: Hall;
+  /** the grown town (grow.ts): the streets and house places past the ring; which way each piece of land outside the ring
+   *  moves out, and the piece each night light belongs to */
+  grow?: Grow; zones?: Record<string, number[]>; light_zone?: string[] };
 const VW = 1280, VH = 720, INST = 24, FOV = 32 * Math.PI / 180;
 const base = "/town3d/";
 let assets: Promise<{ man: Man; bin: ArrayBuffer }> | null = null;
@@ -129,13 +133,24 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
 
   // ---- houses: each project on its slot of the ring (its own house where the city has it, else the next free slot) ----
   let T = towers;
-  const slots = [...man.houses.map((h) => ({ x: h.x, y: h.y, style: h.id })), ...man.extra_slots.map(([x, y]) => ({ x, y, style: "" }))];
+  // Past the 9 ring houses the town grows (the owner, 2026-12-22: "E. Grown streets (recommended)", "A. Fixed (recommended)"):
+  // the next project takes the next place on the grown streets (grow.ts), in the order the places were made, so every
+  // project has a house, the town is the same on every open, and a new project never moves an older one.
+  const G = man.grow;
+  const slots = [...man.houses.map((h) => ({ x: h.x, y: h.y, style: h.id })), ...(G ? [] : man.extra_slots.map(([x, y]) => ({ x, y, style: "" })))];
+  let grownN = 0;
   const place = () => {
-    const used = new Set<number>(), at: { t: TownTower; style: string; x: number; y: number }[] = [];
-    T.forEach((t, i) => { const s = styleOf(t.id, i); let k = slots.findIndex((q, j) => q.style === s && !used.has(j)); if (k < 0) k = slots.findIndex((_, j) => !used.has(j)); if (k < 0) return; used.add(k); at.push({ t, style: mesh["house:" + s] ? s : "core", x: slots[k].x, y: slots[k].y }); });
-    return at;
+    const used = new Set<number>(), at: { t: TownTower; style: string; x: number; y: number }[] = []; let g = 0;
+    T.forEach((t, i) => { const s = styleOf(t.id, i), style = mesh["house:" + s] ? s : "core"; let k = slots.findIndex((q, j) => q.style === s && !used.has(j)); if (k < 0) k = slots.findIndex((_, j) => !used.has(j));
+      if (k >= 0) { used.add(k); at.push({ t, style, x: slots[k].x, y: slots[k].y }); return; }
+      const q = G?.slots[g]; if (!q) return; g++; at.push({ t, style, x: q[0], y: q[1] }); });
+    grownN = g; return at;
   };
   let H = place();
+  // the grown part: its streets and lots, how far the land outside the ring moves out (d), the map's half size
+  const L = grownTown(G, grownN, R.outer, R.half), D = L.d, HALF = L.half, FK = HALF / R.half, Z = man.zones ?? {};
+  const zx = (z: string) => (Z[z]?.[0] ?? 0) * D, zy = (z: string) => (Z[z]?.[1] ?? 0) * D;
+  const hall: Hall | undefined = man.hall ? { ...man.hall, x: man.hall.x + zx("out:east"), door: [man.hall.door[0] + zx("out:east"), man.hall.door[1]], gate: [man.hall.gate[0] + zx("out:east"), man.hall.gate[1]] } : undefined;
 
   // ---- camera: target, turn (yaw), tilt (pitch), distance ----
   const hr = new Date().getHours();
@@ -146,7 +161,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const goal = { tx: view.tx, ty: view.ty, yaw: view.yaw, pitch: view.pitch, dist: view.dist };
   const syncGoal = () => { goal.tx = view.tx; goal.ty = view.ty; goal.yaw = view.yaw; goal.pitch = view.pitch; goal.dist = view.dist; };
   let lastNow = 0;
-  const HOME = { tx: 0, ty: 0, tz: 0.8, pitch: 0.7, dist: 30 }, WHOLE = { tx: 0, ty: 0, tz: 0, pitch: 0.9, dist: 58 };
+  const HOME = { tx: 0, ty: 0, tz: 0.8, pitch: 0.7, dist: 30 }, WHOLE = { tx: 0, ty: 0, tz: 0, pitch: 0.9, dist: 58 * FK }, FAR = Math.max(400, 170 * FK);
   // levels in one world (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"): the town,
   // the street in front of a house (its approved front stands on the page over it, "B. Approved front, live town behind"),
   // and the house's floor cut open ("B. Near walls low"); a move between them is one camera flight
@@ -202,8 +217,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const clampCam = (c: { tx: number; ty: number; pitch: number; dist: number }) => {
     if (focus.kind === "cut") { c.pitch = Math.max(0.35, Math.min(1.5, c.pitch)); c.dist = Math.max(1.2, Math.min(12 * wide(), c.dist)); return; }
     if (focus.kind === "street") return;
-    c.pitch = Math.max(0.14, Math.min(1.53, c.pitch)); c.dist = Math.max(7, Math.min(115 * wide(), c.dist));
-    const lim = R.half; c.tx = Math.max(-lim, Math.min(lim, c.tx)); c.ty = Math.max(-lim, Math.min(lim, c.ty)); };
+    c.pitch = Math.max(0.14, Math.min(1.53, c.pitch)); c.dist = Math.max(7, Math.min(Math.max(115, 64 * FK) * wide(), c.dist));
+    const lim = HALF; c.tx = Math.max(-lim, Math.min(lim, c.tx)); c.ty = Math.max(-lim, Math.min(lim, c.ty)); };
   const clampView = () => clampCam(view), clampGoal = () => clampCam(goal);
 
   // ---- light: noon and night ----
@@ -211,8 +226,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const lights = () => {
     const out: number[] = [];
     if (view.tod !== "night") return out;
-    for (const l of man.lights) { const c = hex(l[4]); out.push(l[0], l[1], l[2], Math.min(6, 1.0 + Math.sqrt(l[3]) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + l[3] / 250)); }
+    man.lights.forEach((l, i) => { const c = hex(l[4]), z = man.light_zone?.[i] ?? ""; out.push(l[0] + zx(z), l[1] + zy(z), l[2], Math.min(6, 1.0 + Math.sqrt(l[3]) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + l[3] / 250)); });
     H.forEach((h) => { if (h.t.floors.some((f) => f.working > 0)) out.push(h.x, h.y, 1.4, 3.5, 1, 0.72, 0.38, 0.5); });
+    // the grown streets' lamps (the same lamp as the ring's), after the old town's lights: past 64 lights they go first
+    if (G) { const [lz, le, lc] = G.lamp, c = hex(lc); for (const p of L.lamps) out.push(p.x, p.y, lz, Math.min(6, 1.0 + Math.sqrt(le) * 0.4), c[0], c[1], c[2], Math.min(1.1, 0.3 + le / 250)); }
     // the open floor's own ceiling lamps, first so they always fit
     const ch = cut && focus.kind === "cut" ? H.find((h) => h.t.id === focus.id) : undefined;
     if (ch && cut) { const { zf, k, rx, ry } = openOf(ch);
@@ -227,7 +244,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     const key = view.tod + focus.kind + focus.id + ":" + (focus.n ?? "") + (cut ? 1 : 0) + H.map((h) => (h.t.floors.some((f) => f.working > 0) ? 1 : 0)).join("");
     if (key === lampKey) return; lampKey = key;
     const L = lights(); lampN = L.length / 8; CAM.fill(0, LAMP0, GRID0); CAM.set(L, LAMP0);
-    const x0 = -R.half - 1, cs = (2 * R.half + 2) / GN; CAM[GRID0] = x0; CAM[GRID0 + 1] = x0; CAM[GRID0 + 2] = cs; CAM[GRID0 + 3] = GN;
+    const x0 = -HALF - 1, cs = (2 * HALF + 2) / GN; CAM[GRID0] = x0; CAM[GRID0 + 1] = x0; CAM[GRID0 + 2] = cs; CAM[GRID0 + 3] = GN;
     CAMU.fill(0xffffffff, CELL0); lampDrop = 0;
     for (let cy = 0; cy < GN; cy++) for (let cx = 0; cx < GN; cx++) {
       const bx = x0 + cx * cs, by = x0 + cy * cs, near: [number, number][] = [];
@@ -238,7 +255,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       near.forEach(([k], j) => { const w = CELL0 + (cy * GN + cx) * 2 + (j >> 2), sh = (j & 3) * 8; CAMU[w] = (CAMU[w] & ~(255 << sh)) | (k << sh); });
     }
   };
-  const shadowVP = (() => { const c: V3 = [0, 0, 0], e: V3 = [SUN[0] * 60, SUN[1] * 60, SUN[2] * 60]; return mul(ortho(27, 1, 130), look(e, c, [0, 0, 1])); })();
+  // the sun's shadow map covers the whole map: it widens with a grown town
+  const shadowVP = (() => { const c: V3 = [0, 0, 0], e: V3 = [SUN[0] * 60 * FK, SUN[1] * 60 * FK, SUN[2] * 60 * FK]; return mul(ortho(27 * FK, 1, 130 * FK), look(e, c, [0, 0, 1])); })();
 
   // ---- what moves ----
   const fr = (v: number) => v - Math.floor(v);
@@ -249,13 +267,44 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   const robots = man.robots.map((p, k) => ({ x: p[0], y: p[1], ph: k * 2.1, r: 0.25 + 0.2 * fr(Math.sin(k * 3.1) * 77) }));
   // sessions with no plan (freeWalk.ts): the live ones walk the sidewalks as people (the Company tower's own family,
   // loaded the first time one walks), an ended one walks into the Free work hall (the owner, 2026-12-19)
-  const walk = man.hall ? makeWalk(avenuesOf(man.houses), man.hall) : null, WK = 0.9, LOOKS = ["PO", "Leader", "Dev", "DBA", "QA"];
+  const walk = hall ? makeWalk(avenuesOf(man.houses), hall) : null, WK = 0.9, LOOKS = ["PO", "Leader", "Dev", "DBA", "QA"];
   let freeTags: Record<string, HTMLElement | null> = {}, hallTag: HTMLElement | null = null, freeLive = 0;
   // instances: one growing buffer, written in place each frame
   let IB = new Float32Array(INST * 1024), iN = 0;
   const drops = Array.from({ length: 700 }, (_, i) => ({ x: fr(Math.sin(i * 12.9898) * 43758.5) * 2 - 1, y: fr(Math.sin(i * 78.233) * 24634.6) * 2 - 1, z: fr(Math.sin(i * 3.7) * 9173.1), s: 0.7 + fr(Math.sin(i * 1.3) * 5531.7) * 0.6 }));
 
   const carsByMesh = [...cars].sort((a, b) => a.mesh - b.mesh);
+  // ---- the grown town's still parts, made once: [mesh, 16 matrix floats] each (stretched unit blocks and prototypes from
+  // the same builders as the old town). More ground round the old square, the four roads out and the river carried on to
+  // the new edge, the streets (walk, road, centre dashes, a round joint at each end), the lots, lamps, and green ----
+  const grownList: number[] = []; let greenN = 0;
+  const add = (m: number | undefined, M: number[]) => { if (m !== undefined) grownList.push(m, ...M); };
+  if (D > 0 && id["u:grass"] !== undefined) {
+    const H0 = R.half, w = HALF - H0;
+    for (const [cx, cy, sx, sy] of [[-(H0 + HALF) / 2, 0, w, 2 * HALF], [(H0 + HALF) / 2, 0, w, 2 * HALF], [0, -(H0 + HALF) / 2, 2 * H0, w], [0, (H0 + HALF) / 2, 2 * H0, w]]) add(id["u:grass"], trsS(cx, cy, -0.3, 0, sx, sy, 0.3));
+    for (let a = 0; a < 4; a++) { const ang = a * Math.PI / 2, r = (H0 + 0.6 + HALF + 0.6) / 2, len = HALF - H0; // the baked roads out end at half + 0.6
+      add(id["u:walk"], trsS(Math.cos(ang) * r, Math.sin(ang) * r, 0, ang, len, 1.12, 0.008)); add(id["u:road"], trsS(Math.cos(ang) * r, Math.sin(ang) * r, 0, ang, len, 0.8, 0.01)); }
+    for (const sg of [-1, 1]) { add(id["u:bank"], trsS(-HALF + 1.95, sg * (H0 + HALF) / 2, 0, 0, 3.9, w, 0.012)); add(id["u:water"], trsS(-HALF + 1.7, sg * (H0 + HALF) / 2, 0, 0, 3.4, w, 0.03)); }
+    const walkRd = slab(true, [0xe6, 0xd9, 0xc4], 0.85), roadRd = slab(true, [0x8f, 0x85, 0x7b], 0.9);
+    for (const s of L.segs) { const mx = (s.x0 + s.x1) / 2, my = (s.y0 + s.y1) / 2, ux = Math.cos(s.ang), uy = Math.sin(s.ang);
+      add(id["u:walk"], trsS(mx, my, 0, s.ang, s.len, 1.12, 0.014)); add(id["u:road"], trsS(mx, my, 0, s.ang, s.len, 0.8, 0.016));
+      add(walkRd, trsS(s.x1, s.y1, 0, 0, 0.56, 0.56, 0.014)); add(roadRd, trsS(s.x1, s.y1, 0, 0, 0.4, 0.4, 0.016));
+      for (let k = 0; k < Math.floor(s.len / 0.45); k++) { const q = 0.2 + k * 0.45; add(id["u:line"], trsS(s.x0 + ux * q, s.y0 + uy * q, 0, s.ang, 0.22, 0.04, 0.018)); } }
+    const lot = G?.lot ?? 1.75;
+    for (const p of L.lots) add(id["u:lot"], trsS(p.x, p.y, 0, 0, 2 * lot, 2 * lot, 0.02));
+    for (const p of L.lamps) add(id.lamp, trs(p.x, p.y, 0));
+    // where no tree may stand: the river, the rides, the park, the fields, the playground, the meadow benches, the hall
+    const bx = (z: string, x0: number, y0: number, x1: number, y1: number) => [x0 + zx(z), y0 + zy(z), x1 + zx(z), y1 + zy(z)];
+    const busy = [[-HALF - 1, -HALF - 1, -HALF + 4.4, HALF + 1], bx("out:fun", 9.3, 9.6, 99, 99), bx("out:park", -16.2, -18.8, -8.6, -9.2), bx("out:sport", 9.4, -16.2, 16.2, -11.6),
+      bx("out:play", -3.6, 15.2, 1.9, 99), bx("out:east", 15.2, -4.6, 17.2, -1.1), ...(hall ? [[hall.x - hall.lot - 0.6, hall.y - hall.lot - 1.2, hall.x + hall.lot + 0.6, hall.y + hall.lot + 0.6]] : [])];
+    const TREES = ["tree:0:0", "tree:0:1", "tree:0:2", "tree:1:0", "tree:2:0", "tree:2:1", "tree:2:2"];
+    for (const g of greenOf(L, R.outer, busy, lot)) { greenN++;
+      if (g.kind === "tree") add(id[TREES[g.v % TREES.length]], trs(g.x, g.y, 0, 0, 0, g.s)); else add(id[g.kind], trs(g.x, g.y, 0)); }
+  }
+  const grownI = new Float32Array(grownList);
+  const carIds = Object.keys(id).filter((k) => k.startsWith("car:")).sort(), busIds = carIds.filter((k) => k.endsWith(":1")), autoIds = carIds.filter((k) => k.endsWith(":0"));
+  const segCars = L.segs.map((s, k) => ({ s, k })).filter(({ s, k }) => k % 2 === 0 && s.len > 2 && carIds.length > 0).map(({ s, k }) => { const bus = k % 7 === 3 && busIds.length > 0, ids = bus ? busIds : autoIds.length ? autoIds : carIds;
+    return { s, mesh: id[ids[k % ids.length]], sp: (bus ? 0.9 : 1.4) * (0.8 + 0.4 * fr(Math.sin(k * 5.1) * 99)), ph: k * 1.3 }; });
   const SUNC_N = [0.30, 0.36, 0.55, 0.55], SUNC_D = [1.25, 1.14, 0.98, 1], SKY_N = [0.07, 0.085, 0.16, 1], SKY_D = [0.48, 0.52, 0.6, 1];
   const GND_N = [0.02, 0.025, 0.045, 0.004], GND_D = [0.26, 0.24, 0.2, 0.0015], FOG_N = [0.012, 0.016, 0.035], FOG_D = [0.82, 0.71, 0.53];
   // cutAt > 0: the engine drops all above it; low > 0: the walls nearest the camera are cut there (mesh.wgsl clipped)
@@ -292,7 +341,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // 2 mm, so from high up the roads fought the grass and flickered (the owner, 2026-12-18: "the town view got shuttering
     // and broken frame when the view goes higher and when view from top then all the street is broken"). Nothing sits
     // between the eye and that top, and half the height keeps the near plane clear of the frame's corners.
-    VP = mul(persp(FOV, view.aspect, Math.max(0.3, (e[2] - 15) * 0.5), 400), look(e, [view.tx, view.ty, view.tz]));
+    VP = mul(persp(FOV, view.aspect, Math.max(0.3, (e[2] - 15) * 0.5), FAR), look(e, [view.tx, view.ty, view.tz]));
     const night = view.tod === "night" ? 1 : 0;
     lampGrid();
     CAM.set(VP, 0); CAM.set(shadowVP, 16); CAM.set(e, 32); CAM[35] = t; CAM.set(SUN, 36); CAM[39] = night;
@@ -304,14 +353,18 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
 
     const ID = trs(0, 0, 0);
     put(id.static, ID);
+    // the land outside the ring, each piece moved out with the grown town; the loose trees only while nothing has grown
+    for (const z in Z) put(id[z], trs(zx(z), zy(z), 0));
+    if (D === 0) put(id.scatter, trs(0, 0, 0));
+    for (let k = 0; k < grownI.length; k += 17) put(grownI[k], grownI.subarray(k + 1, k + 17) as unknown as number[]);
     let botAt: { role: string; x: number; y: number; z: number }[] = [];
     H.forEach((h, k) => {
       if (focus.id === h.t.id && focus.kind === "cut" && cut) { botAt = drawCut(h, t, e); return; }
       const at = h.t.floors.reduce((a, f) => a + f.working, 0); put(id["house:" + h.style], trs(h.x, h.y, 0), at ? 1 : 0, k * 1.3); });
-    const [fx, fy, fz] = man.ferris; const fa = t * 0.12;
+    const fx = man.ferris[0] + zx("out:fun"), fy = man.ferris[1] + zy("out:fun"), fz = man.ferris[2], fa = t * 0.12;
     put(id.ferris, trs(fx, fy, fz, 0, fa));
-    for (const c of man.cabins) { const dx = c.x - fx, dz = c.z - fz, x = dx * Math.cos(fa) + dz * Math.sin(fa), z = -dx * Math.sin(fa) + dz * Math.cos(fa); put(id["cabin:" + c.col], trs(fx + x, c.y, fz + z)); }
-    put(id.carousel, trs(man.carousel[0], man.carousel[1], 0, t * 0.6));
+    for (const c of man.cabins) { const dx = c.x - man.ferris[0], dz = c.z - fz, x = dx * Math.cos(fa) + dz * Math.sin(fa), z = -dx * Math.sin(fa) + dz * Math.cos(fa); put(id["cabin:" + c.col], trs(fx + x, c.y + zy("out:fun"), fz + z)); }
+    put(id.carousel, trs(man.carousel[0] + zx("out:fun"), man.carousel[1] + zy("out:fun"), 0, t * 0.6));
     put(id.globe, trs(0, 0, 2.2, t * 0.15));
     for (let k = 0; k < 3; k++) put(id["orbit" + k], trs(0, 0, 2.2, t * (0.25 + 0.12 * k) * (k % 2 ? -1 : 1)));
     // cars by mesh (sorted once, below)
@@ -322,7 +375,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       else { const th = c.th - t * c.sp / c.r; put(c.mesh, trs(Math.cos(th) * c.r, Math.sin(th) * c.r, 0, th - Math.PI / 2)); }
     }
     for (const r of robots) { const a = t * 0.5 + r.ph, x = r.x + Math.cos(a) * r.r, y = r.y + Math.sin(a) * r.r; put(id.robot, trs(x, y, 0.04 + 0.04 * Math.sin(t * 3 + r.ph), a + Math.PI / 2 + Math.PI / 4)); }
-    if (man.hall) put(id.hall, trs(man.hall.x, man.hall.y, 0));
+    // cars on the grown streets: each drives its street to the end and back, on its own side
+    for (const c of segCars) { const s = c.s, u = fr((t * c.sp / (s.len - 1) + c.ph) / 2) * 2, out = u < 1, dd = 0.5 + (out ? u : 2 - u) * (s.len - 1), lane = out ? -0.2 : 0.2;
+      put(c.mesh, trs(s.x0 + Math.cos(s.ang) * dd - Math.sin(s.ang) * lane, s.y0 + Math.sin(s.ang) * dd + Math.cos(s.ang) * lane, 0, s.ang + (out ? 0 : Math.PI))); }
+    if (hall) put(id.hall, trs(hall.x, hall.y, 0));
     const walkAt: { id: string; x: number; y: number; z: number }[] = [];
     if (walk) { const ws = walk.tick(dt / 1000);
       if (ws.length && roomFile["core-bots"] !== "ok") void loadRoom("core-bots");
@@ -349,7 +405,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       // tag sizes are read from the page twice a second, not every frame (each read forces a layout)
       let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30) { sz = [el.offsetWidth, el.offsetHeight, fno]; tagSize.set(el, sz); }
       const w = sz[0] / cw * VW, hh = sz[1] / chh * VH; let y = p[1];
-      for (let k = 0; k < 12; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
+      for (let k = 0; k < 12 + H.length; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
       placed.push([p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]);
       el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
@@ -357,13 +413,13 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // the walkers' tags and the hall's, in the town only; placed after the houses', never on one of them
     const ftags: { el: HTMLElement | null; p: number[] | null }[] = walkAt.map((w) => ({ el: freeTags[w.id], p: proj([w.x, w.y, w.z]) }));
     for (const [sid, el] of Object.entries(freeTags)) if (el && !walkAt.some((w) => w.id === sid)) el.style.visibility = "hidden";
-    if (man.hall) ftags.unshift({ el: hallTag, p: proj([man.hall.x, man.hall.y, (mesh.hall?.hi[2] ?? 1) + 0.35]) });
+    if (hall) ftags.unshift({ el: hallTag, p: proj([hall.x, hall.y, (mesh.hall?.hi[2] ?? 1) + 0.35]) });
     for (const { el, p } of ftags) {
       if (!el) continue;
       if (focus.kind !== "town" || !p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
       let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30) { sz = [el.offsetWidth, el.offsetHeight, fno]; tagSize.set(el, sz); }
       const w = sz[0] / cw * VW, hh = sz[1] / chh * VH; let y = p[1];
-      for (let k = 0; k < 12; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
+      for (let k = 0; k < 12 + H.length; k++) { const r = [p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; y = hit[1] - 2; }
       placed.push([p[0] - w / 2 - 3, y - hh - 2, p[0] + w / 2 + 3, y + 2]);
       el.style.visibility = ""; el.style.left = (p[0] / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
       const lift = p[1] - y; el.style.setProperty("--lead", lift > 1 ? (lift / VH * chh) + "px" : "0px");
@@ -553,12 +609,14 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     walkers: () => (walk?.walkers() ?? []).map((w) => ({ id: w.id, x: +w.x.toFixed(2), y: +w.y.toFixed(2), exit: !!w.exit })),
     /** lamps lit now, cells that had more than 8 lamps (0 expected), instances last frame: for the frame-cost check */
     stats: () => ({ lamps: lampN, lampDrop, inst: iN }),
+    /** the town's layout now (the Office checks): houses drawn, those on grown streets, streets, how far the land moved out */
+    layout: () => ({ houses: H.length, projects: T.length, grown: grownN, streets: L.segs.length, d: +D.toFixed(2), half: +HALF.toFixed(2), green: greenN, at: H.map((h) => [h.t.id, +h.x.toFixed(3), +h.y.toFixed(3)]) }),
     /** the house under a point of the view (1280 x 720 units): the nearest box the ray enters */
     hit: (vx: number, vy: number) => {
       if (focus.kind !== "town") return null;
       const { o, d } = ray(vx, vy); let best: string | null = null, bt = 1e9;
       // the Free work hall answers as "__hall" (its own box, the lot's half size round it)
-      const boxes: [string, number[], number[]][] = man.hall && mesh.hall ? [["__hall", [man.hall.x - man.hall.lot, man.hall.y - man.hall.lot, 0], [man.hall.x + man.hall.lot, man.hall.y + man.hall.lot, mesh.hall.hi[2] + 0.4]]] : [];
+      const boxes: [string, number[], number[]][] = hall && mesh.hall ? [["__hall", [hall.x - hall.lot, hall.y - hall.lot, 0], [hall.x + hall.lot, hall.y + hall.lot, mesh.hall.hi[2] + 0.4]]] : [];
       for (const [bid, lo, hi] of boxes) { let t0 = 0, t1 = 1e9, ok = true;
         for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-6) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; continue; }
           let u = (lo[a] - o[a]) / d[a], w = (hi[a] - o[a]) / d[a]; if (u > w) [u, w] = [w, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, w); if (t0 > t1) ok = false; }

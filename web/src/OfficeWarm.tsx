@@ -299,7 +299,12 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   const [tick, setTick] = useState(0);
   useEffect(() => { const i = setInterval(() => setTick((n) => n + 1), 30000); return () => clearInterval(i); }, []);
   const now = useMemo(nowSec, [tick, live]);
-  const towers = useMemo(() => towersOf(projects ?? [], plans, live ?? [], open, now), [projects, plans, live, open, now]);
+  const towers = useMemo(() => { const t = towersOf(projects ?? [], plans, live ?? [], open, now), want = Number(import.meta.env.VITE_OFFICE_COUNT ?? 0);
+    // check builds only (VITE_OFFICE_COUNT=30): the town with exactly that many projects, the ones past the real list invented
+    // and empty ("Sample 12"), to check the grown town at any size; not set in the shipped build
+    if (!want || !projects) return t;
+    return [...t.slice(0, want), ...Array.from({ length: Math.max(0, want - t.length) }, (_, k) => ({ id: "sample-" + (t.length + k + 1), name: "Sample " + (t.length + k + 1), colour: "#8a8f98", plans: [], floors: [] }))];
+  }, [projects, plans, live, open, now]);
   // sessions with no plan, the last 24 hours (the owner, 2026-12-19: "B. Last 24 hours"): walkers in the town, ships in the
   // galaxy; the reads start at the top of the hour 24 h back, so their key changes once an hour, not every tick
   const since = useMemo(() => new Date(Math.floor((Date.now() - FREE_HOURS * 3600e3) / 3600e3) * 3600e3).toISOString(), [Math.floor(now / 3600)]);
