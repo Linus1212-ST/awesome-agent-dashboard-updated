@@ -11,7 +11,7 @@ import { useCommand, useProjectSettings, type Plan, type Project } from "./data"
 import { useKept } from "./kept";
 import { PHASES, type Phase } from "./phases";
 import { useBridges } from "./runTarget";
-import { defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type Filter, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
+import { FREE_SECTION, defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type Filter, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
 import { ago, nf } from "./fmt";
 
 export type ProjectsData = { projects: Project[] | null; plans: Plan[] | null };
@@ -143,7 +143,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
       ))}
       {/* the sessions with no plan and no project, under the last project; hidden while a search or a project pick narrows the page */}
       {stats && !narrowed && !filter.project && stats.free.runs > 0 && (
-        <Section id="projects.free" title="No project" extra={`${nf(stats.free.sessions)} ${stats.free.sessions === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
+        <Section id={FREE_SECTION} title="No project" extra={`${nf(stats.free.sessions)} ${stats.free.sessions === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
           <div data-project-free>
             <p className="muted small">Sessions started with no plan and no project. Their runs read the default project's KB.</p>
             <StatBlock stat={stats.free} days={stats.days} onOpenSession={onOpenSession} />
@@ -151,6 +151,14 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
         </Section>
       )}
     </div>
+  );
+}
+
+// The chip on a free session: "no project"; a press opens the group "No project" on the Projects page
+export function NoProjectChip({ onOpen }: { onOpen?: () => void }) {
+  return (
+    <button type="button" className="pj-tag pj-none" data-no-project title="This session has no plan and no project. Press to see every such session on the Projects page."
+      onClick={(e) => { e.stopPropagation(); onOpen?.(); }}>no project</button>
   );
 }
 

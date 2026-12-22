@@ -179,3 +179,24 @@ describe("what runs in each project", () => {
     expect(draw(null)).toContain("not counted yet");
   });
 });
+
+// The owner, 2026-12-22: "A. Keep the group, add a link on each free session".
+import { isFree, FREE_SECTION } from "../web/src/projectData";
+import { NoProjectChip } from "../web/src/Projects";
+
+describe("the no project chip on a free session", () => {
+  const stats = { at: "", days: 30, projects: {}, free: { sessions: 1, runs: 1, costUsd: 0, running: 0, held: 0, lastAt: "", top: [] }, linked: { s7: "kai" } } as ProjectStats;
+  it("marks only a session with no project, and nothing before the counts are read or from an old bridge", () => {
+    expect(isFree(stats, "s6")).toBe(true);
+    expect(isFree(stats, "s7")).toBe(false);
+    expect(isFree(undefined, "s6")).toBe(false);
+    expect(isFree(null, "s6")).toBe(false);
+    expect(isFree({ ...stats, linked: undefined }, "s6")).toBe(false);
+  });
+  it("is a button that says no project and names where it leads", () => {
+    const html = renderToStaticMarkup(createElement(NoProjectChip, {}));
+    expect(html).toMatch(/^<button[^>]*data-no-project[^>]*>no project<\/button>$/);
+    expect(html).toContain("Projects page");
+    expect(FREE_SECTION).toBe("projects.free");
+  });
+});

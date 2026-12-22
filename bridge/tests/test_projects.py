@@ -200,3 +200,13 @@ def test_publish_writes_only_on_a_change_and_not_more_often_than_asked(store):
     assert store.get(projects.STATS)["projects"]["kai"]["runs"] == 2
     store.update("commands/b", {"headline": {"now": "works"}})  # a change that moves no number
     assert projects.publish_stats(store, state, clock=lambda: t[0] + 30) is False
+
+
+def test_stats_name_the_project_of_every_session_that_has_one(store):
+    projects.ensure(store)
+    run(store, "k1", sessionId="s7", planId="p1", createdAt="2026-10-01T00:00:00+00:00")  # older than the 30 days: still linked
+    run(store, "f1", action="start", sessionId="s6")                                      # free
+    store.update("plans/p3", {"sessionId": "splan"})                                      # a plan's own session
+    got = projects.stats(store, NOW)
+    assert got["linked"] == {"s7": "kai", "splan": "kai"}
+    assert "s6" not in got["linked"]

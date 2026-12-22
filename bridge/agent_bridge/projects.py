@@ -230,7 +230,7 @@ def _blank() -> dict:
 
 
 def stats(store, now: datetime | None = None) -> dict:
-    """{"at", "days", "projects": {project id: counts}, "free": counts}. A run's project: its plan's project, else
+    """{"at", "days", "projects": {project id: counts}, "free": counts, "linked": {session id: project id}}. A run's project: its plan's project, else
     the project its start named (Start here), else the project its session last worked for; a run with none of these
     is free. counts: sessions, runs and costUsd of the last STATS_DAYS days, running (running or stopping now) and
     held (new, waiting or paused now), lastAt, and top: the STATS_TOP sessions, the ones at work first."""
@@ -287,7 +287,10 @@ def stats(store, now: datetime | None = None) -> dict:
                              "running": s["running"], "held": s["held"], "lastAt": s["lastAt"]})
         g["costUsd"] = round(g["costUsd"], 2)
     return {"at": now.isoformat(timespec="seconds"), "days": STATS_DAYS,
-            "projects": {pid: out.get(pid) or _blank() for pid in sorted(ids)}, "free": out.get("") or _blank()}
+            "projects": {pid: out.get(pid) or _blank() for pid in sorted(ids)}, "free": out.get("") or _blank(),
+            # every session that ever worked for a project, of any age: a session not in it is free, and the page
+            # marks it "no project" (the owner, 2026-12-22: "A. Keep the group, add a link on each free session")
+            "linked": dict(sorted(by_session.items()))}
 
 
 def publish_stats(store, state: dict, every: float = 10.0, clock=time.time) -> bool:

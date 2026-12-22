@@ -136,7 +136,11 @@ export const sortJobs = (jobs: readonly BigJob[]) => [...jobs].sort((a, b) =>
 // record while the Projects tab is open. free: the runs of sessions with no plan and no project.
 export type SessionStat = { id: string; title: string; runs: number; costUsd: number; running: number; held: number; lastAt: string };
 export type ProjectStat = { sessions: number; runs: number; costUsd: number; running: number; held: number; lastAt: string; top: SessionStat[] };
-export type ProjectStats = { at: string; days: number; projects: Record<string, ProjectStat>; free: ProjectStat };
+export type ProjectStats = { at: string; days: number; projects: Record<string, ProjectStat>; free: ProjectStat; linked?: Record<string, string> };
+// a session with no plan and no project (the owner, 2026-12-22: "A. Keep the group, add a link on each free session").
+// false while the counts are not read, or come from a bridge too old to list the linked sessions: never a wrong chip
+export const isFree = (stats: ProjectStats | null | undefined, sessionId: string) => !!stats?.linked && !(sessionId in stats.linked);
+export const FREE_SECTION = "projects.free"; // the fold of the group "No project" on the Projects page
 // undefined: not read yet; null: the bridge has written none (its code is older than this page)
 export function useProjectStats(on = true): ProjectStats | null | undefined {
   const [got, setGot] = useState<ProjectStats | null | undefined>(undefined);
