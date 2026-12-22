@@ -307,3 +307,65 @@ def publish_stats(store, state: dict, every: float = 10.0, clock=time.time) -> b
     state["body"] = body
     store.put_many({STATS: s})
     return True
+
+
+# -- The project map of a free session (the owner, 2026-12-22, review a35f6191, auto discovery) ------------------------
+# "this idea is for the free session I create to act as an orchestrator, this is for the future when I need to do Q&A
+# or act as the reporter first, for the real work on the project must stay inside the project."; the pick "A. Project
+# map at start + ask on demand, with your pick as override (ways 1 + 2)". Way 1: a free session gets one line per
+# project at its start and reads a project's KB only when it asks (record_query(project=...)), read-only. A session
+# that works for a project never gets the map and never reads another project's KB (wall 2 stays for project work).
+
+MAP_HEAD = ("Projects you can ask (read-only). Real work on a project stays inside that project.\n"
+            "To read a project's knowledge base: record_query(project=\"<id>\", about=\"<your question>\").")
+
+
+def is_free(store, command: dict | None = None, session_id: str = "") -> bool:
+    """True for a free session: its run names no plan and no project, it holds no plan, and no earlier run of it
+    worked for a plan or a project (the same rule as stats() "linked", read for one session)."""
+    c = command or {}
+    if c.get("planId") or (c.get("project") and get(store, str(c["project"]))):
+        return False
+    if not session_id or session_id == "unknown":
+        return True
+    if store.where("plans", "sessionId", session_id):
+        return False
+    ids = {p["id"] for p in all_projects(store)}
+    return not any(r.get("planId") or str(r.get("project") or "") in ids
+                   for r in store.where("commands", "sessionId", session_id) if r.get("action") in RUNS)
+
+
+def project_map(store) -> str:
+    """One line per project, sorted by name: id, name, open plans and the newest one, KB records, last work."""
+    st = (store.get(STATS) or stats(store)).get("projects") or {}
+    plans, n = list(store.find("plans")), counts(store)
+    fallback = default_project(store)
+    lines = [MAP_HEAD]
+    for p in sorted(all_projects(store), key=lambda p: str(p.get("name") or "").lower()):
+        pid = p["id"]
+        open_ = sorted((q for q in plans if (str(q.get("project") or "") or fallback) == pid and q.get("status") == "open"),
+                       key=lambda q: str(q.get("updatedAt") or ""), reverse=True)
+        g = st.get(pid) or _blank()
+        last = " ".join(str(g["top"][0].get("title") or "").split())[:70] if g.get("top") else ""
+        lines.append(f"- {pid}: {p.get('name') or pid} | {len(open_)} open plans"
+                     + (f", newest: {' '.join(str(open_[0].get('title') or '').split())[:60]}" if open_ else "")
+                     + f" | {n.get(pid, {}).get('records', 0)} KB records"
+                     + (f" | last work {str(g.get('lastAt') or '')[:10]}: {last}" if last else ""))
+    return "\n".join(lines)
+
+
+REFUSED = ("Refused: this session works for a plan or a project, and real work on a project stays inside that project "
+           "(no project's KB records show in another project). Only a free session reads other projects.")
+
+
+def reader_for(store, project: str, command: dict | None, session_id: str):
+    """What record_query(project=...) reads with: a Records reader of the asked project for a free session (reads
+    only: record_add and record_edit never take it); the refusal as text for a session that works for a plan or a
+    project (wall 2); the project map for "?" or an id that is no project."""
+    from .records import Records
+
+    if not is_free(store, command, session_id):
+        return REFUSED
+    if not get(store, project):
+        return ("" if project == "?" else f"No project {project!r}.\n") + project_map(store)
+    return Records(store, by=session_id, project=project)

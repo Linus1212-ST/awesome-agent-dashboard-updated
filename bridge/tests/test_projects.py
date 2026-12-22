@@ -210,3 +210,44 @@ def test_stats_name_the_project_of_every_session_that_has_one(store):
     got = projects.stats(store, NOW)
     assert got["linked"] == {"s7": "kai", "splan": "kai"}
     assert "s6" not in got["linked"]
+
+
+# -- the project map of a free session (the owner, 2026-12-22, review a35f6191: way 1) ---------------------------------
+
+def test_a_session_is_free_until_a_run_or_a_plan_ties_it_to_a_project(store):
+    projects.ensure(store)
+    assert projects.is_free(store, {"id": "c1", "action": "start"})
+    assert not projects.is_free(store, {"id": "c1", "action": "start", "planId": "p1"})
+    assert not projects.is_free(store, {"id": "c1", "action": "start", "project": "kai"})
+    assert projects.is_free(store, {"id": "c1", "action": "start", "project": "gone"})  # a project that is gone
+    store.put_many({"commands/a": {"id": "a", "action": "message", "sessionId": "s1", "createdAt": "2026-12-20T01:00:00"}})
+    assert projects.is_free(store, {}, "s1")
+    store.put_many({"commands/b": {"id": "b", "action": "message", "sessionId": "s1", "planId": "p2", "createdAt": "2026-12-20T02:00:00"}})
+    assert not projects.is_free(store, {}, "s1")  # an earlier run of it worked for a plan
+    store.update("plans/p3", {"sessionId": "s2"})
+    assert not projects.is_free(store, {}, "s2")  # it holds a plan
+
+
+def test_the_project_map_has_one_line_per_project_with_its_plans_and_records(store):
+    projects.ensure(store)
+    game = projects.create(store, "Game")
+    projects.move_plan(store, "p2", game)
+    store.update("plans/p2", {"status": "open", "title": "Turn\nbased   game", "updatedAt": "2026-12-21"})
+    lines = projects.project_map(store).split("\n")
+    assert lines[0].startswith("Projects you can ask (read-only).") and 'record_query(project="<id>"' in lines[1]
+    assert lines[2:] == ["- game: Game | 1 open plans, newest: Turn based game | 1 KB records",
+                         "- kai: kai | 0 open plans | 2 KB records"]
+
+
+def test_only_a_free_session_reads_another_projects_kb_and_only_that_project(store):
+    projects.ensure(store)
+    game = projects.create(store, "Game")
+    projects.move_plan(store, "p2", game)
+    r = projects.reader_for(store, game, None, "free-1")
+    r.embed = no_embed
+    assert [x["plan"] for x in r.all()] == ["p2"]  # the asked project's records, no other
+    assert projects.reader_for(store, "?", None, "free-1").startswith("Projects you can ask")
+    assert projects.reader_for(store, "nope", None, "free-1").startswith("No project 'nope'.\nProjects you can ask")
+    assert projects.reader_for(store, game, {"id": "c", "planId": "p1"}, "s9") == projects.REFUSED  # wall 2: project work
+    store.update("plans/p1", {"sessionId": "s8"})
+    assert projects.reader_for(store, game, None, "s8") == projects.REFUSED

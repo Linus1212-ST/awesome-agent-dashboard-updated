@@ -1441,6 +1441,20 @@ class Runs:
                   "rulesAt": rules["versions"], "rulesChanged": rules["changed"]}
         return (text + "\n\n" + got["block"] if got["block"] else text), fields
 
+    def map_first(self, c: dict, text: str, sid: str = "") -> tuple[str, dict]:
+        """Way 1 of the owner's auto discovery (2026-12-22, review a35f6191: "A. Project map at start + ask on demand"):
+        a free session's first message carries one line per project (projects.project_map); it reads a project's KB
+        only when it asks (record_query(project=...)). sid: the old session of a fresh handoff; a session that works
+        for a plan or a project gets no map. The map never stops a run."""
+        from . import projects
+        try:
+            if not projects.is_free(self.store, c, sid):
+                return text, {}
+            body = "\n".join(["", "", "<project-map>", projects.project_map(self.store), "</project-map>"])
+            return text + body, {"projectMap": now_iso()}
+        except Exception:  # noqa: BLE001
+            return text, {}
+
     def board_first(self, c: dict, text: str) -> tuple[str, dict]:
         """s6 (the owner, 2026-11-21: "I want the update button so I can do manual update for the roll out, the next run
         steps on a plan will auto generate to selfupdate the work to keep up with latest work"): the owner's Update board
@@ -1487,7 +1501,8 @@ class Runs:
         keep = not c.get("noSession")
         prompt, kb = self.kb_first(c, prompt)
         prompt, bu = self.board_first(c, prompt)
-        kb = {**kb, **bu}
+        prompt, pm = self.map_first(c, prompt)
+        kb = {**kb, **bu, **pm}
         cmd = start_command(self.claude, prompt, sid, mode, model, effort, keep)
         if c.get("besideSettings"):  # a big job's part (bigjob.py): the write guard on the files of the parts beside it
             cmd += ["--settings", str(c["besideSettings"])]
@@ -1854,7 +1869,8 @@ class Runs:
         parts = ((self.store.get(f"planVersions/{plan_id}_v{plan.get('current', 0)}") or {}).get("parts") if plan else None)
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
-        kb = {**kb, **bu}
+        text, pm = self.map_first(c, text, sid)  # a free session keeps its project map across a handoff
+        kb = {**kb, **bu, **pm}
         logs, skills = handoff_hints(path, cwd)
         prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts, feedback=logs, skills=skills)
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
