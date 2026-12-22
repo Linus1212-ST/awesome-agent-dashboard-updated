@@ -376,7 +376,8 @@ export type Run = {
   // KB first (plan bf73af63 F1, bridge records.py gate_for_run): the records the run was given and the ones its report cited
   kb?: { given: string[]; cited?: string[]; how?: string; error?: string };
   // F2: the session's headline (inbox tool headline): now, next; done/total and pct, eta for heavy work; at = when set
-  headline?: { now: string; next?: string; done?: number; total?: number; pct?: number; eta?: string; at: string };
+  // by "bridge": set by the bridge itself (autohead.py): the task at the start, then each step's line with the step and file counts
+  headline?: { now: string; next?: string; done?: number; total?: number; pct?: number; eta?: string; at: string; by?: string; task?: string; step?: number; files?: number };
   // bridge stuck.py: the last 8 fast-track lines kept when the run ends (the owner, 2026-12-09: "Keep the last 8 lines")
   track?: { n: number; files: number; last: { text: string; kind: string; at: string }[] };
   // F11 run end guard (bridge endguard.py): the last reply's promise lines ("I will ..."), or a Run step with no step

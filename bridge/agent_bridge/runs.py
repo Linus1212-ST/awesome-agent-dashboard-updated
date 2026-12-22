@@ -1126,6 +1126,12 @@ class Runs:
                                 self.claims.next_run if self.claims is not None else None)
         except (Exception, SystemExit) as e:  # a result that is not opened never stops a run; its first report opens it
             print(f"result not opened for run {cid}: {redact(str(e), 200)}", flush=True)
+        try:  # D: every run has a headline from its start, the task in a few words (autohead.py)
+            from .autohead import at_start
+
+            self.store.update(f"commands/{cid}", {"headline": at_start(self.store.get(f"commands/{cid}") or {}, time.time())})
+        except (Exception, SystemExit) as e:  # a headline that is not written never stops a run
+            print(f"headline not set for run {cid}: {redact(str(e), 200)}", flush=True)
 
     def _run_env(self) -> dict:
         """The env of a claude run: the bridge's own, no API key, and MACHINE_NAME set to this bridge's box, the box the

@@ -708,6 +708,7 @@ function Headline({ r }: { r: Run }) {
   return (
     <span className={stale ? "headline stale" : "headline"} data-headline={stale ? "stale" : "fresh"}>
       <b>Now</b> {h.now}{h.next && <> · <b>Next</b> {h.next}</>}
+      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
       <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>
