@@ -540,7 +540,7 @@ export function Dashboard() {
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
-        onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && !t.closest("button, a, input, select, textarea")) closeItems(); } : undefined}>
+        onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
 {tab !== "home" && (
                 <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
@@ -664,7 +664,8 @@ export function Dashboard() {
           ) : (
             <>
               {shownPlans.length > 0 && <PlanBoard plans={shownPlans} items={inbox} onPick={setPickedPlan} />}
-              <p className="muted" data-plan-shown={String(toShow)}>{toShow === "reading" || !plans ? "Loading" : toShow === "missing" ? "This plan was not found on the bridges that answer." : "No plans yet."}</p>
+              <p className="muted" data-plan-shown={String(toShow)}>{toShow === "reading" || !plans ? "Loading" : toShow === "missing" ? "This plan was not found on the bridges that answer." : "No plans in this view."}</p>
+              {toShow !== "reading" && toShow !== "missing" && plans && <button className="primary" onClick={() => setStarting("plan")}>Start a plan</button>}
             </>
           )
         ) : tab === "inbox" ? (

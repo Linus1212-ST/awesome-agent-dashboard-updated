@@ -45,7 +45,7 @@ describe("run target", () => {
   it("a place tied to a session stays on its bridge and Claude, and says why when that bridge has no Claude", () => {
     const t = resolve([pc, linux], {}, { box: "pc" }, "linux", true);
     expect([t.box, t.provider, t.model]).toEqual(["linux", "claude", ""]);
-    expect(t.why).toBe("pick a model");
+    expect(t.why).toBe("no Claude on linux: no Claude CLI on this box");
   });
   it("a bridge on code before the lists says Claude on but lists nothing: it counts as off, with Update as the fix", () => {
     const st1: Bridge = { name: "st1", online: true, folders: [], providers: { claude: { ok: true, why: "" }, local: { ok: false, why: "no model on this box" } } };
@@ -57,5 +57,8 @@ describe("run target", () => {
     const t = resolve([old], {}, {});
     expect(t.provider).toBe("");
     expect(t.why).toBe("nothing to run on old");
+  });
+  it("explains an old bridge rather than asking for an unavailable Claude model", () => {
+    expect(resolve([old], {}, {}, "", true).why).toMatch(/old bridge code/);
   });
 });
