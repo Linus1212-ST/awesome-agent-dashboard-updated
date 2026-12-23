@@ -183,6 +183,7 @@ def trace(c: dict, tools: list[dict], machine: str = "") -> dict | None:
             "aad.model_calls": int(tel.get("modelCalls") or 0),
             "aad.tool_calls": int(tel.get("toolCalls") or 0),
             "aad.first_reply_ms": tel.get("firstReplyMs"),
+            "aad.first_chunk_ms": tel.get("firstChunkMs"),
         })
     elif c.get("promptTokens") is not None:  # a local run keeps its counts on the row itself
         a.update({"gen_ai.usage.input_tokens": int(c.get("promptTokens") or 0),
