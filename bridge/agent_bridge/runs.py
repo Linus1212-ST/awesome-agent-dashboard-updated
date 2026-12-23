@@ -84,6 +84,8 @@ from .stepcheck import StepChecks
 from .coordinator import Coordinator
 from .jobs import Jobs
 from .rounds import Rounds
+from .firstchunk import FirstChunk
+from .otel import Exporter
 from .stuck import Watchdog
 from .askrun import Asks
 from . import orders
@@ -475,10 +477,27 @@ def run_cost(logs: Path | None, r: dict, c: dict, ended: str, finished: str = ""
             pass
     w = window_cost(logs, r.get("session_id") or c.get("sessionId") or "", start, ended)
     if w is not None:
-        return {"costUsd": w["costUsd"], "costFrom": "log"}
+        # tel: the run's token and call counts for the OpenTelemetry export (otel.py), read in the same pass as the cost
+        return {"costUsd": w["costUsd"], "costFrom": "log", "tel": run_tel(w, start)}
     if r.get("total_cost_usd") is not None and c.get("action") != "message":
         return {"costUsd": float(r["total_cost_usd"]), "costFrom": "claude"}
     return {}
+
+
+def run_tel(w: dict, start: str) -> dict:
+    """A run's measured telemetry from its window of the session log (logs.window_cost): tokens by kind, the model
+    calls (reply messages) and tool calls, and firstReplyMs: from the run's start to its first reply message in the
+    log. A log line is written when a message is complete, so this is not the time to the first streamed chunk."""
+    tel = {"inputTokens": w.get("input", 0), "outputTokens": w.get("output", 0), "cacheReadTokens": w.get("cacheRead", 0),
+           "cacheWriteTokens": w.get("cacheWrite", 0), "modelCalls": w.get("messages", 0), "toolCalls": w.get("toolCalls", 0)}
+    try:
+        t0 = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        ms = round((datetime.fromisoformat(w["firstAt"]) - t0).total_seconds() * 1000)
+        if ms >= 0:
+            tel["firstReplyMs"] = ms
+    except (KeyError, ValueError, TypeError):
+        pass
+    return tel
 
 
 def reset_time(text: str, after: datetime) -> datetime | None:
@@ -574,6 +593,12 @@ class Runs:
         self.rounds = Rounds(self)  # F6: the round budget per plan (rounds.py)
         # F13: a tool call open over N minutes (meta/runs stuckMinutes, default 5) is flagged on its run row and pushed
         self.stuck = Watchdog(self)
+        # OpenTelemetry out (otel.py; the owner, 2026-12-23: "build and push the OpenTelemetry work"): each ended run is
+        # sent as one trace; off until OTEL_EXPORTER_OTLP_ENDPOINT is set in .env
+        self.otel = Exporter(self)
+        # the time to each run's first streamed chunk (firstchunk.py; the owner, 2026-12-23: "I also want the fist
+        # chunk time too"), kept in the run's tel as firstChunkMs
+        self.chunks = FirstChunk(out_dir)
         # F8: claims across boxes (claims.py); set by the CLI when a control plane (Firestore) is reachable
         self.claims = None
         # step i4: a work folder added on the page joins self.roots in place (the same list the sync and the inbox
@@ -861,6 +886,10 @@ class Runs:
             log += self.stuck.scan()
         except Exception as e:  # noqa: BLE001: the watchdog never stops the runs
             log.append(f"stuck call watchdog failed: {type(e).__name__}: {str(e)[:200]}")
+        try:
+            log += self.otel.scan()
+        except Exception as e:  # noqa: BLE001: the export never stops the runs
+            log.append(f"OpenTelemetry export failed: {type(e).__name__}: {str(e)[:200]}")
         try:
             log += self.rounds.scan()
         except Exception as e:  # noqa: BLE001: the round count never stops the runs
@@ -1183,6 +1212,7 @@ class Runs:
         live = Live(p, sid, stream, self.out_dir, cid, setting)
         live.cwd = cwd
         live.guarded = bool(row.get("besideSettings"))  # a guarded process (beside or fork) takes no other message
+        self.chunks.watch(cid)
         live.first(prompt or "")
         self.live[sid] = live
         self.procs[cid] = LiveRow(live, cid)
@@ -1233,6 +1263,7 @@ class Runs:
         text, bu = self.board_first(c, text)
         self._run_opened(c["id"])
         start = live.pos
+        self.chunks.watch(c["id"])
         if not live.feed(c["id"], text):
             return None
         self.procs[c["id"]] = LiveRow(live, c["id"])
@@ -1423,6 +1454,7 @@ class Runs:
             raise SpawnFailed(f"{cid}: could not start: {e}") from e
         if prompt is not None:
             threading.Thread(target=feed_stdin, args=(p, prompt), daemon=True).start()
+        self.chunks.watch(cid)
         self.procs[cid] = p
         return p
 
@@ -2532,6 +2564,9 @@ class Runs:
         r = parse_result(out)
         done_at = datetime.fromtimestamp((self.out_dir / f"{cid}.out").stat().st_mtime, timezone.utc).isoformat()
         fields.update(run_cost(self.logs, r, self.store.get(f"commands/{cid}") or {}, fields["endedAt"], done_at))
+        first_chunk = self.chunks.take(cid)
+        if first_chunk is not None:
+            fields["tel"] = {**(fields.get("tel") or {}), "firstChunkMs": first_chunk}
         if r.get("engine") == "gemini":  # s9: a search's first-token time and source links, from its result line
             fields.update({"firstTokenMs": r.get("firstTokenMs"), "totalMs": r.get("duration_ms"),
                            "sources": r.get("sources") or []})

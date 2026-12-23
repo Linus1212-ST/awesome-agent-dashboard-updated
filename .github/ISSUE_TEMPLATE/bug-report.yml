@@ -1,0 +1,72 @@
+name: "Bug report"
+description: Submit a bug report to help improve the dashboard
+labels: [ "bug" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to fill out this bug report.
+
+  - type: textarea
+    id: reproduction
+    validations:
+      required: true
+    attributes:
+      label: Reproduction
+      description: |
+        Please list the steps that reproduce the problem: the page or tab, what you pressed or sent, what you expected and what you got.
+        If you have error messages, console lines or bridge log lines, please provide them here as well.
+        Important! Use code tags to format code and logs. See https://help.github.com/en/github/writing-on-github/creating-and-highlighting-code-blocks#syntax-highlighting
+        Do not use screenshots for code or logs, as they are hard to read and others cannot copy and paste them. A screenshot of the page itself is welcome.
+
+      value: |
+        1. Open ...
+        2. Press ...
+        3. See ...
+
+        outputs:
+
+        ```
+        <the complete error or log lines>
+        ```
+
+  - type: textarea
+    id: impact
+    validations:
+      required: true
+    attributes:
+      label: How did you hit this?
+      description: |
+        What were you doing with the dashboard, with which setup (hosted page or local, which runner and model), and what did the bug cost you? If you found the problem by reading the source or with automated analysis rather than in real use, say so and explain what would go wrong for a user.
+
+  - type: textarea
+    id: system-info
+    attributes:
+      label: System Info
+      description: |
+        Please provide information about your system: the commit of the dashboard (`git rev-parse --short HEAD`), the box that runs the bridge (OS, Python version), Node version, and the browser and device that show the page.
+
+      placeholder: "commit, bridge OS and Python, Node, browser and device"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      description: |
+        Before submitting, please confirm that you've completed each of the following.
+        If an item doesn't apply to your issue, check it anyway to show you've reviewed it.
+      options:
+        - label: "I have checked that my issue isn't already filed (see [open issues](https://github.com/hpdkhoa/awesome-agent-dashboard/issues?q=is%3Aissue))"
+          required: true
+        - label: "I have included my system information"
+          required: true
+        - label: "The steps provided are minimal, complete, and reproducible"
+          required: true
+        - label: "Any code or log provided is properly formatted in code blocks, (no screenshot, [more on code blocks](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-and-highlighting-code-blocks))"
+          required: true
+        - label: "Any traceback provided is complete"
+          required: true
+        - label: "I have removed every key, token, email and private path from what I pasted"
+          required: true
