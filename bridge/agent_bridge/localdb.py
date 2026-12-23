@@ -145,6 +145,22 @@ class LocalStore:
             db.execute("COMMIT")
         return len(docs)
 
+    def stamps(self, collection: str) -> dict[str, tuple[float, int]]:
+        """{id: (when it was written, the size of its stored text)} of one collection, read without decoding a document:
+        a reader that keeps the documents in memory (records.py cached_vecs) decodes again only the ones that moved."""
+        with self._db() as db:
+            return {i: (at, n) for i, at, n in db.execute("SELECT id, at, LENGTH(data) FROM docs WHERE coll = ?", (collection,))}
+
+    def some(self, collection: str, ids: list[str]) -> dict[str, dict]:
+        """{id: document} of the named documents of one collection, in one read."""
+        out: dict[str, dict] = {}
+        with self._db() as db:
+            for i in range(0, len(ids), 400):
+                part = [f"{collection}/{x}" for x in ids[i:i + 400]]
+                for doc_id, data in db.execute(f"SELECT id, data FROM docs WHERE path IN ({','.join('?' * len(part))})", part):
+                    out[doc_id] = json.loads(data)
+        return out
+
     def swap(self, path: str, old: dict | None, new: dict) -> bool:
         """Writes `new` only when the document is still `old` (None: not there), in one step; False when it changed."""
         with self._db() as db:

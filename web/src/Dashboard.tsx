@@ -55,9 +55,9 @@ import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { DigestView, LocalSearch } from "./LocalSearch";
 import { RecordsSide, RecordsView, useRecords } from "./Records";
-import { ProjectsSide, ProjectsView, useProjectsData } from "./Projects";
+import { NoProjectChip, ProjectsSide, ProjectsView, useProjectsData } from "./Projects";
 import { BigJobList } from "./BigJobs";
-import { useBigJobs } from "./projectData";
+import { FREE_SECTION, isFree, useBigJobs, useProjectStats } from "./projectData";
 import { InboxList, InboxView, cancelPending, isWaiting, shownItem } from "./Inbox";
 import { usePhone } from "./phone";
 import { useEntries, useFx, useGold } from "./moneyData";
@@ -137,6 +137,7 @@ export function Dashboard() {
     return true;
   };
   const source = useSource(); // which bridges answer now (fs.ts)
+  const [startProject, setStartProject] = useState(""); // Start here on the Projects page: the project the form starts on
   const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
   const usage = useUsage(spendDays);
@@ -336,6 +337,23 @@ export function Dashboard() {
   const records = useRecords(tab === "records" || tab === "projects");
   const [pickedProject, setPickedProject] = useState("");
   const projectsData = useProjectsData(tab === "projects");
+  // free sessions carry a "no project" chip; a press opens the group "No project" on the Projects page (its fold is
+  // set open first, the page then scrolls to it once it is drawn)
+  const projectStats = useProjectStats(tab === "sessions");
+  const openFree = () => {
+    try {
+      localStorage.setItem("aad.sections", JSON.stringify({ ...JSON.parse(localStorage.getItem("aad.sections") ?? "{}"), [FREE_SECTION]: true }));
+    } catch { /* a browser with no storage: the group opens by its own header */ }
+    setPickedProject("");
+    goTab("projects");
+    let tries = 0;
+    const find = () => {
+      const el = document.querySelector("[data-project-free]") ?? document.querySelector(`[data-section="${FREE_SECTION}"]`);
+      if (el) (el as HTMLElement).scrollIntoView({ block: "start" });
+      else if (++tries < 20) setTimeout(find, 150);
+    };
+    setTimeout(find, 150);
+  };
   const bigJobs = useBigJobs(tab === "runs");
   const fx = useFx(tab === "money" || tab === "rates");
   const gold = useGold(tab === "money" || tab === "rates");
@@ -530,7 +548,7 @@ export function Dashboard() {
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
       {personal && <HomeNeeds onCount={setHomeNeeds} />}
-      <StartDialog kind={starting} onKind={setStarting} onClose={() => setStarting(null)} personal={personal} />
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); }} personal={personal} project={startProject} />
 
       <TabHold />
       <ShortcutPopup />
@@ -593,7 +611,7 @@ export function Dashboard() {
             <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => setPicked(s.id)}>
               <span className={isActive(s) ? "dot live" : "dot"} />
               <div className="grow">
-                <div className="title"><PersonalTag x={s} />{s.title}</div>
+                <div className="title"><PersonalTag x={s} />{isFree(projectStats, s.id) && <NoProjectChip onOpen={openFree} />}{s.title}</div>
                 <div className="muted small">
                   {s.workType} · {ago(s.lastAt)} · {num(s.tokens.total)} tok · {usd(s.tokens.costUsd)}
                 </div>
@@ -632,7 +650,9 @@ export function Dashboard() {
         ) : tab === "storage" ? (
           <StorageView name={store} />
         ) : tab === "projects" ? (
-          <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
+          <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject}
+            onStart={(id) => { setStartProject(id); setStarting("session"); }}
+            onOpenSession={(id) => { void openSession(id).then((ok) => ok && goTab("sessions")); }} />
         ) : tab === "records" ? (
           <RecordsView rows={records} picked={pickedRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (

@@ -59,7 +59,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from .liveturn import LIVE_FLAGS, Live, LiveRow
+from .liveturn import LIVE_FLAGS, Live, LiveRow, rest_of_turn
 
 # B (the owner's picks, 2026-12-02: "Fork only when cache is warm", "Used < 50%", capacity "Both": "a for claude and b
 # for local tasks"): the window gate for a Claude fork; local runs keep their resources gate (_resources_wait)
@@ -75,7 +75,7 @@ from pathlib import Path
 
 from .aggregate import work_type_of
 from .archiver import Archiver
-from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_prompt, last_call, last_context, should_fresh, should_fresh_idle
+from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_hints, handoff_prompt, last_call, last_context, should_fresh, should_fresh_idle
 from .digest import find_log, write_pages
 from .logs import window_cost
 from .inbox import KINDS, PLAN_FORMAT, Inbox, format_of, now_iso
@@ -552,6 +552,7 @@ class Runs:
         self.prefs_feed = None  # listen.QueryFeed on meta/runs; None = read the document
         # "new" commands already acted on: a listener snapshot can lag behind our own write, never act twice
         self.acted: set[str] = set()
+        self.calm = None  # calm.Calm, set by cli.py watch: the lost-server retry waits for a calm box
         self.reading: dict[str, dict] = {}  # plan commands still reading pages: {"proc": the page run, "stop": bool}
         # paused runs to continue at the reset: {run id: {"due": epoch seconds, "by": "last" | "owner"}}; read from the
         # store once on the first step, so a bridge restart keeps them
@@ -627,6 +628,16 @@ class Runs:
                 if c.get("sessionId"):
                     self.sid_of[c["id"]] = c["sessionId"]
                 log.append(f"{c['id']}: still running after a bridge restart (pid {live.pid}), followed again")
+                continue
+            # fix E: the process is gone, but its turn may have ended while no bridge was up: the result then sits in
+            # the live process's stream, past what the copier wrote to this row's .out. A fed row with an empty .out
+            # is left alone: the next result in the stream may be a notice turn's, not its own.
+            stream = self.out_dir / f"{c.get('liveIn') or c['id']}.stream"
+            mine = not c.get("liveIn") or (out.is_file() and out.stat().st_size > 0)
+            if stream.is_file() and mine and rest_of_turn(stream, out, int(c.get("streamFrom") or 0)):
+                r = parse_result(out.read_text(encoding="utf-8", errors="replace"))
+                self.procs[c["id"]] = _Ended(1 if r.get("is_error") else 0)
+                log.append(self._finish(c["id"], self.procs[c["id"]]) + " (finished from its stream after a bridge restart)")
                 continue
             error = "The bridge restarted while this run was going; its result is in the session log."
             self.store.update(f"commands/{c['id']}", {"status": "lost", "endedAt": now_iso(), "error": error})
@@ -787,6 +798,31 @@ class Runs:
             if line:
                 log.append(line)
         return self._after_commands(log)
+
+    def wants(self, c: dict) -> bool:
+        """A new command for this box that step() has not acted on yet: it ends the wait between two rounds (wake.py)."""
+        return (c.get("status") == "new" and (c.get("machine") == self.machine or c.get("machine") in self.former)
+                and c.get("id") not in self.acted)
+
+    def _server_wait(self, c: dict) -> str | None:
+        """F: the one retry after a lost inbox server (serverRetry) goes only when this box starts Python fast again
+        (calm.py); until then it waits (waitReason "server") with the measured start time on its row. Returns None
+        to go on, "" while it keeps waiting, or the log line when it starts to wait."""
+        if not c.get("serverRetry") or self.calm is None:
+            return None
+        path = f"commands/{c['id']}"
+        go, n = self.calm.ready(c["id"])
+        if go:
+            self.store.update(path, {"serverWait": {**n, "at": now_iso()}, **({"waitReason": None} if c.get("waitReason") == "server" else {})})
+            return None
+        if c.get("status") == "waiting" and c.get("waitReason") == "server":
+            if (c.get("serverWait") or {}).get("startMs") != n["startMs"]:
+                self.store.update(path, {"serverWait": {**n, "at": now_iso()}})
+            return ""
+        self.store.update(path, {"status": "waiting", "waitReason": "server", "waitingSince": c.get("waitingSince") or now_iso(),
+                                 "serverWait": {**n, "at": now_iso()}})
+        self._answer_back(c, {"waitReason": "server"})
+        return f"{c['id']}: the retry waits until this box starts the inbox server fast again"
 
     def _act(self, c: dict, action) -> str | None:
         """One command, by its action."""
@@ -1100,6 +1136,12 @@ class Runs:
                                 self.claims.next_run if self.claims is not None else None)
         except (Exception, SystemExit) as e:  # a result that is not opened never stops a run; its first report opens it
             print(f"result not opened for run {cid}: {redact(str(e), 200)}", flush=True)
+        try:  # D: every run has a headline from its start, the task in a few words (autohead.py)
+            from .autohead import at_start
+
+            self.store.update(f"commands/{cid}", {"headline": at_start(self.store.get(f"commands/{cid}") or {}, time.time())})
+        except (Exception, SystemExit) as e:  # a headline that is not written never stops a run
+            print(f"headline not set for run {cid}: {redact(str(e), 200)}", flush=True)
 
     def _run_env(self) -> dict:
         """The env of a claude run: the bridge's own, no API key, and MACHINE_NAME set to this bridge's box, the box the
@@ -1395,6 +1437,11 @@ class Runs:
         rec = Records(self.store, lambda t, k="document": ollama_embed(t, k, timeout=30), by="bridge")
         try:
             rules = rec.sync_rules(claude_md or RULES_MD)  # rule records are synced across every project
+            try:  # the feedback logs' new rows become records first (records.py import_new_rows); never stops a run
+                from .records import import_new_rows
+                import_new_rows(Records(self.store, rec.embed, by="import"))
+            except Exception:  # noqa: BLE001
+                pass
             # a start from Present names its project (Present.tsx): with no plan, its records come from that project
             rec.project = str(c.get("project") or "")
             got = rec.gate_for_run(text, str(c.get("planId") or ""), str(c.get("stepId") or ""))
@@ -1403,6 +1450,38 @@ class Runs:
         fields = {"kb": {"given": got["ids"], "how": got["how"], "at": now_iso()},
                   "rulesAt": rules["versions"], "rulesChanged": rules["changed"]}
         return (text + "\n\n" + got["block"] if got["block"] else text), fields
+
+    @staticmethod
+    def picked_embed(texts, kind="document"):
+        from .records import ollama_embed
+        return ollama_embed(texts, kind, timeout=30)
+
+    def map_first(self, c: dict, text: str, sid: str = "") -> tuple[str, dict]:
+        """Way 1 of the owner's auto discovery (2026-12-22, review a35f6191: "A. Project map at start + ask on demand"):
+        a free session's first message carries one line per project (projects.project_map); it reads a project's KB
+        only when it asks (record_query(project=...)). sid: the old session of a fresh handoff; a session that works
+        for a plan or a project gets no map. The map never stops a run."""
+        from . import projects
+        try:
+            if not projects.is_free(self.store, c, sid):
+                return text, {}
+            # way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r"): the projects he picked at the
+            # start come first in the map, and their best matching records go with this first message
+            picked = projects.picked_of(self.store, c)
+            body = ["", "", "<project-map>", projects.project_map(self.store, picked), "</project-map>"]
+            fields: dict = {"projectMap": now_iso()}
+            if picked:
+                fields["askProjects"] = picked
+                try:
+                    block, ids = projects.picked_records(self.store, picked, text, self.picked_embed)
+                except Exception:  # noqa: BLE001: the map still goes
+                    block, ids = "", []
+                if block:
+                    body += ["", "<picked-records>", block, "</picked-records>"]
+                    fields["askGiven"] = ids
+            return text + "\n".join(body), fields
+        except Exception:  # noqa: BLE001
+            return text, {}
 
     def board_first(self, c: dict, text: str) -> tuple[str, dict]:
         """s6 (the owner, 2026-11-21: "I want the update button so I can do manual update for the roll out, the next run
@@ -1439,6 +1518,9 @@ class Runs:
         if not self.claude:
             self.store.update(path, {"status": "failed", "error": NO_CLI})
             return f"{c['id']}: no claude CLI"
+        held = self._server_wait(c)
+        if held is not None:
+            return held or None
         waits = self._resources_wait(c, c["folder"])
         if waits is not None:
             return waits or None
@@ -1447,7 +1529,8 @@ class Runs:
         keep = not c.get("noSession")
         prompt, kb = self.kb_first(c, prompt)
         prompt, bu = self.board_first(c, prompt)
-        kb = {**kb, **bu}
+        prompt, pm = self.map_first(c, prompt)
+        kb = {**kb, **bu, **pm}
         cmd = start_command(self.claude, prompt, sid, mode, model, effort, keep)
         if c.get("besideSettings"):  # a big job's part (bigjob.py): the write guard on the files of the parts beside it
             cmd += ["--settings", str(c["besideSettings"])]
@@ -1563,6 +1646,9 @@ class Runs:
                 self._answer_back(c, {"waitReason": "round"})
                 return f"{c['id']}: plan {c.get('planId')} round is over, the message waits"
             return None
+        held = self._server_wait(c)
+        if held is not None:
+            return held or None
         waits = self._resources_wait(c, cwd)
         if waits is not None:
             return waits or None
@@ -1811,8 +1897,10 @@ class Runs:
         parts = ((self.store.get(f"planVersions/{plan_id}_v{plan.get('current', 0)}") or {}).get("parts") if plan else None)
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
-        kb = {**kb, **bu}
-        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts)
+        text, pm = self.map_first(c, text, sid)  # a free session keeps its project map across a handoff
+        kb = {**kb, **bu, **pm}
+        logs, skills = handoff_hints(path, cwd)
+        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts, feedback=logs, skills=skills)
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         step = str(c.get("stepId") or "")[:20]

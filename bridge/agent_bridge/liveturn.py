@@ -23,6 +23,7 @@ A bridge restart loses stdin: the adopted process can't take messages; they wait
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -35,6 +36,47 @@ LIVE_FLAGS = ["--input-format", "stream-json"]
 def user_line(text: str) -> bytes:
     """One stream-json user message."""
     return (json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n").encode("utf-8")
+
+
+def rest_of_turn(stream: Path, out: Path, start: int = 0) -> bool:
+    """Fix E (the owner, 2026-12-22: "do fix E and push it"): after a bridge restart, appends to a row's .out the
+    lines of its turn the copier thread had not copied yet, up to its result line. True when the result line is
+    there, so the row finishes from its .out; False changes nothing. Cause, measured on the 8 runs lost in 30 days:
+    the turn ended in the seconds between the old bridge's stop and the new one's start (stdin closed, so claude
+    finished and left), its result sat in <first run>.stream and only the half-copied .out was read.
+    start: the stream position where this row's turn began (streamFrom of a fed row; 0 for the first row)."""
+    try:
+        data = stream.read_bytes()
+        have = out.read_bytes() if out.is_file() else b""
+    except OSError:
+        return False
+    pos = start + len(have)
+    if pos > len(data) or (pos and data[pos - 1:pos] != b"\n"):  # the sizes do not line up: find the last copied line
+        last = have.rstrip(b"\r\n").rsplit(b"\n", 1)[-1].strip()
+        at = data.find(last, start) if last else -1
+        if at < 0:
+            return False
+        end = data.find(b"\n", at)
+        pos = len(data) if end < 0 else end + 1
+    lines = []
+    for line in data[pos:].split(b"\n"):
+        if not line.strip():
+            continue
+        lines.append(line + b"\n")
+        try:
+            d = json.loads(line)
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(d, dict) and d.get("type") == "result":
+            with open(out, "ab") as f:
+                f.write(b"".join(lines))
+            try:  # the .out's time is when claude wrote the result (run_cost ends its window there), not the restart
+                at = stream.stat().st_mtime
+                os.utime(out, (at, at))
+            except OSError:
+                pass
+            return True
+    return False
 
 
 class Live:

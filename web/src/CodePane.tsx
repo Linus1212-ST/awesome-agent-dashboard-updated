@@ -4,7 +4,7 @@
 // here: the rows under the box are the possible targets, the marked row is the target, Up and Down change it, "@word"
 // narrows the rows, and one line under the box says in words what Enter will do before it is pressed.
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CODES, HELP_KEYS, PAST_MAX, atKey, byAt, fzf, ghost as ghostOf, keepFolder, lastFolder, newestPast, optionPick, parse, pastId } from "./codes";
+import { CODES, HELP_KEYS, PAST_MAX, atKey, byAt, fzf, ghost as ghostOf, keepFolder, lastFolder, newestPast, optionPick, hashPicks, parse, pastId } from "./codes";
 import {
   batchOf, localRun, saveCodePast, saveDraft, sendMessage, startRun, useCodePast, useCodePlans, useCodeProjects, useCodeSessions,
   useProjectSettings, useRunPrefs, type InboxItem, type Plan, type Run, type Session,
@@ -62,7 +62,7 @@ export const CodePane = forwardRef<CodeHandle, {
   const bridges = useBridges();
   const prefs = useRunPrefs();
   const projectSettings = useProjectSettings();
-  const projects = useCodeProjects(need === "o" || need === "p");
+  const projects = useCodeProjects(need === "o" || need === "p" || need === "r");
   const plans = useCodePlans(need === "o");
   const newest = useCodeSessions(need === "o" || need === "s", 50);
   const [mark, setMark] = useState<{ key: string; id: string } | null>(null);
@@ -177,15 +177,22 @@ export const CodePane = forwardRef<CodeHandle, {
       const named = byAt(ordered, p.at ?? "", (f) => [folderShort(f), lastPart(f.path)]);
       const rows: Row[] = named.map(({ row: f, hit }) => ({ id: `f-${f.path}`, label: folderShort(f), sub: f.path, dim: !hit, tag: f.path === lf ? "last used" : undefined, fill: `/${p.code} @${atKey(folderShort(f))} ${p.rest}` }));
       const withRun = `${t.box} · ${shortModel(t.model)}${t.effort ? ` · ${t.effort}` : ""}${personal ? " · personal" : ""}`;
+      // /r #project: the projects the new free session asks (codes.ts hashPicks); /p keeps its # as prompt text
+      const ask = plan || local ? { ids: [] as string[], unknown: [] as string[], rest: p.rest } : hashPicks(p.rest, projects ?? []);
+      const askNames = ask.ids.map((id) => projects?.find((x) => x.id === id)?.name ?? id);
+      const askSay = ask.unknown.length ? ` · no project named #${ask.unknown[0]}` : askNames.length ? ` · asks ${askNames.join(", ")}` : "";
       return {
-        key: `${p.code}|${p.at ?? ""}`, rows, start: named[0]?.hit ? 0 : -1, pick: false,
+        key: `${p.code}|${p.at ?? ""}`, rows, start: named[0]?.hit ? 0 : -1, pick: false, reading: !plan && !local && /^\s*#/.test(p.rest) && projects === null,
         say: (row) => t.why ? { text: `cannot start: ${t.why}`, bad: true }
           : local ? { text: `starts a local model run · ${withRun}`, preview: `Local model run · ${withRun}` }
           : !row ? { text: p.at ? `no work folder named @${p.at} on ${t.box}` : `no work folder on ${t.box}`, bad: true }
-          : { text: `starts a ${what} in ${row.label} · ${withRun}`, preview: `Starts a ${what} · ${withRun}\n\nFolder: \`${row.sub}\`` + (p.rest.trim() ? `\n\nPrompt:\n\n${p.rest.trim()}` : "") },
+          : { text: `starts a ${what} in ${row.label} · ${withRun}${askSay}`, bad: !!ask.unknown.length,
+              preview: `Starts a ${what} · ${withRun}\n\nFolder: \`${row.sub}\`` + (askNames.length ? `\n\nAsks projects: ${askNames.join(", ")}` : "") + (ask.rest.trim() ? `\n\nPrompt:\n\n${ask.rest.trim()}` : "") },
         enter: async (row) => {
-          const prompt = p.rest.trim();
+          const prompt = ask.rest.trim();
           if (t.why) return { error: t.why };
+          if (!plan && !local && /^\s*#/.test(p.rest) && projects === null) return { error: "Reading the projects; press Enter again." };
+          if (ask.unknown.length) return { error: `No project named #${ask.unknown[0]}.` };
           if (!prompt) return { error: `Write the prompt after /${p.code}.` };
           if (local) {
             await localRun(t.box, t.model, prompt, [], t.server, t.effort, personal);
@@ -195,9 +202,9 @@ export const CodePane = forwardRef<CodeHandle, {
           if (!row) return { error: p.at ? `No work folder named @${p.at} on ${t.box}.` : `No work folder on ${t.box}.` };
           const path = row.id.slice(2);
           await startRun(t.box, path, plan ? planPrompt(prompt) : prompt, { model: t.model, effort: t.effort }, true, personal,
-            plan && projects?.length ? { project: defaultOf(projectSettings, projects) } : undefined);
+            plan && projects?.length ? { project: defaultOf(projectSettings, projects) } : ask.ids.length ? { askProjects: ask.ids } : undefined);
           keepFolder(path);
-          save(`/${p.code} @${atKey(row.label)} ${prompt}`, `${what} in ${row.label}`);
+          save(`/${p.code} @${atKey(row.label)} ${ask.ids.map((id) => `#${id} `).join("")}${prompt}`, `${what} in ${row.label}`);
           return { note: `Started a ${what} in ${row.label}`, open: ctx.openRuns };
         },
       };

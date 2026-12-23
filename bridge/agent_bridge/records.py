@@ -24,7 +24,9 @@ import hashlib
 import json
 import math
 import re
+import threading
 import time
+from array import array
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -44,6 +46,10 @@ FAMILY = 2    # at most this many parts of one family (a record and the parts li
 #               run gets only the 1 or 2 best-matching children, plus 'see rule:34'")
 RULES_MD = Path.home() / ".claude" / "RULES-FULL.md"  # the full text of every owner rule (the owner, 2026-12-10: "read
 #               from RULES-FULL.md"); CLAUDE.md holds one-line copies, so its last sections swallowed the one-liners
+PLAN_GIVE = 3  # at most this many of a plan's records with no step go into one run, the ones closest to its message; the
+#               rest of GIVE is for the message's own matches (the owner, 2026-12-22: "build and push"). Measured that day:
+#               12 plans held more than 6 such records, so their runs got the same six each time (plan b903c5db: 116 of
+#               184 runs got one of two fixed sixes)
 WORDS_ONLY = "words only (Ollama did not answer)"
 PAGE = 500  # the data API's most per read (dataapi.py MAX_LIMIT)
 
@@ -81,6 +87,66 @@ def ollama_embed(texts: list[str], kind: str = "document", timeout: float = 120)
     return [unit(v) for v in out["embeddings"]]
 
 
+# The bridge's own wrapper around an owner's answer (inbox.py _answer_text, parent_note; deliver.py): fixed text the
+# session needs, the search does not. Measured 2026-12-22 on 115 wrapped prompts: with it 63 got a generic record
+# (dec:557, dec:552, rule:22), without it 7. The card's title, the choice and the note stay: they are the question.
+_WRAP = [re.compile(p, re.S) for p in (
+    r"The owner answered \d+ items; all their answers come together in this message\.",
+    r"The owner answered (?:your (?:question|result|suggestion))?",
+    r"on the dashboard\.",
+    r"Parent review: \w+\. When you post the outcome, update this review with inbox_result\(edit_of=\"\w+\", \.\.\.\); "
+    r"never post a second one for it\. new=true only for separate work\.",
+    r"Parent reviews: [\w, ]+\. When you post an outcome, update its own review with inbox_result\(edit_of=<that id>, "
+    r"\.\.\.\); never post a second one for it\. new=true only for separate work\.")]
+
+
+def query_of(text: str) -> str:
+    """The text a run is searched by: its message without the bridge's wrapper sentences. The session still gets the
+    whole message; a message that is only wrapper is searched as it is."""
+    out = text or ""
+    for rx in _WRAP:
+        out = rx.sub(" ", out)
+    return " ".join(out.split()) or (text or "")
+
+
+def vec_text(text: str, words_: str = "") -> str:
+    """What the search vector is made from: the owner's words, then the record's text. Measured 2026-12-22 on 400
+    records: the owner's own sentence found its record first in 80% with the text alone, 96% with the words in."""
+    return (words_.strip() + "\n" + text) if (words_ or "").strip() else text
+
+
+# The record vectors, kept in memory (the owner, 2026-12-22, review a35f6191 v6, on the 4 s start wait: "A. Build it,
+# measure, report before a push"). Measured on 1,810 records: every run decoded every vector document from the
+# database again, 2.2 s of the 2.97 s KB step. A long-lived process (the bridge) now decodes a vector document once and
+# again only when it was written since: each read compares the documents' write time and size (LocalStore.stamps, no
+# decoding), so a vector another process wrote (a session's record_add) is seen at the next read. Vectors are kept as
+# arrays of doubles (the same numbers as the stored lists). A store with no stamps (another box's data API, a test
+# fake) is read as before.
+_VECS: dict[str, dict[str, tuple[tuple[float, int], "array", "array | None"]]] = {}
+_VECS_LOCK = threading.Lock()
+
+
+def cached_vecs(store) -> dict[str, tuple] | None:
+    """{record id: (v, w or None)} from memory, brought up to date first; None for a store that cannot be stamped."""
+    if not hasattr(store, "stamps") or not hasattr(store, "some"):
+        return None
+    with _VECS_LOCK:
+        kept = _VECS.setdefault(str(getattr(store, "path", id(store))), {})
+        now = store.stamps("recordVecs")
+        for gone in [i for i in kept if i not in now]:
+            del kept[gone]
+        moved = [i for i, s in now.items() if i not in kept or kept[i][0] != s]
+        if moved:
+            docs = store.some("recordVecs", moved)
+            for i in moved:
+                d = docs.get(i) or {}
+                if d.get("v"):
+                    kept[i] = (now[i], array("d", d["v"]), array("d", d["w"]) if d.get("w") else None)
+                else:
+                    kept.pop(i, None)
+        return {i: (v, w) for i, (_, v, w) in kept.items()}
+
+
 class Refused(ValueError):
     """A write the KB refuses: the message says why and names the record ids."""
 
@@ -102,6 +168,8 @@ class Records:
     def _every(self, coll: str, filters=None, order: str = "n") -> list[dict]:
         """Every document, in pages of PAGE: a read through another box's data API returns at most 500
         (dataapi.py MAX_LIMIT), so one find would cut the records short there."""
+        if hasattr(self.store, "stamps"):  # the local database has no cap: one read (each page decoded every document again)
+            return self.store.find(coll, filters, order, False, 0, with_id=True)
         out, after = [], None
         while True:
             got = self.store.find(coll, filters, order, False, PAGE, *([after] if after else []), with_id=True)
@@ -117,8 +185,13 @@ class Records:
             rows = [r for r in rows if of_record(r) == self.project]
         return sorted(({k: v for k, v in r.items() if k != "__id"} for r in rows), key=lambda r: (r["type"], r["n"]))
 
-    def _vecs(self) -> dict[str, list[float]]:
-        return {d["__id"]: d["v"] for d in self._every("recordVecs", order="hash") if d.get("v")}
+    def _vecs(self, search: bool = False) -> dict[str, list[float]]:
+        """v: the vector of the record's text (the same-fact line DUP was measured on it). search: the vector of the
+        owner's words + text (w) where the record has one, else v."""
+        kept = cached_vecs(self.store)
+        if kept is not None:
+            return {i: (w if search and w is not None else v) for i, (v, w) in kept.items()}
+        return {d["__id"]:(d.get("w") if search and d.get("w") else d["v"]) for d in self._every("recordVecs", order="hash") if d.get("v")}
 
     def search(self, about: str, type_: str = "", k: int = 10, status: str = "", only: list[dict] | None = None) -> dict:
         """Records ranked by meaning (cosine of the embedded text) and by words (the share of the query's words the
@@ -133,7 +206,7 @@ class Records:
         how, sims = "meaning+words", {}
         try:
             q = self.embed([about[:2000]], "query")[0]
-            vecs = self._vecs()
+            vecs = self._vecs(search=True)
             sims = {r["id"]: dot(q, vecs[r["id"]]) for r in rows if r["id"] in vecs}
         except OSError:
             how = WORDS_ONLY
@@ -166,11 +239,21 @@ class Records:
             n += 1
         return f"{type_}:{n}"
 
-    def _vec(self, rid: str, text: str) -> None:
+    def _vec(self, rid: str, text: str, words_: str = "") -> None:
         try:
-            self.store.put_many({f"recordVecs/{rid}": {"v": self.embed([text], "document")[0], "hash": key_of(text)}}, log=False)
+            self.store.put_many({f"recordVecs/{rid}": self._vec_docs([{"text": text, "words": words_}])[0]}, log=False)
         except OSError:
             pass  # embedded later by reindex(); search falls back to words for it
+
+    def _vec_docs(self, part: list[dict]) -> list[dict]:
+        """The stored vectors of records: v and hash of the text; w and whash of the owner's words + text, only for a
+        record that has words."""
+        vs = self.embed([r["text"] for r in part], "document")
+        has = [i for i, r in enumerate(part) if (r.get("words") or "").strip()]
+        ws = dict(zip(has, self.embed([vec_text(part[i]["text"], part[i]["words"]) for i in has], "document"))) if has else {}
+        return [{"v": v, "hash": key_of(r["text"]),
+                 **({"w": ws[i], "whash": key_of(vec_text(r["text"], r["words"]))} if i in ws else {})}
+                for i, (r, v) in enumerate(zip(part, vs))]
 
     def add(self, type_: str, text: str, *, words_: str = "", why: str = "", outcome: str = "", source: str = "",
             area: str = "", plan: str = "", step: str = "", files: list[str] | None = None, supersedes: list[str] | None = None,
@@ -218,7 +301,7 @@ class Records:
         if duplicate_of:
             doc["status"] = "duplicate"
         self.store.put_many({f"records/{rid}": doc})
-        self._vec(rid, text)
+        self._vec(rid, text, words_)
         if duplicate_of:
             old = self.get(duplicate_of)
             self.store.update(f"records/{duplicate_of}", {"links": {**old["links"], "duplicates": old["links"].get("duplicates", []) + [rid]},
@@ -261,8 +344,8 @@ class Records:
         if outcome:
             fields.update(status=outcome, why=why or r.get("why", ""))
         self.store.update(f"records/{rid}", fields)
-        if text != r["text"]:
-            self._vec(rid, text)
+        if text != r["text"] or fields["words"] != r.get("words", ""):
+            self._vec(rid, text, fields["words"])
         return n
 
     def link(self, rid: str, plan: str = "", step: str = "", files: list[str] | None = None, parent: str = "") -> None:
@@ -283,12 +366,12 @@ class Records:
 
     def reindex(self) -> int:
         """Embeds every record whose vector is missing or older than its text. Returns how many."""
-        have = {d["__id"]: d.get("hash") for d in self._every("recordVecs", order="hash")}
-        todo = [r for r in self.all() if have.get(r["id"]) != key_of(r["text"])]
+        have = {d["__id"]: (d.get("hash"), d.get("whash")) for d in self._every("recordVecs", order="hash")}
+        want = lambda r: (key_of(r["text"]), key_of(vec_text(r["text"], r["words"])) if (r.get("words") or "").strip() else None)
+        todo = [r for r in self.all() if have.get(r["id"]) != want(r)]
         for i in range(0, len(todo), 32):
             part = todo[i:i + 32]
-            vecs = self.embed([r["text"] for r in part], "document")
-            self.store.put_many({f"recordVecs/{r['id']}": {"v": v, "hash": key_of(r["text"])} for r, v in zip(part, vecs)}, log=False)
+            self.store.put_many({f"recordVecs/{r['id']}": d for r, d in zip(part, self._vec_docs(part))}, log=False)
         return len(todo)
 
     # -- KB first: the gate on every run ----------------------------------------------------------------------------
@@ -298,11 +381,18 @@ class Records:
         from .projects import default_project, of_plan, of_record
         scope = of_plan(self.store, plan) if plan else (self.project or default_project(self.store))
         rows = [r for r in self.all() if r.get("status") not in ("duplicate", "superseded") and of_record(r) == scope]
-        pinned = [r for r in rows if plan and r.get("plan") == plan and (not r.get("step") or r.get("step") == step)]
-        got = self.search(text, k=GIVE * 3, only=[r for r in rows if r not in pinned])
-        strong = [r for r in got["results"] if r.get("meaning") is not None and r["meaning"] >= MATCH]
+        mine = [r for r in rows if plan and r.get("plan") == plan]
+        own = [r for r in mine if step and r.get("step") == step]  # the step's own records: all of them, first
+        loose = {r["id"] for r in mine if not r.get("step")}       # the plan's records with no step
+        got = self.search(query_of(text), k=len(rows), only=rows)
+        if len(loose) > PLAN_GIVE:                                  # the ones closest to this message
+            loose = set([r["id"] for r in got["results"] if r["id"] in loose][:PLAN_GIVE])
+        pinned = own + [r for r in mine if r["id"] in loose]
+        taken = {r["id"] for r in pinned}
+        rest = [r for r in got["results"] if r["id"] not in taken and not (plan and r.get("plan") == plan and not r.get("step"))][:GIVE * 3]
+        strong = [r for r in rest if r.get("meaning") is not None and r["meaning"] >= MATCH]
         if got["how"] == WORDS_ONLY:
-            strong = [r for r in got["results"] if r.get("wordShare", 0) >= 0.5]
+            strong = [r for r in rest if r.get("wordShare", 0) >= 0.5]
         give = families(pinned + strong, rows)[:GIVE]
         if not give:
             return {"ids": [], "how": got["how"], "block": ""}
@@ -357,7 +447,7 @@ class Records:
                     "versions": (r.get("versions") or []) + [{"v": n, "text": text, "words": ow, "at": at, "by": "CLAUDE.md",
                                                              "note": "section edited in CLAUDE.md"}],
                     "text": text, "title": head, "words": ow, "updatedAt": at})
-                self._vec(r["id"], text)
+                self._vec(r["id"], text, ow)
                 out["changed"].append(r["id"])
             out["versions"][r["id"]] = len(r.get("versions") or []) + (1 if r["text"] != text else 0)
         return out
@@ -590,8 +680,15 @@ def _cells(line: str) -> list[str]:
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
+_BULLET = re.compile(r"^- (\d{4}-\d{2}-\d{2}), the owner((?: \(.*?\))?): (.+)$")
+_MEANS = re.compile(r"\s(?:Meaning|Means|What it means): ")
+_QUOTED = re.compile(r'"([^"]{12,})"')
+
+
 def feedback_rows(path: Path) -> list[dict]:
-    """The rows of an owner feedback log, any of the three forms on this PC:
+    """The rows of an owner feedback log, any of the forms on this PC (the fourth, a bullet '- YYYY-MM-DD, the owner
+    (where): "..." Meaning: ...', is the form of the logs since 2026-11; measured 2026-12-22: the dashboard log held 565
+    such rows and 89 of the older paragraph form, and only the 89 were read):
     a table | Date | Owner's words | Good/bad | What it means |; dated "## YYYY-MM-DD" headings over a table
     | Owner's words | Good/bad | What it means |; or paragraphs "YYYY-MM-DD, the owner: "..." / What it means: ...".
     Each: {date, words, kind, means, line}."""
@@ -609,6 +706,21 @@ def feedback_rows(path: Path) -> list[dict]:
             elif day and len(c) >= 3 and c[0] not in ("Owner's words", "Date"):
                 out.append({"date": day, "words": c[0], "kind": c[1], "means": " | ".join(c[2:]), "line": i})
             continue
+        b = _BULLET.match(line)
+        if b:
+            rest, means = b.group(3).strip(), ""
+            cut = _MEANS.search(rest)
+            if cut:
+                rest, means = rest[:cut.start()].strip(), rest[cut.end():].strip()
+            else:
+                for nxt in lines[i:i + 3]:
+                    m = re.match(r"^\s+(?:Meaning|Means|What it means): (.+)$", nxt)
+                    if m:
+                        means = m.group(1).strip()
+                        break
+            out.append({"date": b.group(1), "words": ((b.group(2) or "").strip() + " " + rest).strip(), "kind": "feedback",
+                        "means": means, "line": i, "bullet": True})
+            continue
         p = re.match(r"^(\d{4}-\d{2}-\d{2}), the owner: (.+)$", line)
         if p:
             means = ""
@@ -619,21 +731,83 @@ def feedback_rows(path: Path) -> list[dict]:
     return out
 
 
-def import_feedback(rec: Records, path: Path, area: str) -> tuple[int, int]:
+def import_feedback(rec: Records, path: Path, area: str, project: str = "", same: list | None = None, dry: bool = False) -> tuple[int, int]:
     """Each row is a decision record (dec): the owner's words word for word, the kind and meaning as written. Rows
-    already imported (same file and words) are skipped. (made, skipped)."""
+    already imported (same file and words) are skipped; so is a bullet row whose first quoted sentence stands, with its
+    date, in a record stored before this import began (a session wrote that row into the KB by hand): same collects
+    [line, the record it matched]. dry: counts only, nothing is written. (made, skipped)."""
     made = skipped = 0
-    have = {r.get("importKey") for r in rec.all("dec")}
+    before = [r for r in rec.all() if r.get("status") != "duplicate"]
+    have = {r.get("importKey") for r in before if r["type"] == "dec"}
+    by_date: dict[str, list[tuple[str, str]]] = {}
+    for r in before:
+        blob = r.get("text", "") + " " + r.get("words", "")
+        for d in set(re.findall(r"\d{4}-\d{2}-\d{2}", blob[:400])) | ({r["date"]} if r.get("date") else set()):
+            by_date.setdefault(d, []).append((r["id"], blob))
     for row in feedback_rows(path):
         k = key_of(str(path), row["words"], row["date"])
         if k in have:
             skipped += 1
             continue
+        q = _QUOTED.search(row["words"]) if row.get("bullet") else None
+        hit = next((rid for rid, blob in by_date.get(row["date"], []) if q.group(1) in blob), None) if q else None
+        if hit:
+            skipped += 1
+            if same is not None:
+                same.append([row["line"], hit])
+            continue
+        if dry:
+            made += 1
+            continue
         rec.add("dec", row["means"] or row["words"], words_=f"({row['date']}) {row['words']}", source=f"{path}:{row['line']}",
-                area=area, check=False, extra={"importKey": k, "kind": row["kind"], "date": row["date"]})
+                area=area, check=False, extra={"importKey": k, "kind": row["kind"], "date": row["date"],
+                                              **({"project": project} if project else {})})
         have.add(k)
         made += 1
     return made, skipped
+
+
+_IMPORT_LOCK = __import__("threading").Lock()
+
+
+def import_new_rows(rec: Records, state_file: Path | None = None, dry: bool = False) -> dict:
+    """The new rows of every feedback log the KB already holds rows of (the owner, 2026-12-22, on "Importer reads the
+    bullet log format, and runs after each new log row": "build and push"). Called before each run (runs.py kb_first):
+    a log whose size and time did not change since its last import is not read. A row goes to the area and project
+    most of that log's records have. {log: [made, skipped]} for the logs read."""
+    import collections
+    import json
+
+    from .config import data_dir
+
+    f = state_file or data_dir() / "kb-import.json"
+    with _IMPORT_LOCK:
+        try:
+            seen = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            seen = {}
+        logs: dict[str, list[dict]] = {}
+        for r in rec.all("dec"):
+            src = re.sub(r":\d+$", "", r.get("source") or "")
+            if r.get("importKey") and src.lower().endswith(".md"):
+                logs.setdefault(src, []).append(r)
+        out = {}
+        for src, rs in logs.items():
+            try:
+                st = Path(src).stat()
+            except OSError:
+                continue
+            mark = [st.st_size, int(st.st_mtime)]
+            if seen.get(src) == mark:
+                continue
+            top = lambda key: collections.Counter(r.get(key) or "" for r in rs).most_common(1)[0][0]
+            out[src] = list(import_feedback(rec, Path(src), top("area") or "general", top("project"), dry=dry))
+            if not dry:
+                seen[src] = mark
+        if out and not dry:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(seen, indent=1), encoding="utf-8")
+        return out
 
 
 def import_lessons(rec: Records, store) -> tuple[int, int]:

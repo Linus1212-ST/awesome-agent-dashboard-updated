@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODES, atKey, atScore, byAt, fzf, ghost, ghostWord, isCode, newestPast, optionPick, parse, pastId, type Past } from "../web/src/codes";
+import { CODES, atKey, atScore, byAt, fzf, ghost, ghostWord, isCode, newestPast, optionPick, hashPicks, parse, pastId, type Past } from "../web/src/codes";
 import { left, limitFacts, limitRows, tone } from "../web/src/limits";
 
 // Codes in the Ctrl + Space box (the owner's idea, 2026-12-21): "/r <prompt> can direct start a new session with the
@@ -152,5 +152,21 @@ describe("/u plan limits", () => {
     expect(f).toContain("green under 50% used");
     expect(limitFacts([{ box: "Linux", error: "off" }], when)).toBe("");
     expect(left("2026-12-21T16:00:00Z", now)).toBe("reset passed");
+  });
+});
+
+describe("/r #project: the projects a free session asks", () => {
+  const projects = [{ id: "choinao", name: "ChoiNao" }, { id: "ph-th-tactics", name: "Phế Thổ Tactics" }, { id: "kai", name: "core" }];
+  it("the #words before the prompt name projects by id or name, once each, in order", () => {
+    expect(hashPicks("#choinao #ph-th report what is open", projects)).toEqual({ ids: ["choinao", "ph-th-tactics"], unknown: [], rest: "report what is open" });
+    expect(hashPicks("#core #kai #Phế_Thổ_Tactics go", projects)).toEqual({ ids: ["kai", "ph-th-tactics"], unknown: [], rest: "go" });
+  });
+  it("no # at the start leaves the prompt as it is; a # later is prompt text", () => {
+    expect(hashPicks("fix issue #12 in choinao", projects)).toEqual({ ids: [], unknown: [], rest: "fix issue #12 in choinao" });
+    expect(hashPicks("#choinao fix issue #12", projects)).toEqual({ ids: ["choinao"], unknown: [], rest: "fix issue #12" });
+  });
+  it("a #word that names no project is told, never dropped", () => {
+    expect(hashPicks("#nope #choinao go", projects)).toEqual({ ids: ["choinao"], unknown: ["nope"], rest: "go" });
+    expect(hashPicks("#choinao", projects)).toEqual({ ids: ["choinao"], unknown: [], rest: "" });
   });
 });

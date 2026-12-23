@@ -20,6 +20,7 @@ import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { useProjects, useProjectSettings } from "./data";
 import { defaultOf } from "./projectData";
+import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
@@ -70,7 +71,7 @@ export const scoreText = (x: LocalModel) =>
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
 // personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
-export function StartForm({ plan = false, personal = false }: { machines?: Machine[]; plan?: boolean; personal?: boolean }) {
+export function StartForm({ plan = false, personal = false, project: preset = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
@@ -84,9 +85,16 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
   // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
   // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
   const projects = useProjects(), projectSettings = useProjectSettings();
-  const [pickedProject, setPickedProject] = useState("");
+  // preset: opened by Start here on the Projects page (the owner, 2026-12-22, fix B): the start carries that project,
+  // a session's too, so its first run reads that project's KB and the Projects page counts it there
+  const [pickedProject, setPickedProject] = useState(preset);
   const fallbackProject = defaultOf(projectSettings, projects ?? []);
   const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
+  // way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r", "this default collapsed"): the projects
+  // a free session asks; the row is folded on every open and shows only on a free start (no plan, no Start here)
+  const [ask, setAsk] = useState<string[]>([]);
+  const canAsk = !plan && !local && !preset && !!projects?.length;
+  const asked = canAsk ? ask.filter((id) => projects!.some((p) => p.id === id)) : [];
 
   async function start() {
     if (t.why) return setError(t.why);
@@ -96,9 +104,10 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
-        plan && projects?.length ? { project } : undefined);
+        (plan || preset) && projects?.length ? { project } : asked.length ? { askProjects: asked } : undefined);
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
+      setAsk([]);
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
     }
@@ -119,13 +128,14 @@ export function StartForm({ plan = false, personal = false }: { machines?: Machi
         </select>
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
-      {plan && !!projects?.length && (
+      {(plan || (!!preset && !local)) && !!projects?.length && (
         <label className="small start-project" data-mark="project">Project{" "}
-          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label="The plan's project">
+          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === fallbackProject ? " (default)" : ""}</option>)}
           </select>
         </label>
       )}
+      {canAsk && <AskProjects projects={projects!} picked={asked} onChange={setAsk} />}
       {local && t.box && <FilePicker key={t.box} machine={t.box} picked={files} onChange={setFiles} />}
       {!plan && !local && (
         <label className="small keep-session">
@@ -322,6 +332,7 @@ const WAIT_LABEL: Record<string, string> = {
   copy: "its folder copy is being made",
   steps: "waiting: it touches a running step's work, it goes when that step ends",
   heavy: "waiting: a heavy step runs alone",
+  server: "waiting: this box is slow to start the inbox server, the retry goes when it starts fast again",
 };
 
 // What the wait rule saw on the last "Check now" (the owner's choice, 2026-11-02: "do both").
@@ -705,6 +716,7 @@ function Headline({ r }: { r: Run }) {
   return (
     <span className={stale ? "headline stale" : "headline"} data-headline={stale ? "stale" : "fresh"}>
       <b>Now</b> {h.now}{h.next && <> · <b>Next</b> {h.next}</>}
+      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
       <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>

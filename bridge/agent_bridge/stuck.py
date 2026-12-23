@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .redact import redact
 from . import orders
+from .autohead import at_step
 from .track import EVERY as track_every, Track
 
 DEFAULT_MINUTES = 5
@@ -110,8 +111,13 @@ class Watchdog:
             calls.read(now)
             if calls.track.dirty:
                 calls.track.dirty = False
-                r.store.put_many({f"runTracks/{cid}": calls.track.row(cid, r.store.get(f"commands/{cid}") or {})})
+                c = r.store.get(f"commands/{cid}") or {}
+                row = calls.track.row(cid, c)
+                r.store.put_many({f"runTracks/{cid}": row})
                 self.tracked.add(cid)
+                h = at_step(c, row, now) if c else None  # D: the headline follows each new step (autohead.py)
+                if h:
+                    r.store.update(f"commands/{cid}", {"headline": h})
         for cid in [c for c in self.tracked if c not in r.procs]:
             self.tracked.discard(cid)
             # the last track.KEEP lines stay with the run for the replay (the owner, 2026-12-09, review 9d9e4e5d:
