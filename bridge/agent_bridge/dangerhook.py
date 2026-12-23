@@ -81,7 +81,8 @@ _DOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", 
 # A write over a file that holds data, found by cmdcheck.py on the disk. On 14 days of the owner's real commands
 # every such write would ask on 1,845 of 12,377 (15%), 1,061 of them only in K:/tmp. The owner picked its range
 # (2026-12-23, question b1d470b797f64730b10c: "A. Ask outside scratch only"): it asks, except when the file is
-# inside a scratch folder, K:/tmp or the temp folder.
+# inside a scratch folder, K:/tmp or the temp folder. A Python write whose path is made at run time asks too
+# (2026-12-23, question dff0c87f357e4c8c9cb0: "A. Ask when the path is not known"), with its own reason.
 OVERWRITE_ASKS = True
 
 

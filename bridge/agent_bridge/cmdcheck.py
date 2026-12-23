@@ -130,7 +130,8 @@ def _literal(node) -> str | None:
     return None
 
 
-def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", cwd: str = "") -> None:
+def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", cwd: str = "",
+                argv: list | None = None, file: str | None = None) -> None:
     try:
         tree = ast.parse(code)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
@@ -151,6 +152,7 @@ def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", c
             elif isinstance(n.value, ast.Name) and n.value.id in names:
                 names[n.targets[0].id] = names[n.value.id]
     consts = _py_consts(tree)
+    consts.argv, consts.file = argv, file
     for n in ast.walk(tree):
         if not isinstance(n, ast.Call):
             continue
@@ -194,9 +196,13 @@ def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", c
 # or Python would (quotes off, variables of the same command filled, the folder followed through cd) and the call asks
 # only when that file is there now and is not empty, when the hook turns the look on (its OVERWRITE_ASKS) and the file
 # is outside the hook's scratch folders (the owner, 2026-12-23: "A. Ask outside scratch only"); what is found is
-# counted in `hits` either way. A target that cannot be known before the run (a variable with no
-# value, a glob, a computed path) is not asked; it is counted in `unknown` so a measure can say how many there are.
+# counted in `hits` either way. A target that cannot be known before the run (a shell variable with
+# no value, a glob, a Python value read from a file, another module or a function's argument) is not asked; it is counted in `unknown` so a measure can say how many there are.
 OVER = "overwrites a file"
+# A Python write whose path no reader can know before the run (a value of another module, a file read at run time, a
+# function's argument) asks with this reason (the owner, 2026-12-23, question dff0c87f357e4c8c9cb0: "A. Ask when
+# the path is not known"): the gate cannot tell whether a file with data is there, or whether it is in scratch.
+BLIND = "writes a file at a path made at run time"
 unknown: list[str] = []
 hits: list[tuple[str, str]] = []  # (how, full path) of each write over a file of the last parse; for measures only
 asks = [False]  # whether such a write asks: the hook's OVERWRITE_ASKS, set by parse_check for its parse
@@ -352,51 +358,137 @@ PY_PLACE = {("os", "replace"), ("os", "rename"), ("shutil", "move"), ("shutil", 
 PY_PATH = {("pathlib", "Path"), ("pathlib", "PurePath"), ("pathlib", "WindowsPath"), ("pathlib", "PosixPath")}
 
 
-def _py_consts(tree) -> dict:
-    """Names the code gives one value, once: out = "K:/tmp/a.json" then open(out, "w") is a known target."""
-    one, many = {}, set()
+class _Consts(dict):
+    """A name the code gives one value -> that value's node. multi: a name given a few values (several plain
+    assignments, or a for loop over a written list) -> those nodes. argv, file: the script's arguments and its own
+    path, when the command shows them."""
+    multi: dict = {}
+    argv: list | None = None
+    file: str | None = None
+
+
+MAX_PATHS = 8  # the most values one target is followed through
+
+
+def _py_consts(tree) -> _Consts:
+    """What the code alone says a name holds: out = "K:/tmp/a.json" then open(out, "w") is a known target; so is
+    each value of a name written two or three times, and each item of for name in ("a.json", "b.json")."""
+    vals: dict[str, list] = {}
+    bad: set[str] = set()
     for n in ast.walk(tree):
         targets = []
         if isinstance(n, ast.Assign):
+            if len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+                vals.setdefault(n.targets[0].id, []).append(n.value)
+                continue
             targets = list(n.targets)
-        elif isinstance(n, (ast.AugAssign, ast.AnnAssign, ast.For, ast.AsyncFor, ast.NamedExpr, ast.comprehension)):
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            if isinstance(n.target, ast.Name) and isinstance(n.iter, (ast.Tuple, ast.List)) and n.iter.elts:
+                vals.setdefault(n.target.id, []).extend(n.iter.elts)
+                continue
+            targets = [n.target]
+        elif isinstance(n, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
             targets = [n.target]
         elif isinstance(n, ast.arg):
-            many.add(n.arg)
-            one.pop(n.arg, None)
+            bad.add(n.arg)
         elif isinstance(n, ast.withitem) and n.optional_vars is not None:
             targets = [n.optional_vars]
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            bad.update(n.names)
         for t in targets:
             for nm in ast.walk(t):
-                if not isinstance(nm, ast.Name):
-                    continue
-                if nm.id in one or nm.id in many or not isinstance(n, ast.Assign) or len(n.targets) != 1 or nm is not t:
-                    many.add(nm.id)
-                    one.pop(nm.id, None)
-                else:
-                    one[nm.id] = n.value
+                if isinstance(nm, ast.Name) and isinstance(nm.ctx, ast.Store):
+                    bad.add(nm.id)
+    one = _Consts({k: v[0] for k, v in vals.items() if k not in bad and len(v) == 1})
+    one.multi = {k: v for k, v in vals.items() if k not in bad and 1 < len(v) <= MAX_PATHS}
     return one
 
 
-def _py_path(node, consts: dict, names: dict, depth: int = 0) -> str | None:
-    """The path an expression stands for when the code alone fixes it; None when it is made at run time."""
-    if depth > 6 or node is None:
-        return None
+def _each(parts: list[list[str]], join) -> list[str]:
+    """Every way to put one value of each part together, MAX_PATHS at most; none when a part has no value."""
+    out = [""]
+    first = True
+    for vals in parts:
+        if not vals:
+            return []
+        out = [v if first else join(a, v) for a in out for v in vals][:MAX_PATHS]
+        first = False
+    return [] if first else out
+
+
+def _py_paths(node, consts, names: dict, depth: int = 0) -> list[str]:
+    """The paths an expression can stand for when the code and the command line fix them; none when the value is
+    made at run time (read from a file, another module, the network, a function's argument)."""
+    if depth > 8 or node is None:
+        return []
     text = _const(node)
     if text is not None:
-        return text
+        return [text]
+    go = lambda x: _py_paths(x, consts, names, depth + 1)  # noqa: E731
+    multi, argv, file = getattr(consts, "multi", {}), getattr(consts, "argv", None), getattr(consts, "file", None)
     if isinstance(node, ast.Name):
-        return _py_path(consts[node.id], consts, names, depth + 1) if node.id in consts else None
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-        a, b = _py_path(node.left, consts, names, depth + 1), _py_path(node.right, consts, names, depth + 1)
-        return os.path.join(a, b) if a is not None and b is not None else None
+        if node.id in consts:
+            return go(consts[node.id])
+        if node.id in multi:
+            return [p for v in multi[node.id] for p in go(v)][:MAX_PATHS]
+        return [file] if node.id == "__file__" and file else []
+    if isinstance(node, ast.JoinedStr):
+        parts = []
+        for v in node.values:
+            if isinstance(v, ast.FormattedValue):
+                parts.append(go(v.value) if v.format_spec is None and v.conversion == -1 else [])
+            else:
+                parts.append(go(v))
+        return _each(parts, lambda a, b: a + b)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
+        return _each([go(node.left), go(node.right)], os.path.join if isinstance(node.op, ast.Div) else lambda a, b: a + b)
+    if isinstance(node, ast.Subscript):
+        at = node.slice.value if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, int) else None
+        base = node.value
+        if at is None:
+            return []
+        if _dotted(base, names) == ("sys", "argv"):
+            return [argv[at]] if argv is not None and -len(argv) <= at < len(argv) else []
+        if isinstance(base, ast.Attribute) and base.attr == "parents" and at >= 0:
+            out = go(base.value)
+            for _ in range(at + 1):
+                out = [os.path.dirname(x) for x in out]
+            return out
+        return []
+    if isinstance(node, ast.Attribute):
+        if node.attr in ("parent", "name", "stem", "suffix"):
+            pick = {"parent": os.path.dirname, "name": os.path.basename,
+                    "stem": lambda x: os.path.splitext(os.path.basename(x))[0],
+                    "suffix": lambda x: os.path.splitext(x)[1]}[node.attr]
+            return [pick(x) for x in go(node.value)]
+        return []
     if isinstance(node, ast.Call):
-        got = _dotted(node.func, names)
-        if got in PY_PATH or got == ("os.path", "join") or (isinstance(node.func, ast.Name) and node.func.id == "str"
-                                                            and "str" not in names):
-            parts = [_py_path(a, consts, names, depth + 1) for a in node.args]
-            return os.path.join(*parts) if parts and all(x is not None for x in parts) and not node.keywords else None
-    return None
+        f, got = node.func, _dotted(node.func, names)
+        args = [go(a) for a in node.args]
+        if node.keywords or any(isinstance(a, ast.Starred) for a in node.args):
+            return []
+        if got in PY_PATH or got == ("os.path", "join"):
+            return _each(args, os.path.join)
+        if got in (("tempfile", "mkdtemp"), ("tempfile", "gettempdir")):  # a folder made now inside the temp folder
+            import tempfile
+
+            return [os.path.join(tempfile.gettempdir(), "made-at-run-time") if got[1] == "mkdtemp" else tempfile.gettempdir()]
+        if got in (("os.path", "abspath"), ("os.path", "realpath"), ("os.path", "expanduser"), ("os.path", "normpath"),
+                   ("os", "fspath")) or (isinstance(f, ast.Name) and f.id == "str" and "str" not in names):
+            return args[0] if len(args) == 1 else []
+        if got in (("os.path", "dirname"), ("os.path", "basename")) and len(args) == 1:
+            return [(os.path.dirname if got[1] == "dirname" else os.path.basename)(x) for x in args[0]]
+        if isinstance(f, ast.Attribute) and got is None:
+            base = go(f.value)
+            if f.attr in ("resolve", "absolute", "expanduser", "as_posix", "__str__", "__fspath__") and not args:
+                return base
+            if f.attr == "joinpath":
+                return _each([base, *args], os.path.join)
+            if f.attr == "with_name" and len(args) == 1:
+                return _each([[os.path.dirname(x) for x in base], args[0]], os.path.join)
+            if f.attr == "with_suffix" and len(args) == 1:
+                return _each([[os.path.splitext(x)[0] for x in base], args[0]], lambda a, b: a + b)
+    return []
 
 
 def _py_arg(n: ast.Call, at: int, name: str):
@@ -405,12 +497,17 @@ def _py_arg(n: ast.Call, at: int, name: str):
     return next((k.value for k in n.keywords if k.arg == name), None)
 
 
-def _py_writes(n: ast.Call, f, got, names: dict, consts: dict, out: Found, where: str, cwd: str) -> None:
+def _py_writes(n: ast.Call, f, got, names: dict, consts, out: Found, where: str, cwd: str) -> None:
+    def not_known(how: str) -> None:
+        unknown.append(f"{how} (python)")
+        if asks[0]:
+            out.add(f"{BLIND}: {how}{where}")
+
     def look(target, how: str) -> None:
-        path = _py_path(target, consts, names)
-        if path is None:
-            unknown.append(f"{how} (python)")
-        else:
+        paths = _py_paths(target, consts, names)
+        if not paths:
+            not_known(how)
+        for path in paths:
             _over(path, cwd, out, how, where, code=True)
 
     def mode_of(at: int) -> str:
@@ -427,11 +524,11 @@ def _py_writes(n: ast.Call, f, got, names: dict, consts: dict, out: Found, where
         look(f.value, f".{f.attr}()")
     elif got in PY_PLACE and len(n.args) >= 2:
         how = f"{got[0]}.{got[1]}()"
-        dest, src = _py_path(n.args[1], consts, names), _py_path(n.args[0], consts, names)
-        if dest is None:
-            unknown.append(f"{how} (python)")
-        else:
-            _over_copy([src] if src is not None else [], dest, cwd, out, how, where, code=True)
+        dests, srcs = _py_paths(n.args[1], consts, names), _py_paths(n.args[0], consts, names)
+        if not dests:
+            not_known(how)
+        for dest in dests:
+            _over_copy(srcs, dest, cwd, out, how, where, code=True)
 
 
 # PowerShell: the statements of a text as lists of (word, kind); kind is "bare", "'" or '"'
@@ -596,7 +693,8 @@ def _read(path: str, cwd: str) -> str | None:
         return None
 
 
-def script_file(path: str, cwd: str, rules, out: Found, depth: int, written: dict | None = None) -> None:
+def script_file(path: str, cwd: str, rules, out: Found, depth: int, written: dict | None = None,
+                argv: list | None = None) -> None:
     """A script the command runs: the text the same command writes to it by a here-document, else the file."""
     if depth > MAX_DEPTH:
         return
@@ -608,7 +706,7 @@ def script_file(path: str, cwd: str, rules, out: Found, depth: int, written: dic
         return
     where = f" (in {name})"
     if name.lower().endswith((".py", ".pyw")):
-        python_code(text, rules, out, depth + 1, where, cwd)
+        python_code(text, rules, out, depth + 1, where, cwd, argv, _resolve(path, cwd) or path)
     else:
         ext = os.path.splitext(name)[1].lower()
         use = rules if ext in SHELL_EXT else [r for r in rules if r[0].removeprefix("money: ").removeprefix("outward: ") not in WORD_RULES]
@@ -892,7 +990,7 @@ def shell(text: str, rules, out: Found, depth: int = 0, where: str = "", cwd: st
         elif PYTHONS.match(prog):
             code = next((args[x + 1] for x, a in enumerate(args[:-1]) if a == "-c"), None)
             if code is not None:
-                python_code(code, rules, out, depth + 1, where, here)
+                python_code(code, rules, out, depth + 1, where, here, ["-c", *args[args.index(code) + 1:]])
             else:
                 skip = False
                 for a in args:
@@ -905,7 +1003,7 @@ def shell(text: str, rules, out: Found, depth: int = 0, where: str = "", cwd: st
                     elif a == "-":
                         break
                     elif not a.startswith("-"):
-                        script_file(a, here, rules, out, depth + 1, written)
+                        script_file(a, here, rules, out, depth + 1, written, args[args.index(a):])
                         break
         elif low in ("ssh",):
             rest = [a for a in args if not a.startswith("-")]
