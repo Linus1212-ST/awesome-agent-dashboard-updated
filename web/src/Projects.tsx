@@ -11,8 +11,8 @@ import { useCommand, useProjectSettings, type Plan, type Project } from "./data"
 import { useKept } from "./kept";
 import { PHASES, type Phase } from "./phases";
 import { useBridges } from "./runTarget";
-import { defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, shownPlans, type Filter, type ProjectGroup, type ProjectOp } from "./projectData";
-import { nf } from "./fmt";
+import { FREE_SECTION, defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type Filter, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
+import { ago, nf } from "./fmt";
 
 export type ProjectsData = { projects: Project[] | null; plans: Plan[] | null };
 // read only while the Projects tab is open: every project and every plan (a project lists all its plans, not the newest ten)
@@ -63,8 +63,10 @@ export function ProjectsSide({ data, recs, picked, onPick }: { data: ProjectsDat
 
 type Press = (op: ProjectOp, on: { project?: string; name?: string; plan?: Plan }, words: string) => void;
 
-export function ProjectsView({ data, recs, picked, onPick }: { data: ProjectsData; recs: Recs; picked: string; onPick: (id: string) => void }) {
+export function ProjectsView({ data, recs, picked, onPick, onStart, onOpenSession }: { data: ProjectsData; recs: Recs; picked: string; onPick: (id: string) => void;
+  onStart?: (project: string) => void; onOpenSession?: (id: string) => void }) {
   const g = useGroups(data, recs);
+  const stats = useProjectStats(true);
   const bridges = useBridges();
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null);
   const [error, setError] = useState("");
@@ -79,12 +81,16 @@ export function ProjectsView({ data, recs, picked, onPick }: { data: ProjectsDat
   };
   if (!g) return <div><h1>Projects</h1><p className="muted" aria-busy="true">Loading projects</p></div>;
   const refused = cmd?.status === "failed" ? `${sent?.what}: refused. ${cmd.error ?? ""}` : "";
-  return <ProjectsBody groups={g.groups} projects={g.projects} recsLoaded={!!recs} picked={picked} onPick={onPick} press={press} error={error || refused} />;
+  return <ProjectsBody groups={g.groups} projects={g.projects} recsLoaded={!!recs} picked={picked} onPick={onPick} press={press} error={error || refused}
+    stats={stats} onStart={onStart} onOpenSession={onOpenSession} />;
 }
 
 // The drawn page, from plain values (tests/projectCards.test.ts)
-export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, press, error }: {
+// stats: what runs in each project (the owner, 2026-12-22, fix B): undefined while it is read, null when the bridge
+// has counted none yet. onStart: Start here. onOpenSession: a press on a session line opens it on the Sessions tab.
+export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, press, error, stats, onStart, onOpenSession }: {
   groups: ProjectGroup[]; projects: Project[]; recsLoaded: boolean; picked: string; onPick: (id: string) => void; press: Press; error?: string;
+  stats?: ProjectStats | null; onStart?: (project: string) => void; onOpenSession?: (id: string) => void;
 }) {
   const [name, setName, nameSent] = useKept("projects.new");
   const [q, setQ] = useState("");
@@ -130,15 +136,65 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
       {shown.map((g) => (
         <Section key={g.project.id + (narrowed ? ":found" : "")} id={"projects." + g.project.id} open={g.isDefault} main={narrowed}
           title={<span className={g.isDefault ? "pj-def" : undefined}>{g.project.name}{g.isDefault ? " (default)" : ""}</span>}
-          extra={`${g.plans.length} ${narrowed ? "found" : g.plans.length === 1 ? "plan" : "plans"} · ${recsLoaded ? `${nf(g.records)} records` : "records loading"}`}>
-          <ProjectCard g={g} projects={projects} recsLoaded={recsLoaded} press={press} />
+          extra={`${g.plans.length} ${narrowed ? "found" : g.plans.length === 1 ? "plan" : "plans"} · ${recsLoaded ? `${nf(g.records)} records` : "records loading"}${headStat(stats?.projects[g.project.id])}`}>
+          <ProjectCard g={g} projects={projects} recsLoaded={recsLoaded} press={press} stat={stats === undefined ? undefined : stats?.projects[g.project.id] ?? null} days={stats?.days ?? 30}
+            onStart={onStart} onOpenSession={onOpenSession} />
         </Section>
       ))}
+      {/* the sessions with no plan and no project, under the last project; hidden while a search or a project pick narrows the page */}
+      {stats && !narrowed && !filter.project && stats.free.runs > 0 && (
+        <Section id={FREE_SECTION} title="No project" extra={`${nf(stats.free.sessions)} ${stats.free.sessions === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
+          <div data-project-free>
+            <p className="muted small">Sessions started with no plan and no project. Their runs read the default project's KB.</p>
+            <StatBlock stat={stats.free} days={stats.days} onOpenSession={onOpenSession} />
+          </div>
+        </Section>
+      )}
     </div>
   );
 }
 
-function ProjectCard({ g, projects, recsLoaded, press }: { g: ProjectGroup; projects: Project[]; recsLoaded: boolean; press: Press }) {
+// The chip on a free session: "no project"; a press opens the group "No project" on the Projects page
+export function NoProjectChip({ onOpen }: { onOpen?: () => void }) {
+  return (
+    <button type="button" className="pj-tag pj-none" data-no-project title="This session has no plan and no project. Press to see every such session on the Projects page."
+      onClick={(e) => { e.stopPropagation(); onOpen?.(); }}>no project</button>
+  );
+}
+
+// on a fold's header: only what is at work now and the cost, so the header stays one short line
+const headStat = (s?: ProjectStat) => (s ? `${s.running ? ` · ${s.running} running` : ""}${s.held ? ` · ${s.held} held` : ""} · ${usd2(s.costUsd)}` : "");
+
+// One project's runs: the line of numbers, then its sessions as plain lines (state, when, title, runs, cost)
+function StatBlock({ stat, days, onOpenSession }: { stat: ProjectStat | null | undefined; days: number; onOpenSession?: (id: string) => void }) {
+  if (stat === undefined) return <p className="muted small" aria-busy="true" data-stat>Sessions and runs loading</p>;
+  if (stat === null) return <p className="muted small" data-stat>Sessions and runs are not counted yet: press Update on the bridge under Bridge health.</p>;
+  return (
+    <>
+      <p className="small pj-stat" data-stat>{statLine(stat, days)}{stat.lastAt ? ` · last run ${ago(stat.lastAt + "Z")}` : ""}</p>
+      {stat.top.length > 0 && (
+        <>
+          <p className="muted small pj-sub">Sessions{stat.sessions > stat.top.length ? ` (${stat.top.length} of ${stat.sessions}: at work first, then newest)` : ""}</p>
+          <ul className="pj-tree pj-sessions">
+            {stat.top.map((s) => (
+              <li key={s.id} data-session={s.id}>
+                <span className={"pj-ph" + (sessionState(s) ? " pj-" + sessionState(s) : " pj-rest")}>{sessionState(s) || ago(s.lastAt + "Z")}</span>
+                <span className="pj-id">{s.id.slice(0, 8)}</span>
+                {onOpenSession
+                  ? <button className="link pj-title" title="Open this session on the Sessions tab" onClick={() => onOpenSession(s.id)}>{s.title || "(no title yet)"}</button>
+                  : <span className="pj-title">{s.title || "(no title yet)"}</span>}
+                <span className="muted">· {s.runs} {s.runs === 1 ? "run" : "runs"} · {usd2(s.costUsd)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart, onOpenSession }: { g: ProjectGroup; projects: Project[]; recsLoaded: boolean; press: Press;
+  stat?: ProjectStat | null; days?: number; onStart?: (project: string) => void; onOpenSession?: (id: string) => void }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(g.project.name);
   const [moving, setMoving] = useState("");
@@ -155,6 +211,7 @@ function ProjectCard({ g, projects, recsLoaded, press }: { g: ProjectGroup; proj
   return (
     <div data-project={g.project.id}>
       <div className="pj-bar">
+        {onStart && <button className="chip primary" data-start-here title={`Start a session or a plan in project ${g.project.name}`} onClick={() => onStart(g.project.id)}>Start here</button>}
         {!g.isDefault && <button className="chip" onClick={() => press("set_default", { project: g.project.id }, `Set default project ${g.project.name}`)}>Set default</button>}
         {renaming ? (
           <>
@@ -170,7 +227,9 @@ function ProjectCard({ g, projects, recsLoaded, press }: { g: ProjectGroup; proj
         </button>
         {g.isDefault && <span className="muted small">a new plan with no project goes here</span>}
       </div>
+      <StatBlock stat={stat} days={days} onOpenSession={onOpenSession} />
       {g.plans.length === 0 && <p className="muted small">No plans here. Move on a plan moves it here, and its KB records follow it.</p>}
+      {g.plans.length > 0 && <p className="muted small pj-sub">Plans</p>}
       <ul className="pj-tree">
         {g.plans.map((r) => (
           <li key={r.plan.id} data-plan={r.plan.id}>

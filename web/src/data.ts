@@ -99,7 +99,7 @@ export type InboxItem = {
   answer: { choice: string; text: string; at: string; note?: string } | null; // note: what the owner had written before Cancel
   deliveredAt?: string;
   deliveredVia?: "live" | "resume";
-  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | null; // why an answer has not reached the session yet (bridge runs.py)
+  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | "server" | null; // why an answer has not reached the session yet (bridge runs.py)
   commandId?: string; // the message run that carries the answer to the session
   force?: boolean;
   error?: string | null;
@@ -359,7 +359,7 @@ export type Run = {
   phaseOrder?: boolean; // the owner's order to move the plan's phase (phases.ts)
   phase?: string; // a phase order: the phase it asks for
   quotes?: { checked: number; marked: number }; // plan from a session: quotes in the notes not found on their page
-  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy";
+  waitReason?: "turn" | "app" | "upgrade" | "resources" | "round" | "copy" | "steps" | "heavy" | "server";
   // beside steps (bridge beside.py): the tick, the steps it ran beside, the files both wrote, its BESIDE-WAIT and send again
   beside?: boolean; besideSteps?: string[]; besideOverlap?: { file: string; stepId?: string }[]; besideWrote?: number;
   besideWait?: string; besideAgain?: string; besideOf?: string; besideAfter?: string[];
@@ -376,7 +376,8 @@ export type Run = {
   // KB first (plan bf73af63 F1, bridge records.py gate_for_run): the records the run was given and the ones its report cited
   kb?: { given: string[]; cited?: string[]; how?: string; error?: string };
   // F2: the session's headline (inbox tool headline): now, next; done/total and pct, eta for heavy work; at = when set
-  headline?: { now: string; next?: string; done?: number; total?: number; pct?: number; eta?: string; at: string };
+  // by "bridge": set by the bridge itself (autohead.py): the task at the start, then each step's line with the step and file counts
+  headline?: { now: string; next?: string; done?: number; total?: number; pct?: number; eta?: string; at: string; by?: string; task?: string; step?: number; files?: number };
   // bridge stuck.py: the last 8 fast-track lines kept when the run ends (the owner, 2026-12-09: "Keep the last 8 lines")
   track?: { n: number; files: number; last: { text: string; kind: string; at: string }[] };
   // F11 run end guard (bridge endguard.py): the last reply's promise lines ("I will ..."), or a Run step with no step
@@ -749,13 +750,17 @@ const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 // personal: started from Personal (s5, the owner's pick dec:736: work "Started from Personal" is personal)
 // on: Present's Start a session (Present.tsx): the plan the session works on (the bridge's KB gate pins that plan's
 // records), its project, and the owner's own words when the prompt carries a plan line first. Resolves to the run's id.
-export type StartOn = { planId?: string; project?: string; ownerText?: string };
+// askProjects: the projects the owner picked for a free session to ask (the Start box's Ask projects, /r #project; the
+// owner, 2026-12-22: "A. Chips in the Start box + #project in /r"): the bridge names them first in the project map and
+// gives their best matching KB records with the first message; the session stays free (no project of its own)
+export type StartOn = { planId?: string; project?: string; ownerText?: string; askProjects?: string[] };
 export const startRun = (machine: string, folder: string, prompt: string, w?: RunWith, keep = true, personal = false, on?: StartOn) => {
   const id = newId();
   return setDoc(doc(db, "commands", id), {
     id, action: "start", machine, folder, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(keep ? {} : { noSession: true }),
     ...(personal ? { personal: true } : {}),
     ...(on?.planId ? { planId: on.planId } : {}), ...(on?.project ? { project: on.project } : {}), ...(on?.ownerText ? { ownerText: on.ownerText } : {}),
+    ...(on?.askProjects?.length && !on.project && !on.planId ? { askProjects: on.askProjects } : {}),
   }).then(() => id);
 };
 // Projects above plans (bridge projects.py, plan 54825b10): every project and the Settings default (settings/projects).

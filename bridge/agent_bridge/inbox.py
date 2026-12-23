@@ -2618,6 +2618,14 @@ def server(slog=None):
         records.project = of_plan(store, pid)
         return records
 
+    def asked(project: str) -> Records | str:
+        """Way 1 of the owner's auto discovery (2026-12-22, review a35f6191: "A. Project map at start + ask on demand";
+        "for the real work on the project must stay inside the project"): a reader of the asked project's KB for a
+        free session, read-only (record_add and record_edit never take it); a refusal as text for a session that works
+        for a plan or a project (wall 2), and the project map for "?" or an id that is no project."""
+        from . import projects
+        return projects.reader_for(store, project, inbox.running_command(), inbox.session_id)
+
     @mcp.tool()
     async def record_add(type: str, text: str, words: str = "", why: str = "", outcome: str = "", source: str = "",
                          area: str = "", plan: str = "", step: str = "", files: list[str] | None = None,
@@ -2638,14 +2646,23 @@ def server(slog=None):
         return f"Saved {rid}."
 
     @mcp.tool()
-    async def record_query(about: str = "", type: str = "", id: str = "", status: str = "", k: int = 10) -> str:
+    async def record_query(about: str = "", type: str = "", id: str = "", status: str = "", k: int = 10, project: str = "") -> str:
         """Find records: about (words or a question; ranked by meaning and words, Ollama on the PC), type (dec, att,
         les, rule, find), status (att: open, accepted, rejected). id: one record whole, with its versions and links.
-        Cite the ids you reuse (dec:41) in your reports."""
+        Cite the ids you reuse (dec:41) in your reports.
+        project: only for a free session (no plan, no project): read another project's knowledge base, read-only, by
+        its id from the project map; project="?" returns the map. A session that works for a plan or a project is
+        refused: real work on a project stays inside that project."""
+        if project:
+            reader = await asyncio.to_thread(asked, project)
+            if isinstance(reader, str):
+                return reader
+        else:
+            reader = None
         if id:
-            r = await asyncio.to_thread(lambda: scoped().visible(records.get(id)))
+            r = await asyncio.to_thread(lambda: (reader or scoped()).visible(records.get(id)))
             return json.dumps(r, ensure_ascii=False) if r else f"No record {id} in this project."
-        got = await asyncio.to_thread(lambda: scoped().search(about, type, max(1, min(k, 50)), status))
+        got = await asyncio.to_thread(lambda: (reader or scoped()).search(about, type, max(1, min(k, 50)), status))
         rows = [{"id": r["id"], "type": RECORD_TYPES[r["type"]], "status": r.get("status"), "v": len(r.get("versions") or [1]),
                  "text": r["text"][:500], "words": r.get("words", "")[:300], "why": r.get("why", ""), "source": r.get("source", ""),
                  "meaning": r.get("meaning")} for r in got["results"]]

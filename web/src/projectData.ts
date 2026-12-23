@@ -130,3 +130,30 @@ export const jobParts = (j: BigJob): BigPart[] => (j.order ?? Object.keys(j.part
 // newest first; the jobs that go on or ask stay on top
 export const sortJobs = (jobs: readonly BigJob[]) => [...jobs].sort((a, b) =>
   Number(b.state === "on" || b.state === "asks") - Number(a.state === "on" || a.state === "asks") || timeOf(b.createdAt) - timeOf(a.createdAt));
+
+// What runs in each project (the owner, 2026-12-22, on the flow rating's fix B: "do B C F fixes"): the bridge counts
+// each project's sessions, runs and cost once (projects.py stats, record projectStats/now); the page reads that one
+// record while the Projects tab is open. free: the runs of sessions with no plan and no project.
+export type SessionStat = { id: string; title: string; runs: number; costUsd: number; running: number; held: number; lastAt: string };
+export type ProjectStat = { sessions: number; runs: number; costUsd: number; running: number; held: number; lastAt: string; top: SessionStat[] };
+export type ProjectStats = { at: string; days: number; projects: Record<string, ProjectStat>; free: ProjectStat; linked?: Record<string, string> };
+// a session with no plan and no project (the owner, 2026-12-22: "A. Keep the group, add a link on each free session").
+// false while the counts are not read, or come from a bridge too old to list the linked sessions: never a wrong chip
+export const isFree = (stats: ProjectStats | null | undefined, sessionId: string) => !!stats?.linked && !(sessionId in stats.linked);
+export const FREE_SECTION = "projects.free"; // the fold of the group "No project" on the Projects page
+// undefined: not read yet; null: the bridge has written none (its code is older than this page)
+export function useProjectStats(on = true): ProjectStats | null | undefined {
+  const [got, setGot] = useState<ProjectStats | null | undefined>(undefined);
+  const active = useActive();
+  useEffect(() => {
+    if (!active || !on) return;
+    return onSnapshot(doc(db, "projectStats", "now"), (s) => setGot((s.data() as ProjectStats) ?? null));
+  }, [active, on]);
+  return got;
+}
+const many = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
+// one project's numbers as words: "12 sessions · 85 runs · $123.45 in 30 days · 2 running now · 1 held"
+export const statLine = (s: ProjectStat, days: number) =>
+  [many(s.sessions, "session"), many(s.runs, "run"), `${usd2(s.costUsd)} in ${days} days`, `${s.running} running now`, ...(s.held ? [`${s.held} held`] : [])].join(" · ");
+// a session's state word: at work now, held (waiting or paused), or "" when it rests
+export const sessionState = (s: Pick<SessionStat, "running" | "held">) => (s.running ? "running" : s.held ? "held" : "");

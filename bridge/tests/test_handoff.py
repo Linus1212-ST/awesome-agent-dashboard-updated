@@ -98,3 +98,36 @@ def test_p13_fresh_message_reads_owner_prompts_whole(tmp_path):
     ]) + "\n", encoding="utf-8")
     out = handoff_prompt("old", str(p), turns_of(p, NO_CAP), "now")
     assert long in out and "owne…" not in out
+
+
+def test_handoff_names_the_feedback_log_by_path_and_the_old_sessions_skills(tmp_path):
+    # the owner, 2026-12-22 ("Handoff has no log path and no skill name": "go do all 3")
+    from agent_bridge.handoff import handoff_hints
+
+    work, other, skills = tmp_path / "work", tmp_path / "other", tmp_path / "skills"
+    for d in (work / "docs", other, skills / "office-view", skills / "exp-code"):
+        d.mkdir(parents=True)
+    (work / "docs" / "OWNER_FEEDBACK.md").write_text("own", encoding="utf-8")
+    (other / "OWNER_FEEDBACK.md").write_text("used", encoding="utf-8")
+    for n in ("office-view", "exp-code"):
+        (skills / n / "SKILL.md").write_text("s", encoding="utf-8")
+    use = lambda name, **inp: {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": inp}]}}
+    log = tmp_path / "s.jsonl"
+    log.write_text("\n".join(json.dumps(x) for x in [
+        use("Read", file_path=str(other / "OWNER_FEEDBACK.md")),
+        use("Bash", command=f'tail -5 "{other / "OWNER_FEEDBACK.md"}"'),
+        use("Read", file_path=str(tmp_path / "gone" / "OWNER_FEEDBACK.md")),  # not on disk: never named
+        use("Skill", skill="office-view"),
+        use("Skill", skill="no-such-skill"),
+        use("Edit", file_path="C:/Users/x/.claude/skills/exp-code/SKILL.md"),
+        {"type": "user", "message": {"content": "C:/Users/x/.claude/skills/ui-ux/SKILL.md"}},  # only tool calls count
+    ]) + "\n", encoding="utf-8")
+    logs, named = handoff_hints(log, str(work), skills)
+    assert logs == [str(other / "OWNER_FEEDBACK.md"), str(work / "docs" / "OWNER_FEEDBACK.md")]  # most used, then the folder's own
+    assert named == ["office-view", "exp-code"]
+    out = handoff_prompt("old", str(log), [], "now", feedback=logs, skills=named)
+    assert f"(OWNER_FEEDBACK.md) at {logs[0]} and {logs[1]}," in out
+    assert "load each with the Skill tool before building: office-view, exp-code." in out
+    assert handoff_hints(tmp_path / "missing.jsonl", str(tmp_path)) == ([], [])
+    plain = handoff_prompt("old", "l", [], "now")  # no hints: the old text, no skills section
+    assert "(OWNER_FEEDBACK.md), as the owner's global rules say" in plain and "The skills of this work" not in plain

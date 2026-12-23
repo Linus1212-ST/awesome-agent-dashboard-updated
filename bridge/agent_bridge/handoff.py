@@ -11,6 +11,8 @@ this PC), the plan it carries, and the owner's message. The old log stays; the n
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +26,11 @@ HANDOFF_CHARS = 24_000
 SHOWN = 20_000  # logs.py keeps a session prompt whole up to this many characters (P9); a longer one ends with "…"
 TAIL_BYTES = 2 * 1024 * 1024
 CHOICES = ("auto", "always", "never")
+FEEDBACK_LOG = "OWNER_FEEDBACK.md"
+HINT_LOGS = 2  # at most this many feedback logs are named in a handoff
+HINT_SKILLS = 6  # and this many skills
+_LOG_PATH = re.compile(r"[A-Za-z]:[/\\]+[^\s\"'`<>|*?()\[\]]*?OWNER_FEEDBACK\.md")
+_SKILL_PATH = re.compile(r"\.claude[/\\]+skills[/\\]+([\w.-]+)[/\\]")
 
 
 def last_call(path: Path) -> tuple[int, float]:
@@ -78,8 +85,51 @@ def should_fresh_idle(choice: str, context: int, last_at: float, now: float) -> 
     return choice != "never" and last_at > 0 and now - last_at > IDLE_SECONDS and context > IDLE_OVER
 
 
+def handoff_hints(log: Path | None, cwd: str = "", skills_dir: Path | None = None) -> tuple[list[str], list[str]]:
+    """(feedback logs, skills) the old session worked with, read from the tail of its log: the full paths of the
+    OWNER_FEEDBACK.md files its tool calls read or wrote (most used first; then the work folder's own log), and the
+    skills it loaded with the Skill tool or whose files it read or wrote. The owner, 2026-12-22, on the Office keep
+    check ("Handoff has no log path and no skill name"): "go do all 3". Only files and skills that exist are named; a
+    log that cannot be read gives the work folder's own log and no skill."""
+    logs: dict[str, list] = {}
+    skills: dict[str, int] = {}
+    skills_dir = skills_dir or Path.home() / ".claude" / "skills"
+    try:
+        size = Path(log).stat().st_size
+        with open(log, "rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            data = f.read().decode("utf-8", "replace")
+    except (OSError, TypeError):
+        data = ""
+    for raw in data.splitlines():
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("type") != "assistant":
+            continue
+        for c in (d.get("message") or {}).get("content") or []:
+            if not isinstance(c, dict) or c.get("type") != "tool_use":
+                continue
+            inp = c.get("input") or {}
+            if c.get("name") == "Skill" and inp.get("skill"):
+                skills[str(inp["skill"])] = skills.get(str(inp["skill"]), 0) + 1
+            text = " ".join(str(v) for v in inp.values() if isinstance(v, str))
+            for m in _LOG_PATH.findall(text):
+                key = os.path.normcase(os.path.normpath(m))
+                logs.setdefault(key, [0, os.path.normpath(m)])[0] += 1
+            for name in _SKILL_PATH.findall(text):
+                skills[name] = skills.get(name, 0) + 1
+    found = [v[1] for v in sorted(logs.values(), key=lambda v: -v[0]) if os.path.isfile(v[1])]
+    for own in ((Path(cwd) / FEEDBACK_LOG, Path(cwd) / "docs" / FEEDBACK_LOG) if cwd else ()):
+        if own.is_file() and os.path.normcase(str(own)) not in {os.path.normcase(x) for x in found}:
+            found.append(str(own))
+    named = [n for n in sorted(skills, key=lambda n: -skills[n]) if (skills_dir / n / "SKILL.md").is_file()]
+    return found[:HINT_LOGS], named[:HINT_SKILLS]
+
+
 def handoff_prompt(old_sid: str, old_log: str, turns: list[dict], message: str, plan_id: str = "", context: int = 0,
-                   plan_parts: dict | None = None) -> str:
+                   plan_parts: dict | None = None, feedback: list[str] | None = None, skills: list[str] | None = None) -> str:
     """The new session's first prompt: the handoff, then the owner's message. G3 (the owner, 2026-11-18: "all 5 gap,
     fix one by one"): the plan's rules and lessons go in whole (plan_parts, the current version's parts), so a fresh
     session keeps them even when the last turns do not say them; and the owner's feedback log is named to read."""
@@ -97,8 +147,14 @@ def handoff_prompt(old_sid: str, old_log: str, turns: list[dict], message: str, 
             tail.append("## The plan's rules and lessons (keep them, every step)\n" + "\n".join(
                 [f"- rule: {r['rule']}" + (f" (source: {r['source']})" if r.get("source") else "") for r in rules]
                 + [f"- lesson: {x['lesson']}" + (f" (taught by: {x['taughtBy']})" if x.get("taughtBy") else "") for x in lessons]))
-    tail.append("## The owner's feedback\nBefore building, read the project's owner feedback log (OWNER_FEEDBACK.md), "
+    # feedback, skills (handoff_hints): the log goes in by its full path and the old session's skills by name, so the
+    # new session does not have to find them (the handoff of 2026-12-22 named neither)
+    where = (" at " + " and ".join(feedback)) if feedback else ""
+    tail.append(f"## The owner's feedback\nBefore building, read the project's owner feedback log (OWNER_FEEDBACK.md){where}, "
                 "as the owner's global rules say; its newest lines win over this handoff.")
+    if skills:
+        tail.append("## The skills of this work\nThe old session worked with these skills; load each with the Skill tool "
+                    "before building: " + ", ".join(skills) + ".")
     tail.append(f"## The owner's message now\n{message}")
     # P11 (the owner, 2026-12-13: "do P11"): every turn goes in whole, prompt and reply, never cut with "…" (a cut reply
     # showed on Sessions as "P8 is pushed and live (main 9f8ea45; I c…"). The newest turns go first; when the next older

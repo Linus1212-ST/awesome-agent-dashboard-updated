@@ -444,6 +444,14 @@ def main(argv: list[str] | None = None) -> None:
     next_sync = 0.0
     next_minute = 0.0
     next_archive = 0.0
+    wake = None
+    if a.cmd == "watch" and runs is not None and store is not None and is_local(store):
+        from .calm import Calm
+        from .wake import Wake
+
+        wake = Wake(store, runs.wants)  # a new command ends the wait between two rounds (wake.py)
+        runs.calm = Calm()  # the retry after a lost inbox server waits for a calm box (calm.py)
+    stats_state: dict = {}
     while True:
         try:
             if time.time() >= next_sync:
@@ -474,6 +482,10 @@ def main(argv: list[str] | None = None) -> None:
             if runs is not None:
                 for line in runs.step(feed.current() if feed is not None else None):
                     print(f"{stamp()} run {line}", flush=True)
+                if store is not None and is_local(store):  # the Projects page: sessions, runs and cost per project
+                    from .projects import publish_stats
+
+                    publish_stats(store, stats_state)
             if registry is not None and time.time() >= next_minute:
                 next_minute = time.time() + 60
                 try:  # this box in the registry: on start, then every 15 minutes
@@ -499,4 +511,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{stamp()} failed, retrying: {e}", flush=True)
         if a.cmd == "sync":
             return
-        time.sleep(COMMAND_SECONDS)
+        if wake is not None:
+            wake.wait(COMMAND_SECONDS)
+        else:
+            time.sleep(COMMAND_SECONDS)

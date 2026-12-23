@@ -732,6 +732,50 @@ def test_a_restart_keeps_following_a_live_run(tmp_path, monkeypatch):
     assert c["status"] == "done"
 
 
+def test_a_restart_finishes_a_run_whose_result_is_only_in_its_stream(tmp_path):
+    # fix E: the turn ended between the old bridge's stop and the new one's start: the result line is in the stream,
+    # the .out holds only what the copier had written. The row finishes from the stream, never lost.
+    store = FakeStore()
+    init, mid = json.dumps({"type": "system", "subtype": "init"}), json.dumps({"type": "assistant", "n": 1})
+    res = json.dumps({"type": "result", "result": "all done", "total_cost_usd": 0.5})
+    late = json.dumps({"type": "result", "result": "a later notice turn", "total_cost_usd": 9})
+    store.put_many({"commands/c1": {"id": "c1", "machine": "PC", "status": "running", "action": "start", "inboxId": "q1"},
+                    "commands/c2": {"id": "c2", "machine": "PC", "status": "running", "action": "message"},
+                    "commands/c3": {"id": "c3", "machine": "PC", "status": "running", "action": "message",
+                                    "liveIn": "c0", "streamFrom": len(init) + 1},
+                    "commands/c4": {"id": "c4", "machine": "PC", "status": "running", "action": "message",
+                                    "liveIn": "c0", "streamFrom": len(init) + 1},
+                    "inbox/q1": {"id": "q1", "status": "delivering"}})
+    (tmp_path / "c1.stream").write_text(f"{init}\n{mid}\n{res}\n{late}\n", encoding="utf-8")
+    (tmp_path / "c1.out").write_text(f"{init}\n", encoding="utf-8")
+    (tmp_path / "c2.stream").write_text(f"{init}\n{mid}\n", encoding="utf-8")  # cut before its result: still lost
+    (tmp_path / "c2.out").write_text(f"{init}\n", encoding="utf-8")
+    (tmp_path / "c0.stream").write_text(f"{init}\n{mid}\n{res}\n", encoding="utf-8")  # c3 was fed into c0's process
+    (tmp_path / "c3.out").write_text(f"{mid}\n", encoding="utf-8")
+    (tmp_path / "c4.out").write_text("", encoding="utf-8")  # a fed row with nothing copied: not guessed
+    log = Runs(store, "PC", [], "claude", tmp_path).forget_lost()
+    c1, c3 = store.get("commands/c1"), store.get("commands/c3")
+    assert c1["status"] == "done" and c1["costUsd"] == 0.5 and c3["status"] == "done"
+    assert (tmp_path / "c1.out").stat().st_mtime == (tmp_path / "c1.stream").stat().st_mtime  # the cost window ends there
+    assert (tmp_path / "c1.out").read_text(encoding="utf-8") == f"{init}\n{mid}\n{res}\n"  # stops at its own result
+    assert (tmp_path / "c3.out").read_text(encoding="utf-8") == f"{mid}\n{res}\n"
+    assert store.get("inbox/q1")["status"] == "delivered"
+    assert store.get("commands/c2")["status"] == "lost" and store.get("commands/c4")["status"] == "lost"
+    assert (tmp_path / "c2.out").read_text(encoding="utf-8") == f"{init}\n"
+    assert sum("finished from its stream" in x for x in log) == 2
+
+
+def test_rest_of_turn_finds_its_place_when_the_sizes_do_not_line_up(tmp_path):
+    from agent_bridge.liveturn import rest_of_turn
+
+    a, b, res = '{"type":"system"}', '{"type":"assistant"}', '{"type":"result","result":"ok"}'
+    (tmp_path / "s").write_bytes(f"{a}\n\n{b}\n{res}\n".encode())  # a blank line the copier skipped
+    (tmp_path / "o").write_bytes(f"{a}\n{b}\n".encode())
+    assert rest_of_turn(tmp_path / "s", tmp_path / "o") is True
+    assert (tmp_path / "o").read_bytes() == f"{a}\n{b}\n{res}\n".encode()
+    assert rest_of_turn(tmp_path / "missing", tmp_path / "o") is False
+
+
 def test_live_claude_refuses_a_reused_pid():
     import os
     from agent_bridge.runs import live_claude
