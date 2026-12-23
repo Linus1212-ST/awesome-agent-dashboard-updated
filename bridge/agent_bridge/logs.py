@@ -182,6 +182,8 @@ def window_cost(logs: Path | None, session_id: str, start: str, end: str) -> dic
     if not files:
         return None
     msgs: dict[str, list] = {}
+    tools: set[str] = set()  # otel.py: the run's distinct tool calls
+    first = None  # otel.py: when the run's first reply message was written
     for path in files:
         with open(path, "rb") as f:
             for raw in f:
@@ -205,8 +207,14 @@ def window_cost(logs: Path | None, session_id: str, start: str, end: str) -> dic
                        u.get("cache_read_input_tokens", 0) or 0]
                 old = msgs.get(mid)
                 msgs[mid] = [m.get("model") or "unknown", *(new if old is None else [max(a, b) for a, b in zip(old[1:], new)])]
+                first = t if first is None or t < first else first
+                for b in m.get("content") or [] if isinstance(m.get("content"), list) else []:
+                    if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("id"):
+                        tools.add(str(b["id"]))
     usd, unpriced, total = 0.0, 0, 0
+    sums = [0, 0, 0, 0, 0]  # input, output, 5-minute cache write, 1-hour cache write, cache read
     for model, *t in msgs.values():
+        sums = [x + y for x, y in zip(sums, t)]
         n = sum(t)
         total += n
         c = cost(model, *t)
@@ -214,4 +222,6 @@ def window_cost(logs: Path | None, session_id: str, start: str, end: str) -> dic
             unpriced += n
         else:
             usd += c
-    return {"costUsd": round(usd, 6), "tokens": total, "unpricedTokens": unpriced, "messages": len(msgs)}
+    return {"costUsd": round(usd, 6), "tokens": total, "unpricedTokens": unpriced, "messages": len(msgs),
+            "input": sums[0], "output": sums[1], "cacheWrite": sums[2] + sums[3], "cacheRead": sums[4],
+            "toolCalls": len(tools), "firstAt": first.isoformat() if first else ""}

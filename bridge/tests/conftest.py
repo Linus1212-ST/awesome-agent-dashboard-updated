@@ -8,6 +8,8 @@ if said := use_temp_dir():  # TEMP_DIR (.env): pytest's own folders and the test
 
 # every test keeps the bridge's own files in a scratch folder, never in the owner's real one
 os.environ.setdefault("AAD_DATA_DIR", tempfile.mkdtemp(prefix="aad-test-"))
+# no test sends a trace to the owner's real collector (otel.py reads the address from .env; an empty value here wins)
+os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = ""
 
 import pytest
 

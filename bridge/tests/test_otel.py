@@ -1,0 +1,147 @@
+"""OpenTelemetry out (otel.py): an ended run becomes one trace with the GenAI names; the export is off without an
+address, sends each run once, keeps a run a dead collector did not take, and never sends a prompt."""
+
+import json
+from datetime import datetime, timezone
+
+from agent_bridge.logs import window_cost
+from agent_bridge.otel import Exporter, settings, tool_calls, trace
+from agent_bridge.runs import run_tel
+
+T = lambda s: datetime.fromisoformat(s)  # noqa: E731
+
+
+def log_line(kind, ts, mid, content, usage=None):
+    m = {"id": mid, "model": "claude-fable-5-2", "content": content}
+    if usage:
+        m["usage"] = usage
+    return json.dumps({"type": kind, "timestamp": ts, "sessionId": "s1", "message": m})
+
+
+def write_log(tmp_path):
+    d = tmp_path / "proj"
+    d.mkdir()
+    u = {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 300,
+         "cache_creation": {"ephemeral_5m_input_tokens": 40, "ephemeral_1h_input_tokens": 5}}
+    (d / "s1.jsonl").write_text("\n".join([
+        log_line("assistant", "2026-12-23T01:00:00Z", "old", [{"type": "tool_use", "id": "t0", "name": "Bash"}], u),
+        log_line("assistant", "2026-12-23T02:00:03Z", "m1", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "secret"}}], u),
+        log_line("user", "2026-12-23T02:00:05Z", "", [{"type": "tool_result", "tool_use_id": "t1", "content": "out"}]),
+        log_line("assistant", "2026-12-23T02:00:06Z", "m2", [{"type": "tool_use", "id": "t2", "name": "Read"}], u),
+        log_line("user", "2026-12-23T02:00:07Z", "", [{"type": "tool_result", "tool_use_id": "t2", "is_error": True, "content": "no"}]),
+        log_line("assistant", "2026-12-23T02:00:08Z", "m3", [{"type": "text", "text": "done"}], u),
+    ]) + "\n", encoding="utf-8")
+    return tmp_path
+
+
+RUN = {"id": "r1", "action": "message", "status": "done", "sessionId": "s1", "model": "claude-fable-5-2", "workType": "cc",
+       "createdAt": "2026-12-23T02:00:00+00:00", "startedAt": "2026-12-23T02:00:02+00:00", "endedAt": "2026-12-23T02:00:10+00:00",
+       "costUsd": 0.5, "prompt": "the owner's private prompt", "machine": "box"}
+
+
+def attrs(span):
+    return {a["key"]: next(iter(a["value"].values())) for a in span["attributes"]}
+
+
+def test_window_cost_counts_tokens_calls_and_first_reply(tmp_path):
+    w = window_cost(write_log(tmp_path), "s1", RUN["startedAt"], RUN["endedAt"])
+    assert (w["input"], w["output"], w["cacheRead"], w["cacheWrite"]) == (30, 60, 900, 135)
+    assert (w["messages"], w["toolCalls"]) == (3, 2)  # the old message and its tool call lie before the run
+    tel = run_tel(w, RUN["startedAt"])
+    assert tel == {"inputTokens": 30, "outputTokens": 60, "cacheReadTokens": 900, "cacheWriteTokens": 135,
+                   "modelCalls": 3, "toolCalls": 2, "firstReplyMs": 1000}
+
+
+def test_trace_has_the_genai_names_and_no_prompt(tmp_path):
+    logs = write_log(tmp_path)
+    tel = run_tel(window_cost(logs, "s1", RUN["startedAt"], RUN["endedAt"]), RUN["startedAt"])
+    tools = tool_calls(logs, "s1", T(RUN["startedAt"]), T(RUN["endedAt"]))
+    assert [(t["name"], t["error"]) for t in tools] == [("Bash", False), ("Read", True)]
+    body = trace({**RUN, "tel": tel}, tools, "box")
+    spans = body["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    root, bash, read = spans
+    a = attrs(root)
+    assert root["name"] == "invoke_agent claude-code" and root["kind"] == 1 and "parentSpanId" not in root
+    assert a["gen_ai.operation.name"] == "invoke_agent" and a["gen_ai.provider.name"] == "anthropic"
+    assert a["gen_ai.conversation.id"] == "s1" and a["gen_ai.request.model"] == "claude-fable-5-2"
+    assert a["gen_ai.usage.input_tokens"] == "1065"  # 30 + 900 read + 135 written: cached tokens are included
+    assert a["gen_ai.usage.output_tokens"] == "60" and a["gen_ai.usage.cache_read.input_tokens"] == "900"
+    assert a["aad.queue_ms"] == "2000" and a["aad.cost_usd"] == 0.5 and "error.type" not in a
+    assert int(root["endTimeUnixNano"]) - int(root["startTimeUnixNano"]) == 8_000_000_000
+    assert bash["name"] == "execute_tool Bash" and bash["parentSpanId"] == root["spanId"] and bash["traceId"] == root["traceId"]
+    assert int(bash["endTimeUnixNano"]) - int(bash["startTimeUnixNano"]) == 2_000_000_000
+    assert attrs(read)["error.type"] == "_OTHER" and read["status"]["code"] == 2
+    assert len(root["traceId"]) == 32 and len(root["spanId"]) == 16
+    text = json.dumps(body)
+    assert "private prompt" not in text and "secret" not in text
+
+
+def test_failed_run_carries_error_type():
+    body = trace({**RUN, "status": "lost", "error": "The bridge restarted"}, [])
+    root = body["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+    assert attrs(root)["error.type"] == "lost" and root["status"] == {"code": 2, "message": "The bridge restarted"}
+    assert trace({**RUN, "endedAt": None}, []) is None
+
+
+def test_settings():
+    assert settings({}) == ("", {})
+    assert settings({"OTEL_EXPORTER_OTLP_ENDPOINT": "http://c:4318/", "OTEL_EXPORTER_OTLP_HEADERS": "a=b, c=d=e"}) == \
+        ("http://c:4318/v1/traces", {"a": "b", "c": "d=e"})
+    assert settings({"OTEL_EXPORTER_OTLP_ENDPOINT": "http://c/v1/traces"})[0] == "http://c/v1/traces"
+
+
+class Store:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def find(self, coll, filters=None, order="", desc=True, limit=0, **kw):
+        return sorted((r for r in self.rows if r.get(order)), key=lambda r: r[order], reverse=desc)[:limit or None]
+
+
+class Runs:
+    def __init__(self, rows, logs=None):
+        self.store, self.logs, self.machine = Store(rows), logs, "box"
+
+
+def at(sec):
+    return datetime(2026, 12, 23, 2, 0, sec, tzinfo=timezone.utc).isoformat()
+
+
+def row(i, sec, **more):
+    return {"id": i, "action": "message", "status": "done", "startedAt": at(0), "endedAt": at(sec), "sessionId": "", **more}
+
+
+def test_exporter_off_without_an_address(tmp_path):
+    sent = []
+    e = Exporter(Runs([row("a", 5)]), env={}, send=lambda *a: sent.append(a), state=tmp_path / "o.json")
+    assert e.scan() == [] and sent == [] and not (tmp_path / "o.json").exists()
+
+
+def test_exporter_sends_each_new_run_once_and_keeps_one_a_dead_collector_refused(tmp_path):
+    rows = [row("old", 1)]
+    sent, now, dead = [], [datetime(2026, 12, 23, 2, 0, 2, tzinfo=timezone.utc).timestamp()], [False]
+
+    def send(url, headers, body):
+        if dead[0]:
+            raise OSError("refused")
+        sent.append(body["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"])
+
+    ids = lambda: [next(a["value"]["stringValue"] for a in s if a["key"] == "aad.run.id") for s in sent]  # noqa: E731
+    e = Exporter(Runs(rows), env={"OTEL_EXPORTER_OTLP_ENDPOINT": "http://c:4318"}, send=send, clock=lambda: now[0],
+                 state=tmp_path / "o.json")
+    assert "on" in e.scan()[0] and sent == []  # the first scan starts at now: the old run is not sent
+    rows += [row("b", 7), row("a", 7), row("new-not-ended", 0, endedAt=None, status="running"),
+             row("stop-cmd", 8, action="stop")]
+    now[0] += 31
+    assert e.scan() == [] and ids() == ["a", "b"]
+    now[0] += 31
+    assert e.scan() == [] and ids() == ["a", "b"]  # nothing twice
+    rows.append(row("c", 9))
+    dead[0] = True
+    now[0] += 31
+    assert "waits" in e.scan()[0] and ids() == ["a", "b"]
+    now[0] += 31
+    assert e.scan() == []  # inside the wait: no try, no line
+    dead[0] = False
+    now[0] += 31
+    assert "works again" in e.scan()[0] and ids() == ["a", "b", "c"]
