@@ -23,12 +23,8 @@ import { FileViewer, PcText } from "./FileView";
 import { SpendChart } from "./Charts";
 import { doc, getDoc, useSource } from "./fs";
 import { UsageCheck } from "./UsageCheck";
-<<<<<<< HEAD
 import { noDataText, summary } from "./bridgeHealth";
-=======
 import { ReportView } from "./Report";
-import { summary } from "./bridgeHealth";
->>>>>>> upstream/main
 import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { MENU_EVENT, TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
