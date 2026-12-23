@@ -137,7 +137,7 @@ KEEPS = [
     ("Bash", "cp full.txt copy.txt"),
     ("Bash", "echo hi > $OUT"),
     ("Bash", "python -c \"open('full.txt').read(); open('full.txt', 'a').write('x'); open('new.txt', 'w')\""),
-    ("Bash", "python -c \"import sys; open(sys.argv[1], 'w')\" full.txt"),
+    ("Bash", "python -c \"import sys; open(sys.argv[2], 'w')\" full.txt"),
     ("PowerShell", "'x' | Out-File full.txt -Append"),
     ("PowerShell", "'x' | Add-Content full.txt"),
     ("PowerShell", "Move-Item src.txt dir"),
@@ -154,6 +154,35 @@ def test_a_write_over_a_file_that_holds_data_asks(box, tool, cmd, want):
 @pytest.mark.parametrize("tool,cmd", KEEPS)
 def test_a_write_that_loses_nothing_does_not_ask(box, tool, cmd):
     assert check(tool, {"command": cmd}, box) == []
+
+
+def test_a_python_target_the_code_and_the_command_line_fix_is_followed(box, tmp_path):
+    """The owner, 2026-12-23, on "a write to a path made at run time": "complete this point". What reading can add:
+    the script's arguments, its own path, a name given a few values, a for loop over a written list."""
+    (tmp_path / "tool.py").write_text(
+        "import sys, os\nfrom pathlib import Path\n"
+        "HERE = Path(__file__).resolve().parent\n"
+        "out = Path(sys.argv[1])\n"
+        "out.write_text('x')\n"
+        "(HERE / 'dir' / 'full.txt').write_bytes(b'x')\n"
+        "open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'src.txt'), 'w')\n", encoding="utf-8")
+    assert check("Bash", {"command": "python tool.py full.txt"}, box) == [
+        "overwrites a file (code): .write_text() full.txt (in tool.py)",
+        "overwrites a file (code): .write_bytes() full.txt (in tool.py)",
+        "overwrites a file (code): open(w) src.txt (in tool.py)"]
+    assert check("Bash", {"command": "python tool.py new.txt"}, box) == [
+        "overwrites a file (code): .write_bytes() full.txt (in tool.py)",
+        "overwrites a file (code): open(w) src.txt (in tool.py)"]
+    assert check("Bash", {"command": "python -c \"import sys; open(sys.argv[1], 'w')\" full.txt"}, box) == [
+        "overwrites a file (code): open(w) full.txt"]
+    loop = "python - <<'EOF'\nfor name in ('new.txt', 'full.txt'):\n    open(name, 'w')\nEOF"
+    assert check("Bash", {"command": loop}, box) == ["overwrites a file (code): open(w) full.txt"]
+    twice = "python - <<'EOF'\np = 'new.txt'\nopen(p, 'w')\np = 'dir/' + 'full.txt'\nopen(p, 'w')\nEOF"
+    assert check("Bash", {"command": twice}, box) == ["overwrites a file (code): open(w) full.txt"]
+    fs = "python - <<'EOF'\nfrom pathlib import Path\nd = 'dir'\nn = 'full'\nPath(f'{d}/{n}.txt').with_suffix('.txt').write_text('x')\nEOF"
+    assert check("Bash", {"command": fs}, box) == ["overwrites a file (code): .write_text() full.txt"]
+    run_time = "python - <<'EOF'\nimport json\np = json.load(open('src.txt'))['out']\nopen(p, 'w')\ndef f(q):\n    open(q, 'w')\nf('full.txt')\nEOF"
+    assert check("Bash", {"command": run_time}, box) == []  # a value made at run time and a function's argument: not known
 
 
 def test_a_write_inside_a_scratch_folder_does_not_ask(box, monkeypatch, tmp_path):
