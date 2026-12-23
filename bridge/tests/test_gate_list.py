@@ -1,7 +1,8 @@
 """The rows added to the money and delete gate's list on 2026-12-23 (the owner, on the report "what the list lets pass
 today": "add and prevent them"): each command of that report asks, with its own reason, and its harmless neighbour
-does not. The write over a file that holds data is found on the disk (cmdcheck.py); it is built and waits behind
-dangerhook.OVERWRITE_ASKS for the owner's pick of its range, so it is tested here switched on."""
+does not. The write over a file that holds data is found on the disk (cmdcheck.py) and asks outside the scratch
+folders (the owner, 2026-12-23: "A. Ask outside scratch only"). The tests' own folder is in scratch, so the fixture
+names no scratch folder; the last tests put it back."""
 
 import pytest
 
@@ -94,7 +95,7 @@ def test_outward_and_money_are_asked_in_auto_mode_with_auto_delete_on(tmp_path):
 # ---- a write over a file that holds data (cmdcheck.py), switched on --------------------------------------------
 @pytest.fixture
 def box(tmp_path, monkeypatch):
-    monkeypatch.setattr(dangerhook, "OVERWRITE_ASKS", True)
+    monkeypatch.setattr(dangerhook, "scratch", lambda: [])
     (tmp_path / "full.txt").write_text("data\n", encoding="utf-8")
     (tmp_path / "empty.txt").write_text("", encoding="utf-8")
     (tmp_path / "src.txt").write_text("new\n", encoding="utf-8")
@@ -155,7 +156,22 @@ def test_a_write_that_loses_nothing_does_not_ask(box, tool, cmd):
     assert check(tool, {"command": cmd}, box) == []
 
 
-def test_the_overwrite_look_is_off_until_the_owner_picks(tmp_path):
-    (tmp_path / "full.txt").write_text("data\n", encoding="utf-8")
-    assert dangerhook.OVERWRITE_ASKS is False
-    assert check("Bash", {"command": "echo hi > full.txt"}, str(tmp_path)) == []
+def test_a_write_inside_a_scratch_folder_does_not_ask(box, monkeypatch, tmp_path):
+    import os
+
+    assert check("Bash", {"command": "echo hi > dir/full.txt; cp src.txt full.txt"}, box) == [
+        "overwrites a file: > full.txt", "overwrites a file: cp full.txt"]
+    monkeypatch.setattr(dangerhook, "scratch", lambda: [os.path.join(box, "dir")])
+    assert check("Bash", {"command": "echo hi > dir/full.txt; cp src.txt dir"}, box) == []
+    assert check("Bash", {"command": "echo hi > dir/full.txt; cp src.txt full.txt"}, box) == ["overwrites a file: cp full.txt"]
+    assert check("PowerShell", {"command": "'x' | Set-Content dir\\full.txt"}, box) == []
+    (tmp_path / "dir2").mkdir()
+    (tmp_path / "dir2" / "full.txt").write_text("data", encoding="utf-8")
+    assert check("Bash", {"command": "echo hi > dir2/full.txt"}, box) == ["overwrites a file: > full.txt"]  # dir2 is not dir
+
+
+def test_the_scratch_folders_are_the_owners_pick():
+    import tempfile
+
+    assert dangerhook.OVERWRITE_ASKS is True
+    assert dangerhook.scratch() == ["K:/tmp", tempfile.gettempdir()]

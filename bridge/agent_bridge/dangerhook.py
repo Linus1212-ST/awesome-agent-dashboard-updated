@@ -58,7 +58,7 @@ DELETE_RULES: list[tuple[str, re.Pattern]] = [(why, re.compile(p, re.I | re.M)) 
     # The rows of the report "what the list lets pass today" (the owner, 2026-12-23: "add and prevent them"). A write
     # over a file that holds data (> file, mv, cp, Set-Content, Move-Item -Force, open(file, "w"), os.replace) is not
     # a pattern: cmdcheck.py asks the disk whether the target is there, under the reason "overwrites a file"; that
-    # one look waits behind OVERWRITE_ASKS below.
+    # one look is switched by OVERWRITE_ASKS below and leaves the scratch folders out.
     ("deletes files (find or sync)", _W + r"find\b[^\n|;&]*\s-delete\b|" + _W + r"rsync\b[^\n|;&]*\s--(delete|del\b|remove-source-files)|"
                                      + _W + r"robocopy(\.exe)?\b[^\n|;&]*\s/(MIR|PURGE|MOVE?)\b"),
     ("empties a file", _W + r"truncate\s+-"),
@@ -78,10 +78,17 @@ _C = r"(?:^\s*|[;&|({]\s*)(?:(?:npx|bunx|sudo|exec|env|call|node|then|do)\s+(?:-
 AT_COMMAND = {"deploys by hand", "merges a pull request", "starts paid cloud machines"}  # the rules that start with _C
 _DOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)  # a here-document with its text
 
-# A write over a file that holds data, found by cmdcheck.py on the disk. Built and tested, and off: on 14 days of
-# the owner's real commands it would ask on 1,845 of 12,377 (15%), 1,061 of them only in K:/tmp. It waits for
-# the owner's pick of its range (2026-12-23). True turns it on for every such write.
-OVERWRITE_ASKS = False
+# A write over a file that holds data, found by cmdcheck.py on the disk. On 14 days of the owner's real commands
+# every such write would ask on 1,845 of 12,377 (15%), 1,061 of them only in K:/tmp. The owner picked its range
+# (2026-12-23, question b1d470b797f64730b10c: "A. Ask outside scratch only"): it asks, except when the file is
+# inside a scratch folder, K:/tmp or the temp folder.
+OVERWRITE_ASKS = True
+
+
+def scratch() -> list[str]:
+    import tempfile
+
+    return ["K:/tmp", tempfile.gettempdir()]
 
 # Money (2026-12-15: "list hành động tốn tiền tính sau"; these two rows from the report of 2026-12-23: "add and
 # prevent them"). Same shape as DELETE_RULES. The payment hosts are the ones known by name; the owner's own list of
@@ -135,7 +142,7 @@ def check(tool: str, tool_input: dict, cwd: str = "") -> list[str]:
         from .cmdcheck import parse_check
 
         both = [(("" if kind == "delete" else kind + ": ") + why, rx) for kind, rules in _kinds() for why, rx in rules]
-        more = parse_check("PowerShell" if tool == "PowerShell" else "Bash", text, both, cwd, OVERWRITE_ASKS)
+        more = parse_check("PowerShell" if tool == "PowerShell" else "Bash", text, both, cwd, OVERWRITE_ASKS, scratch())
     except Exception:  # noqa: BLE001: the parse never blocks and never hides the text gate's answer
         more = []
     label = lambda w: w.rsplit(": ", 1)[0]  # noqa: E731: "money: deletes files" of "money: deletes files: rm"

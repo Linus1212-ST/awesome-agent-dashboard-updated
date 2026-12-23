@@ -192,13 +192,27 @@ def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", c
 # the report of what the list lets pass: "add and prevent them"). No pattern can tell "> out.log" that makes a new
 # file from one that empties an old one, so this look asks the disk: the target is worked out as the shell, PowerShell
 # or Python would (quotes off, variables of the same command filled, the folder followed through cd) and the call asks
-# only when that file is there now and is not empty, and only when the hook turns the look on (its OVERWRITE_ASKS;
-# off, the look still counts what it finds in `hits`). A target that cannot be known before the run (a variable with no
+# only when that file is there now and is not empty, when the hook turns the look on (its OVERWRITE_ASKS) and the file
+# is outside the hook's scratch folders (the owner, 2026-12-23: "A. Ask outside scratch only"); what is found is
+# counted in `hits` either way. A target that cannot be known before the run (a variable with no
 # value, a glob, a computed path) is not asked; it is counted in `unknown` so a measure can say how many there are.
 OVER = "overwrites a file"
 unknown: list[str] = []
 hits: list[tuple[str, str]] = []  # (how, full path) of each write over a file of the last parse; for measures only
 asks = [False]  # whether such a write asks: the hook's OVERWRITE_ASKS, set by parse_check for its parse
+skip_under: list[str] = []  # the hook's scratch folders: a write over a file inside one is not asked
+
+
+def _asked(full: str) -> bool:
+    """Whether a write over this file asks: the look is on and the file is not inside a scratch folder."""
+    if not asks[0]:
+        return False
+    here = os.path.normcase(os.path.normpath(full))
+    for root in skip_under:
+        r = os.path.normcase(os.path.normpath(root))
+        if r and (here == r or here.startswith(r.rstrip("\\/") + os.sep)):
+            return False
+    return True
 _NOWHERE = {"nul", "$null", "con", "-"}
 _DRIVE = re.compile(r"^/([a-zA-Z])(?:/(.*))?$")
 _REDIR = re.compile(r"^(?:\d*|&)>\|?(?![>&(])(.*)$", re.S)
@@ -248,7 +262,7 @@ def _over(path: str, cwd: str, out: Found, how: str, where: str = "", code: bool
     full = _resolve(path, cwd)
     if _holds_data(full):
         hits.append((how, full))
-        if asks[0]:
+        if _asked(full):
             out.add(f"{label}: {how} {os.path.basename(full)}{where}")
 
 
@@ -277,7 +291,7 @@ def _over_copy(srcs: list[str], dest: str, cwd: str, out: Found, how: str, where
         for nm in names:
             if _holds_data(os.path.join(full, nm)):
                 hits.append((how, os.path.join(full, nm)))
-                if asks[0]:
+                if _asked(os.path.join(full, nm)):
                     out.add(f"{label}: {how} onto {nm}{where}")
                 return
 
@@ -961,12 +975,13 @@ def powershell(text: str, rules, out: Found, depth: int = 0, where: str = "", cw
         pass
 
 
-def parse_check(tool: str, command: str, rules, cwd: str = "", overwrites: bool = False) -> list[str]:
+def parse_check(tool: str, command: str, rules, cwd: str = "", overwrites: bool = False, scratch=()) -> list[str]:
     """The reasons the parse finds in one tool call's command; the text gate's own search is not repeated here."""
     out = Found()
     unknown.clear()
     hits.clear()
     asks[0] = overwrites
+    skip_under[:] = list(scratch)
     if tool == "PowerShell":
         powershell(command, rules, out, 0, "", cwd)
     else:
