@@ -137,6 +137,10 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 /* P2 (W1 contrast 4.5:1, the owner's OK 2026-12-12 "Build P2"): the picked row's muted text in the row colour */
 .row.on .muted, .row.on .more-btn { color: inherit; }
 .grow { min-width: 0; flex: 1; }
+.plan-row-pick { display: flex; flex: 1; min-width: 0; gap: 0.625rem; align-items: flex-start; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; text-align: left; font-weight: inherit; }
+.plan-row-pick:hover:not(:disabled) { filter: none; box-shadow: none; }
+.plan-row-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.plan-row-pick .title, .plan-row-meta { display: block; }
 /* P3 (W2 no cut text, the owner's OK 2026-12-12 ef2149c9 "Build P3"): titles wrap instead of ending in "…" */
 .title { white-space: normal; overflow-wrap: break-word; }
 .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); margin-top: 0.4375rem; flex: none; }

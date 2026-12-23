@@ -683,7 +683,8 @@ def test_run_cost_counts_only_the_runs_own_messages(tmp_path):
                                                              encoding="utf-8")
     c = {"action": "message", "sessionId": "s1", "startedAt": "2026-11-12T02:00:00+00:00"}
     got = run_cost(logs, {"session_id": "s1", "total_cost_usd": 1182.04}, c, "2026-11-12T02:01:00+00:00")
-    assert got == {"costUsd": 0.04, "costFrom": "log"}  # 2,000 output tokens at $20 per million
+    assert {k: got[k] for k in ("costUsd", "costFrom")} == {"costUsd": 0.04, "costFrom": "log"}  # 2,000 output tokens at $20 per million
+    assert got["tel"]["outputTokens"] == 2000  # otel.py: the same window's counts
 
 
 def test_run_cost_without_a_log(tmp_path):
@@ -708,7 +709,8 @@ def test_run_cost_window_ends_when_claude_wrote_its_result(tmp_path):
         encoding="utf-8")
     c = {"action": "message", "sessionId": "s1", "startedAt": "2026-11-12T02:00:00+00:00"}
     got = run_cost(logs, {"session_id": "s1"}, c, "2026-11-12T11:00:00+00:00", "2026-11-12T02:00:30+00:00")
-    assert got == {"costUsd": 0.02, "costFrom": "log"}
+    assert {k: got[k] for k in ("costUsd", "costFrom")} == {"costUsd": 0.02, "costFrom": "log"}
+    assert got["tel"]["modelCalls"] == 1 and got["tel"]["outputTokens"] > 0  # otel.py: the same window's counts
 
 
 def test_a_restart_keeps_following_a_live_run(tmp_path, monkeypatch):
