@@ -502,6 +502,7 @@ def serve(files: Files, origins: list[str], port: int, texts=None, usage=None, h
         if fs.counter is None:
             fs.set_counter(Counter(data_dir() / "firestore-usage.json"))
         usage = UsageCheck(fs.counter, default_creds_path())
+        usage.store = getattr(texts, "store", None)  # POST /usage {what: "report"}: the Report tab's rows
     srv = Server(("127.0.0.1", port), handler(files, origins, texts, usage, health, data, packs, sends, local))
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()

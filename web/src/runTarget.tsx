@@ -72,7 +72,8 @@ export function resolve(bridges: Bridge[], prefs: Record<string, BoxPrefs>, raw:
   const effort = okEffort(raw.effort) ? raw.effort! : okEffort(kept.effort) ? kept.effort!
     : provider === "claude" && okEffort(DEFAULT_EFFORT) ? DEFAULT_EFFORT : "";
   const why = !box ? "no bridge yet: start a bridge first"
-    : !provider ? (claudeOnly ? `no Claude on ${box}: ${provOf(bridge, "claude").why}` : `nothing to run on ${box}`)
+    : claudeOnly && !provOf(bridge, "claude").ok ? `no Claude on ${box}: ${provOf(bridge, "claude").why}`
+    : !provider ? `nothing to run on ${box}`
     : !model ? "pick a model"
     : efforts === null && provider === "local" ? "the bridge did not say this model's efforts"
     : efforts && efforts.length && !effort ? "pick an effort" : "";
@@ -91,6 +92,24 @@ export function useRunTarget(fixedBox = "", claudeOnly = false) {
 // the full model id, its server and size) shows as a line of text under the picks, so nothing is cut in the box.
 export const shortModel = (n: string) => { const m = n.match(/^claude-([a-z]+)-(\d+)-(\d+)$/); return m ? `${m[1]} ${m[2]}.${m[3]}` : n; };
 export const folderShort = (f: { workType?: string; path: string }) => f.workType || f.path.split(/[\/]/).filter(Boolean).pop() || f.path;
+
+export function PlanSetupHints({ t, hasFolder }: { t: Target; hasFolder: boolean }) {
+  const claude = provOf(t.bridge, "claude");
+  return (
+    <>
+      {t.bridge && !claude.ok && claude.why === "no Claude CLI on this box" && (
+        <p className="small">On {t.box}, <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">install Claude Code</a>,
+          run <code>claude</code> to sign in, then restart the bridge so it can find the CLI.</p>
+      )}
+      {t.bridge && !hasFolder && (
+        <p className="small">No work folder is reported by {t.box}. On that machine, add a project folder to
+          <code> WORK_ROOTS</code> in the repository&apos;s <code>.env</code>, for example <code>WORK_ROOTS=project=C:\Projects\my-project</code> on Windows
+          or <code>WORK_ROOTS=project=/path/to/project</code> on Linux or macOS.
+          Keep any existing entries separated by semicolons, then restart the bridge.</p>
+      )}
+    </>
+  );
+}
 
 // Off providers with the same reason share one line (the owner, 2026-12-15: "this note is too long, need to simplicity it").
 const whyGroups = (b: Bridge | undefined, off: typeof PROVIDERS) => {

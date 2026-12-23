@@ -262,6 +262,11 @@ browser  ->  http://localhost:8793  ->  bridge (watch --local)  ->  the local da
 
 Needs: Python 3.11 or newer, Node.js 20 or newer, and Claude Code signed in with your own account (`claude` once).
 
+- To start a plan, [install Claude Code](https://code.claude.com/docs/en/setup) on the bridge's machine and sign in
+  with `claude`. Add a project folder to `WORK_ROOTS` in the repository's `.env`, for example
+  `WORK_ROOTS=project=C:\Projects\my-project` on Windows or `WORK_ROOTS=project=/home/me/my-project` on Linux.
+  Keep multiple `name=path` entries separated by semicolons. Restart the bridge after changing `.env` or installing
+  Claude Code. The folder should be a project folder, not a drive root or your home directory.
 - Claude Code: the bridge runs the `claude` CLI of this machine's user, with the account that user signed in with.
   The repo holds no Claude account and the script copies none. Each person signs in with their own account on their
   own machine; never copy another person's `~/.claude` folder, `.credentials.json` or the bridge's data folder.

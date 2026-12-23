@@ -32,7 +32,10 @@ describe("what is typed", () => {
     expect(parse("!!")).toEqual({ mode: "bang" });
   });
   it("every code is listed once with how to type it", () => {
-    expect(CODES.map((c) => c.code)).toEqual(["r", "p", "a", "s", "o", "h", "v", "u", "?"]);
+    expect(CODES.map((c) => c.code)).toEqual(["r", "p", "a", "s", "o", "h", "v", "u", "rp", "?"]);
+    // /rp (the owner, 2026-12-23): a code of its own, not /r with the prompt "p"; "/r p" is still a start
+    expect(parse("/rp")).toEqual({ mode: "code", code: "rp", at: null, atOpen: false, rest: "" });
+    expect(parse("/r p")).toMatchObject({ mode: "code", code: "r", rest: "p" });
     for (const c of CODES) expect(c.use.startsWith("/" + c.code)).toBe(true);
   });
 });

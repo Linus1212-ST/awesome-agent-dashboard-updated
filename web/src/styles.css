@@ -137,6 +137,10 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 /* P2 (W1 contrast 4.5:1, the owner's OK 2026-12-12 "Build P2"): the picked row's muted text in the row colour */
 .row.on .muted, .row.on .more-btn { color: inherit; }
 .grow { min-width: 0; flex: 1; }
+.plan-row-pick { display: flex; flex: 1; min-width: 0; gap: 0.625rem; align-items: flex-start; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; text-align: left; font-weight: inherit; }
+.plan-row-pick:hover:not(:disabled) { filter: none; box-shadow: none; }
+.plan-row-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.plan-row-pick .title, .plan-row-meta { display: block; }
 /* P3 (W2 no cut text, the owner's OK 2026-12-12 ef2149c9 "Build P3"): titles wrap instead of ending in "…" */
 .title { white-space: normal; overflow-wrap: break-word; }
 .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); margin-top: 0.4375rem; flex: none; }
@@ -593,4 +597,57 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
   .bj-table td { border: 0; padding: 0.0625rem 0; }
   .bj-table td::before { content: attr(data-th) ": "; color: var(--muted); }
   .bj-table tr { border-bottom: 1px solid var(--line); padding: 0.25rem 0; }
+}
+
+/* the Report tab (Report.tsx; the owner, 2026-12-23: "I want a report page for this") */
+.report h1 { margin-bottom: 0.375rem; }
+.rep-bar { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; margin: 0.375rem 0; }
+.rep-bar input { flex: 1 1 12rem; min-width: 8rem; }
+.rep-bar input, .rep-bar select { font-size: 0.8125rem; }
+.rep-bar button.pill.on { background: var(--accent); color: var(--bg); }
+.rep-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.375rem; }
+.rep-stats > div { border: 1px solid var(--line); border-radius: 0.375rem; padding: 0.25rem 0.5rem; background: var(--bg); }
+.rep-stats b { display: block; font-size: 1.25rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rep-stats span { display: block; font-size: 0.75rem; color: var(--muted); }
+.rep-stats .none b { color: var(--wait-fg); font-size: 0.875rem; }
+.rep-chart { display: block; width: 100%; height: auto; }
+.rep-chart text { fill: var(--muted); }
+.rep-chart .rep-grid { stroke: var(--line); }
+.rep-chart .rep-mid { stroke: var(--wait-fg); stroke-dasharray: 6 5; }
+.rep-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; margin: 0.25rem 0; font-size: 0.75rem; color: var(--muted); }
+.rep-legend i { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.25rem; }
+.rep-legend i.dash { height: 0.125rem; border-radius: 0; background: var(--wait-fg); vertical-align: middle; }
+/* a real table that fits its column (ui.css shows a table inside a section as a block that scrolls sideways) */
+.sec-body table.rep-table { display: table; width: 100%; overflow: visible; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.rep-table th, .rep-table td { text-align: right; padding: 0.125rem 0.375rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rep-table th { color: var(--muted); font-weight: 500; }
+.rep-table th:first-child, .rep-table td:first-child, .rep-table .l { text-align: left; }
+.rep-table td.t { text-align: left; overflow-wrap: anywhere; min-width: 9rem; }
+.rep-table .nw { white-space: nowrap; }
+.rep-ok { color: var(--live); } .rep-bad { color: var(--bad); } .rep-warn { color: var(--wait-fg); }
+button.rep-more-text { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0 0.25rem; font-size: inherit; }
+button.rep-load { display: block; margin: 0.5rem auto 0; }
+.rep-bar select { width: auto; max-width: 100%; flex: 0 1 auto; }
+/* the runs as cards: each run's numbers in one grid. The table needs about 1350 px; the Report column is narrower than
+   that on a phone and on a desk with the side panel open (found 2026-12-23: the State column was cut at 1920 px) */
+.report { container: report / inline-size; }
+.rep-cards, .rep-gcards { display: none; }
+.rep-card { border-bottom: 1px solid var(--line); padding: 0.375rem 0; }
+.rep-card .tt { overflow-wrap: anywhere; }
+.rep-card .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0 0.75rem; font-size: 0.8125rem; color: var(--muted); }
+.rep-card .kv b { color: var(--fg); font-weight: 400; font-variant-numeric: tabular-nums; }
+@container report (max-width: 1350px) {
+  .report table.rep-table.rep-runs { display: none !important; }
+  .rep-cards { display: block; }
+}
+/* a phone: the day, project and model tables (8 columns) do not fit either */
+@container report (max-width: 700px) {
+  .report table.rep-table.rep-groups { display: none !important; }
+  .rep-gcards { display: block; }
+}
+@media (max-width: 700px) {
+  .report table.rep-table.rep-runs, .report table.rep-table.rep-groups { display: none !important; }
+  .rep-cards, .rep-gcards { display: block; }
+  .rep-card .kv { grid-template-columns: 1fr 1fr; }
+  .rep-table th, .rep-table td { padding: 0.125rem 0.1875rem; }
 }

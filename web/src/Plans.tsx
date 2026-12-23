@@ -51,14 +51,16 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
         const waiting = items.filter((i) => i.planId === p.id && isWaiting(i)).length;
         return (
           <li key={p.id} className={p.id === picked ? "row on" : "row"} onClick={() => onPick(p.id)}>
-            <span className={waiting ? "dot wait" : isClosed(p) ? "dot" : "dot live"} />
-            <div className="grow">
-              <div className="title"><PersonalTag x={p} />{projectName(p) && <span className="pj-tag" data-project-chip title={`Project ${projectName(p)}`}>{projectName(p)}</span>}{p.title}</div>
-              <div className="muted small">
+            <button type="button" className="plan-row-pick" data-plan-pick aria-current={p.id === picked ? "true" : undefined}>
+              <span className={waiting ? "dot wait" : isClosed(p) ? "dot" : "dot live"} />
+              <span className="grow">
+              <span className="title"><PersonalTag x={p} />{projectName(p) && <span className="pj-tag" data-project-chip title={`Project ${projectName(p)}`}>{projectName(p)}</span>}{p.title}</span>
+              <span className="muted small plan-row-meta">
                 <StatusChips plan={p} />v{p.current} · {p.workType}
                 {waiting > 0 && ` · ${waiting} waiting for you`}
-              </div>
-            </div>
+              </span>
+              </span>
+            </button>
             <MoreMenu path={`plans/${p.id}`} items={[{ label: "Rename", onClick: () => setRenaming(p.id) }]} />
             {renaming === p.id && <RenamePlan plan={p} onClose={() => setRenaming(null)} />}
           </li>
@@ -67,7 +69,7 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
       {/* T2 (the owner, 2026-12-12: "All five"): while the list is still read, say so; "No plans yet" only when it is empty */}
       {plans.length === 0 && (loading
         ? <li className="muted row" aria-busy="true">Loading plans</li>
-        : <li className="muted row">No plans yet. A session opens one with plan_start; its questions then group here by round.</li>)}
+        : <li className="muted row">No plans in this view. Start a plan to see its questions and versions here.</li>)}
     </ul>
   );
 }

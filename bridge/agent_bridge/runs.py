@@ -59,7 +59,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from .liveturn import LIVE_FLAGS, Live, LiveRow, rest_of_turn
+from .liveturn import LIVE_FLAGS, Live, LiveRow, copied_to, rest_of_turn
 
 # B (the owner's picks, 2026-12-02: "Fork only when cache is warm", "Used < 50%", capacity "Both": "a for claude and b
 # for local tasks"): the window gate for a Claude fork; local runs keep their resources gate (_resources_wait)
@@ -84,6 +84,7 @@ from .stepcheck import StepChecks
 from .coordinator import Coordinator
 from .jobs import Jobs
 from .rounds import Rounds
+from .firstchunk import FirstChunk
 from .otel import Exporter
 from .stuck import Watchdog
 from .askrun import Asks
@@ -595,6 +596,9 @@ class Runs:
         # OpenTelemetry out (otel.py; the owner, 2026-12-23: "build and push the OpenTelemetry work"): each ended run is
         # sent as one trace; off until OTEL_EXPORTER_OTLP_ENDPOINT is set in .env
         self.otel = Exporter(self)
+        # the time to each run's first streamed chunk (firstchunk.py; the owner, 2026-12-23: "I also want the fist
+        # chunk time too"), kept in the run's tel as firstChunkMs
+        self.chunks = FirstChunk(out_dir)
         # F8: claims across boxes (claims.py); set by the CLI when a control plane (Firestore) is reachable
         self.claims = None
         # step i4: a work folder added on the page joins self.roots in place (the same list the sync and the inbox
@@ -633,11 +637,15 @@ class Runs:
             if live is None and c.get("liveIn") and c.get("pid"):  # A: a fed or own-turn row: its process began earlier
                 first = self.store.get(f"commands/{c['liveIn']}") or {}
                 live = live_claude(c.get("pid"), first.get("startedAt", ""))
-            if live is not None and c.get("liveIn") and c.get("sessionId"):
-                # A: follow the stream again from where this row's .out ends; stdin is gone, so no message is fed
-                stream = self.out_dir / f"{c['liveIn']}.stream"
-                pos = int(c.get("streamFrom") or 0) + (out.stat().st_size if out.is_file() else 0)
-                lv = Live(_Adopted(live), c["sessionId"], stream, self.out_dir, c["id"], (), pos, can_feed=False)
+            stream = self.out_dir / f"{c.get('liveIn') or c['id']}.stream"
+            if live is not None and c.get("sessionId") and (c.get("liveIn") or stream.is_file()):
+                # A: follow the stream again from where this row's .out ends; stdin is gone, so no message is fed.
+                # The process's first row too (the owner, 2026-12-23, on the 36 cut outputs: "fix and push it"): it
+                # has no liveIn, its stream is its own <id>.stream; it was followed without a copier, so its .out
+                # stopped at the restart and the page showed its output cut (36 runs since 2026-12-02)
+                pos = copied_to(stream, out, int(c.get("streamFrom") or 0))
+                lv = Live(_Adopted(live), c["sessionId"], stream, self.out_dir, c["id"], (), pos, can_feed=False,
+                          begun=out.is_file() and out.stat().st_size > 0)
                 lv.cwd = c.get("cwd") or c.get("folder") or ""
                 self.live[c["sessionId"]] = lv
                 self.procs[c["id"]] = LiveRow(lv, c["id"])
@@ -1208,6 +1216,7 @@ class Runs:
         live = Live(p, sid, stream, self.out_dir, cid, setting)
         live.cwd = cwd
         live.guarded = bool(row.get("besideSettings"))  # a guarded process (beside or fork) takes no other message
+        self.chunks.watch(cid)
         live.first(prompt or "")
         self.live[sid] = live
         self.procs[cid] = LiveRow(live, cid)
@@ -1258,6 +1267,7 @@ class Runs:
         text, bu = self.board_first(c, text)
         self._run_opened(c["id"])
         start = live.pos
+        self.chunks.watch(c["id"])
         if not live.feed(c["id"], text):
             return None
         self.procs[c["id"]] = LiveRow(live, c["id"])
@@ -1448,6 +1458,7 @@ class Runs:
             raise SpawnFailed(f"{cid}: could not start: {e}") from e
         if prompt is not None:
             threading.Thread(target=feed_stdin, args=(p, prompt), daemon=True).start()
+        self.chunks.watch(cid)
         self.procs[cid] = p
         return p
 
@@ -2557,6 +2568,9 @@ class Runs:
         r = parse_result(out)
         done_at = datetime.fromtimestamp((self.out_dir / f"{cid}.out").stat().st_mtime, timezone.utc).isoformat()
         fields.update(run_cost(self.logs, r, self.store.get(f"commands/{cid}") or {}, fields["endedAt"], done_at))
+        first_chunk = self.chunks.take(cid)
+        if first_chunk is not None:
+            fields["tel"] = {**(fields.get("tel") or {}), "firstChunkMs": first_chunk}
         if r.get("engine") == "gemini":  # s9: a search's first-token time and source links, from its result line
             fields.update({"firstTokenMs": r.get("firstTokenMs"), "totalMs": r.get("duration_ms"),
                            "sources": r.get("sources") or []})

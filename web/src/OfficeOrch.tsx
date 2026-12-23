@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
   usePlanVersions, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Run } from "./data";
-import { RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
+import { PlanSetupHints, RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
 import { planPrompt } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { buildNote } from "./harness";
@@ -187,6 +187,8 @@ export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: To
           {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
         </select></div>}
       <div className="oo-field"><label>Folder</label><span className="oo-pill" title={path}>{path || "none"}</span>{home && path === home && <em>from this house's plans</em>}</div>
+      {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
+      {plan && t.why && <p className="oo-bad">{t.why}</p>}
       <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`${plan ? "What should the plan be about?" : "What should the session do?"} (${sendKeyHint()})`}
         onKeyDown={onSendKey(go, busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
       {error && <p className="oo-bad">{error}</p>}
