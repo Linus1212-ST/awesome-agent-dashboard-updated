@@ -73,8 +73,11 @@ def _plain(cmd: str) -> str:
     return cmd
 
 
-def check(tool: str, tool_input: dict) -> list[str]:
-    """The reasons this call must be asked; empty when none."""
+def check(tool: str, tool_input: dict, cwd: str = "") -> list[str]:
+    """The reasons this call must be asked; empty when none. First the text gate: each rule searched in the command
+    as written. Then the parse check (cmdcheck.py; the owner, 2026-12-23: "I need the text gate check and the AST
+    check build up now"): the same rules on what the shell or Python would really run, through quotes, variables,
+    wrappers, script files and Python aliases. The parse only adds reasons; an error in it adds none."""
     cmd = str((tool_input or {}).get("command") or "")
     if not cmd.strip():
         return []
@@ -85,6 +88,20 @@ def check(tool: str, tool_input: dict) -> list[str]:
             m = rx.search(text)
             if m:
                 out.append(f"{'money: ' if kind == 'money' else ''}{why}: {m.group(0).strip()[:60]}")
+    try:  # one parse for both lists; a money rule's reason keeps its "money: " mark
+        from .cmdcheck import parse_check
+
+        both = [("money: " + why, rx) for why, rx in MONEY_RULES] + DELETE_RULES
+        more = parse_check("PowerShell" if tool == "PowerShell" else "Bash", text, both, cwd)
+    except Exception:  # noqa: BLE001: the parse never blocks and never hides the text gate's answer
+        more = []
+    label = lambda w: w.rsplit(": ", 1)[0]  # noqa: E731: "money: deletes files" of "money: deletes files: rm"
+    seen = {label(w) for w in out}
+    for w in more:
+        if label(w) in seen and " (in " not in w and "(encoded)" not in w:
+            continue  # the text gate already asks for this rule
+        if w not in out:
+            out.append(w)
     return out
 
 
@@ -105,7 +122,7 @@ def answer(event: dict, db: Path | None = None) -> dict | None:
     tool = str(event.get("tool_name") or "")
     if tool not in ("Bash", "PowerShell") and not tool.endswith("job_start"):
         return None
-    why = check(tool, event.get("tool_input") or {})
+    why = check(tool, event.get("tool_input") or {}, str(event.get("cwd") or ""))
     if why and event.get("permission_mode") == "auto" and auto_delete_on(db):
         why = [w for w in why if w.startswith("money:")]
     if not why:
