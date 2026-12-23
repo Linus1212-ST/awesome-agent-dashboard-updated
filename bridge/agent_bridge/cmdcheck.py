@@ -199,6 +199,10 @@ def python_code(code: str, rules, out: Found, depth: int = 0, where: str = "", c
 # counted in `hits` either way. A target that cannot be known before the run (a shell variable with
 # no value, a glob, a Python value read from a file, another module or a function's argument) is not asked; it is counted in `unknown` so a measure can say how many there are.
 OVER = "overwrites a file"
+# A Python write whose path no reader can know before the run (a value of another module, a file read at run time, a
+# function's argument) asks with this reason (the owner, 2026-12-23, question dff0c87f357e4c8c9cb0: "A. Ask when
+# the path is not known"): the gate cannot tell whether a file with data is there, or whether it is in scratch.
+BLIND = "writes a file at a path made at run time"
 unknown: list[str] = []
 hits: list[tuple[str, str]] = []  # (how, full path) of each write over a file of the last parse; for measures only
 asks = [False]  # whether such a write asks: the hook's OVERWRITE_ASKS, set by parse_check for its parse
@@ -465,6 +469,10 @@ def _py_paths(node, consts, names: dict, depth: int = 0) -> list[str]:
             return []
         if got in PY_PATH or got == ("os.path", "join"):
             return _each(args, os.path.join)
+        if got in (("tempfile", "mkdtemp"), ("tempfile", "gettempdir")):  # a folder made now inside the temp folder
+            import tempfile
+
+            return [os.path.join(tempfile.gettempdir(), "made-at-run-time") if got[1] == "mkdtemp" else tempfile.gettempdir()]
         if got in (("os.path", "abspath"), ("os.path", "realpath"), ("os.path", "expanduser"), ("os.path", "normpath"),
                    ("os", "fspath")) or (isinstance(f, ast.Name) and f.id == "str" and "str" not in names):
             return args[0] if len(args) == 1 else []
@@ -490,10 +498,15 @@ def _py_arg(n: ast.Call, at: int, name: str):
 
 
 def _py_writes(n: ast.Call, f, got, names: dict, consts, out: Found, where: str, cwd: str) -> None:
+    def not_known(how: str) -> None:
+        unknown.append(f"{how} (python)")
+        if asks[0]:
+            out.add(f"{BLIND}: {how}{where}")
+
     def look(target, how: str) -> None:
         paths = _py_paths(target, consts, names)
         if not paths:
-            unknown.append(f"{how} (python)")
+            not_known(how)
         for path in paths:
             _over(path, cwd, out, how, where, code=True)
 
@@ -513,7 +526,7 @@ def _py_writes(n: ast.Call, f, got, names: dict, consts, out: Found, where: str,
         how = f"{got[0]}.{got[1]}()"
         dests, srcs = _py_paths(n.args[1], consts, names), _py_paths(n.args[0], consts, names)
         if not dests:
-            unknown.append(f"{how} (python)")
+            not_known(how)
         for dest in dests:
             _over_copy(srcs, dest, cwd, out, how, where, code=True)
 
