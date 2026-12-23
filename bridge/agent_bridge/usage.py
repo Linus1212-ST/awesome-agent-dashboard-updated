@@ -121,6 +121,7 @@ def claude_usage(creds_path: Path, fetch=_fetch) -> dict:
 class UsageCheck:
     def __init__(self, counter: Counter | None, creds_path: Path):
         self.counter, self.creds_path = counter, creds_path
+        self.store = None  # set by files.serve: the Report tab's rows are read from the run rows (otel.report_rows)
 
     def answer(self, body: dict) -> dict:
         what = body.get("what")
@@ -139,7 +140,13 @@ class UsageCheck:
         if what == "firestore":
             today = self.counter.today() if self.counter else {}
             return {"today": today, "freeTier": FREE_TIER, "checkedAt": now_iso(), "counted": self.counter is not None}
-        raise ValueError("ask for claude or firestore")
+        if what == "report":  # the Report tab and the /rp code (the owner, 2026-12-23): the runs' own numbers
+            if self.store is None:
+                raise ValueError("this bridge has no database to report from")
+            from .otel import report_rows
+
+            return report_rows(self.store, body.get("days") or 14)
+        raise ValueError("ask for claude, firestore or report")
 
 
 def default_creds_path() -> Path:

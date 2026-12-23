@@ -303,3 +303,67 @@ class Exporter:
             self.fails = 0
             return self._say(f"OpenTelemetry export works again: {sent} run(s) sent to {self.url}")
         return []
+
+
+def backfill(store, logs: Path | None, days: int, now: datetime | None = None) -> dict:
+    """Gives the ended start and message runs of the last `days` days their tel (tokens, calls, first reply) from the
+    session logs, once: for the Report tab (the owner's pick, 2026-12-23: "A. Build both as shown, push", which names
+    this back-fill). Only a row with no tel is written, and only its tel field. The first chunk time cannot be filled:
+    a finished stream holds no times."""
+    from .logs import window_cost
+    from .runs import run_tel
+
+    now = now or datetime.now(timezone.utc)
+    seen = filled = no_log = 0
+    for c in store.find("commands", order="endedAt", desc=True):
+        end, start = _when(c.get("endedAt")), _when(c.get("startedAt"))
+        if end is None or start is None or (now - end).total_seconds() > days * 86400:
+            continue
+        if c.get("action") not in ("start", "message") or c.get("status") not in ("done", "failed", "stopped", "lost") or c.get("tel"):
+            continue
+        seen += 1
+        w = window_cost(logs, str(c.get("sessionId") or ""), c["startedAt"], c["endedAt"]) if c.get("sessionId") else None
+        if w is None:
+            no_log += 1
+            continue
+        store.update(f"commands/{c['id']}", {"tel": run_tel(w, c["startedAt"])})
+        filled += 1
+    return {"without_tel": seen, "filled": filled, "no_session_log": no_log}
+
+
+TITLE = 400  # characters of a run's text in a report row
+
+
+def report_rows(store, days: int = 14, now: datetime | None = None) -> dict:
+    """The Report tab's rows (POST /usage {what: "report", days}; web/src/Report.tsx): the ended start and message runs
+    of the last `days` days (one more day is given, since the page cuts by its own clock's day), each with only what
+    the report shows: times, state, model, cost, plan, tel, and the first TITLE characters of its text with one line
+    breaks and spaces (titleMore: the text is longer). One answer holds them all: a list read through the data API
+    stops at 500 rows and carries every whole prompt (found 2026-12-23: 469 of about 1,300 runs reached the page)."""
+    now = now or datetime.now(timezone.utc)
+    days = max(1, min(int(days or 14), 31))
+    out = []
+    for c in store.find("commands", order="endedAt", desc=True):
+        end = _when(c.get("endedAt"))
+        if end is None or (now - end).total_seconds() > (days + 1) * 86400 or not c.get("startedAt"):
+            continue
+        if c.get("action") not in ("start", "message") or c.get("status") not in ("done", "failed", "stopped", "lost"):
+            continue
+        text = " ".join(str(c.get("ownerText") or c.get("prompt") or "").split())
+        out.append({"id": c.get("id"), "action": c["action"], "status": c["status"], "startedAt": c["startedAt"], "endedAt": c["endedAt"],
+                    "model": c.get("model"), "costUsd": c.get("costUsd"), "planId": c.get("planId"), "machine": c.get("machine"),
+                    "title": redact(text, TITLE), "titleMore": len(text) > TITLE, "tel": c.get("tel")})
+    return {"runs": out, "days": days, "at": now.isoformat(timespec="seconds")}
+
+
+if __name__ == "__main__":  # python -m agent_bridge.otel backfill 30
+    import sys
+
+    from .config import Config
+    from .store import open_store
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "backfill":
+        cfg = Config.load()
+        print(json.dumps(backfill(open_store(cfg), cfg.logs, int(sys.argv[2]) if len(sys.argv) > 2 else 30)))
+    else:
+        print("usage: python -m agent_bridge.otel backfill <days>")

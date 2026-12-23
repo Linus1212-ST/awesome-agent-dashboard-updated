@@ -1,4 +1,5 @@
 import { needsNote, type OwnNeeds } from "./needs";
+import type { Tel } from "./telemetry";
 import type { Phase } from "./phases";
 import { checkHash, itemHash, type HarnessItem, type HarnessTicks } from "./harness";
 import type { Ledger, LedgerOp } from "./ledger";
@@ -370,6 +371,7 @@ export type Run = {
   archive?: string; archiveNote?: string | null;
   force?: boolean;
   permissionMode?: RunMode; // the setting the bridge read when this run went
+  tel?: Tel; // the run's own numbers, written by the bridge when it ends (telemetry.ts; bridge runs.py run_tel)
   model?: string; effort?: string; // what the run went with: its own choice, else the setting in meta/runs (RunWith)
   noSession?: boolean; // a one-off start: its session is never saved, so no messages can follow
   freshFrom?: string; contextTokens?: number; // the message went to a fresh session with a handoff from this one (handoff.py)

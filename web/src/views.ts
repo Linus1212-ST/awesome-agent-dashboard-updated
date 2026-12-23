@@ -41,6 +41,7 @@ export const TABLE: [RowId, string, Where, Where][] = [
   ["plans", "Plans", "yes", "yes"],
   ["sessions", "Sessions", "yes", "yes"],
   ["runs", "Runs", "yes", "yes"],
+  ["report", "Report", "search", "yes"], // the owner, 2026-12-23: "I want a report page for this"
   ["projects", "Projects", "search", "yes"],
   ["records", "Records", "search", "yes"],
   ["office", "Office", "search", "yes"],

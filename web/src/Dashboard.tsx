@@ -23,6 +23,7 @@ import { FileViewer, PcText } from "./FileView";
 import { SpendChart } from "./Charts";
 import { doc, getDoc, useSource } from "./fs";
 import { UsageCheck } from "./UsageCheck";
+import { ReportView } from "./Report";
 import { summary } from "./bridgeHealth";
 import { HealthPanel, HealthPill, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
@@ -402,6 +403,7 @@ export function Dashboard() {
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
     { id: "runs", label: "Runs", badge: inView(view, runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "report", label: "Report", title: "Each run's own numbers: tokens, tool calls, first reply and first chunk time, cost" },
     { id: "projects", label: "Projects", title: "Projects above plans: each with its plans and its own KB records" },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
     { id: "office", label: "Office", title: "The 2.5D office town: a tower per project, a floor per plan, a robot per role" },
@@ -444,6 +446,7 @@ export function Dashboard() {
     openProject: (id) => { setPickedProject(id); goTab("projects"); },
     openItem: (id) => { setWt("all"); pickItem(id); goTab("inbox"); },
     openRuns: () => goTab("runs"),
+    openReport: () => goTab("report"),
     note: (text, open) => setCodeNote({ text, open, n: Date.now() }),
   };
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
@@ -451,7 +454,7 @@ export function Dashboard() {
   // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
   const pickTab = (t: TabId) => {
     if (viewOf(t, view) !== view) switchView(otherView(view), t); else setTab(t);
-    if (t === "runs" || t === "home") closeItems(); else setItemsOpen(true);
+    if (t === "runs" || t === "report" || t === "home") closeItems(); else setItemsOpen(true);
   };
 
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
@@ -583,8 +586,8 @@ export function Dashboard() {
           <RatesSide fx={fx} gold={gold} />
         ) : tab === "home" ? (
           keyNav ? <HomeSide /> : null /* Q10: the Ctrl + Backspace popup lists the tasks; a phone has them on Home itself */
-        ) : tab === "runs" ? (
-          null /* D1: the Runs panel held only the Start form; the form is the + Start popup now */
+        ) : tab === "runs" || tab === "report" ? (
+          null /* the Report tab has no side list; D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
             <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
@@ -647,6 +650,8 @@ export function Dashboard() {
           </section>
         ) : tab === "settings" ? (
           <SettingsView onResetLayout={resetLayout} />
+        ) : tab === "report" ? (
+          <ReportView />
         ) : tab === "storage" ? (
           <StorageView name={store} />
         ) : tab === "projects" ? (

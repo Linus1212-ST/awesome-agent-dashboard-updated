@@ -18,6 +18,8 @@ import { Md } from "./Markdown";
 import { defaultOf } from "./projectData";
 import { planPrompt } from "./Runs";
 import { folderShort, resolve, shortModel, useBridges } from "./runTarget";
+import { useReport } from "./reportData";
+import { rpFacts, rpRows, telRows } from "./telemetry";
 import { VIEW_LABEL, inView, isPersonal, otherView, type View } from "./views";
 
 // what the page gives a code to work on, and the ways it opens things (Dashboard.tsx)
@@ -28,7 +30,7 @@ export type CodeCtx = {
   current?: Session; // the session shown in the body now (the Sessions tab is open)
   switchView: () => void;
   openSession: (s: Session) => void; openPlan: (p: Plan) => void; openProject: (id: string) => void;
-  openItem: (id: string) => void; openRuns: () => void;
+  openItem: (id: string) => void; openRuns: () => void; openReport: () => void;
   note: (text: string, open?: () => void) => void; // the line that confirms where a code went, with a way to open it
 };
 export type CodeHandle = { key: (e: KeyboardEvent) => boolean };
@@ -80,6 +82,9 @@ export const CodePane = forwardRef<CodeHandle, {
     bridgePostEach<ClaudeUsage>("/usage", { what: "claude" }).then((a) => { if (on) setLimits(a); }, (e) => { if (on) setLimits(String((e as Error).message ?? e)); });
     return () => { on = false; };
   }, [need === "u", readNo]);
+
+  // /rp: the runs of the last 14 days, read only while the code is typed; nothing is stored
+  const rp = useReport(need === "rp", 14);
 
   const personal = ctx.view === "personal";
   const save = (text: string, target: string) => void saveCodePast(pastId(text), text, target).catch(() => undefined);
@@ -152,6 +157,20 @@ export const CodePane = forwardRef<CodeHandle, {
         say: () => ({ text: "", preview: facts ? `${facts}
 - Enter reads again` : undefined }),
         enter: () => { setReadNo((n) => n + 1); return { stay: true }; },
+      };
+    }
+
+    // "/rp": the report as rows in the box, like /u (the owner, 2026-12-23: "the /rp will report this too"; the preview
+    // he picked: "A. Build both as shown, push"); Enter opens the Report tab
+    if (p.code === "rp") {
+      if (rp.error && !rp.runs) return none("rp", { text: rp.error, bad: true });
+      if (rp.runs === null) return none("rp", { text: "reading the runs of the last 14 days" }, true);
+      const all = telRows(rp.runs, () => "");
+      const rows: Row[] = rpRows(all);
+      return {
+        key: "rp", rows, start: 0, pick: true,
+        say: () => ({ text: "", preview: rpFacts(all) }),
+        enter: () => { ctx.openReport(); return {}; },
       };
     }
 

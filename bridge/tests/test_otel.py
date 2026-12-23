@@ -145,3 +145,59 @@ def test_exporter_sends_each_new_run_once_and_keeps_one_a_dead_collector_refused
     dead[0] = False
     now[0] += 31
     assert "works again" in e.scan()[0] and ids() == ["a", "b", "c"]
+
+
+def test_backfill_fills_only_ended_runs_without_tel_and_only_the_tel_field(tmp_path):
+    from agent_bridge.otel import backfill
+
+    logs = write_log(tmp_path)
+    rows = {"r1": dict(RUN), "has": {**RUN, "id": "has", "tel": {"outputTokens": 1}}, "nolog": {**RUN, "id": "nolog", "sessionId": "zz"},
+            "going": {**RUN, "id": "going", "status": "running", "endedAt": None}, "old": {**RUN, "id": "old", "startedAt": "2026-10-01T00:00:00+00:00", "endedAt": "2026-10-01T00:01:00+00:00"},
+            "stop": {**RUN, "id": "stop", "action": "stop"}}
+
+    class S:
+        def __init__(self):
+            self.wrote = {}
+
+        def find(self, coll, order="", desc=True, **kw):
+            return [r for r in rows.values() if r.get(order)]
+
+        def update(self, path, fields):
+            self.wrote[path] = fields
+
+    s = S()
+    got = backfill(s, logs, 30, now=datetime(2026, 12, 23, 3, tzinfo=timezone.utc))
+    assert got == {"without_tel": 2, "filled": 1, "no_session_log": 1}
+    assert list(s.wrote) == ["commands/r1"] and list(s.wrote["commands/r1"]) == ["tel"]
+    assert s.wrote["commands/r1"]["tel"]["outputTokens"] == 60 and s.wrote["commands/r1"]["tel"]["firstReplyMs"] == 1000
+
+
+def test_report_rows_are_slim_whole_and_asked_through_usage(tmp_path):
+    from agent_bridge.otel import report_rows
+    from agent_bridge.usage import UsageCheck
+
+    long = "word " * 200
+    rows = [{**RUN, "tel": {"outputTokens": 5}, "prompt": "line one\n  line two", "planId": "p1"}, {**RUN, "id": "long", "ownerText": long},
+            {**RUN, "id": "old", "endedAt": "2026-11-01T00:00:00+00:00"}, {**RUN, "id": "going", "status": "running", "endedAt": None},
+            {**RUN, "id": "stop", "action": "stop"}] + [{**RUN, "id": f"n{i}"} for i in range(600)]
+
+    class S:
+        def find(self, coll, order="", desc=True, **kw):
+            return [r for r in rows if r.get(order)]
+
+    now = datetime(2026, 12, 23, 3, tzinfo=timezone.utc)
+    got = report_rows(S(), 14, now)
+    by = {r["id"]: r for r in got["runs"]}
+    assert len(got["runs"]) == 602 and "old" not in by and "going" not in by and "stop" not in by  # more than the 500 cap, whole
+    assert by["r1"] == {"id": "r1", "action": "message", "status": "done", "startedAt": RUN["startedAt"], "endedAt": RUN["endedAt"],
+                        "model": "claude-fable-5-2", "costUsd": 0.5, "planId": "p1", "machine": "box", "title": "line one line two",
+                        "titleMore": False, "tel": {"outputTokens": 5}}
+    assert len(by["long"]["title"]) == 400 and by["long"]["titleMore"] is True
+    u = UsageCheck(None, tmp_path / "none.json")
+    try:
+        u.answer({"what": "report"})
+        raise AssertionError("no store: refused")
+    except ValueError:
+        pass
+    u.store = S()
+    assert len(u.answer({"what": "report", "days": 14})["runs"]) >= 602
