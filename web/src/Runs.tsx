@@ -9,7 +9,7 @@ import {
   FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
   type LocalModel, type Machine, type Run, type Session, type Job } from "./data";
 import { keepFolder } from "./codes";
-import { BridgeSettings, ClaudePicker, RunTargetPicker, folderShort, useBridges, useRunTarget } from "./runTarget";
+import { BridgeSettings, ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, useBridges, useRunTarget } from "./runTarget";
 import { postTo, registry } from "./bridge";
 import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
@@ -128,6 +128,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         </select>
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
+      {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
       {(plan || (!!preset && !local)) && !!projects?.length && (
         <label className="small start-project" data-mark="project">Project{" "}
           <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
