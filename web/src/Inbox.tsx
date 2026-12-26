@@ -697,23 +697,31 @@ function AnswerBox({ kind, children }: { kind: InboxItem["kind"]; children: Reac
     : <Section id="inbox.answer" title={kind === "result" ? "Review note (optional)" : "Your answer"}>{children}</Section>;
 }
 
-export function InboxView({ item, session, plan, onOpenPlan, items = [], phone = false, onBack }: {
+// office: the card inside the Office's waiting line (the owner, 2026-12-27: "In the office view when need review but no
+// show the body or what need to review, add the body with the approve/reject/functional buttons at the end of the
+// scroll"). A result gets Approve and Reject beside Mark reviewed, each on a second press (the Office rule since
+// 2026-12-08); Approve writes what the Inbox's Approve writes; Reject with no note writes "cancel", which the bridge
+// reads as the failed verdict (inbox.py review_verdict: closed, its questions closed, no run); Reject with a note sends
+// the note to the session as "Rejected: <note>". onOpen: the Office's Open in Inbox, at the end with the rest.
+export type OfficeCard = { onOpen?: () => void };
+export function InboxView({ item, session, plan, onOpenPlan, items = [], phone = false, onBack, office }: {
   item: InboxItem; session?: Session; plan?: Plan; onOpenPlan?: (id: string) => void; items?: InboxItem[];
-  phone?: boolean; onBack?: () => void;
+  phone?: boolean; onBack?: () => void; office?: OfficeCard;
 }) {
   const [choice, setChoice] = useState<string>("");
+  const [armed, setArmed] = useState<"" | "approve" | "reject">("");
   const [text, setText, sent] = useKept(`inbox.${item.id}`);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function send(c: string) {
+  async function send(c: string, said?: string) {
     if (item.kind === "question" && !c && !text.trim()) {
       setError("Pick an option or write an answer first.");
       return;
     }
-    setBusy(true);
+    setBusy(true); setArmed("");
     try {
-      await answerItem(item.id, c, text.trim());
+      await answerItem(item.id, c, said ?? text.trim());
       announce(item.kind === "result" ? "Marked reviewed" : "Answer sent");
       sent();
       const gen = approvesNote(c, text.trim()) ? generatedApproval(item, plan) : null;
@@ -877,16 +885,29 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
                 </button>
               </>
             )}
-            {item.kind === "result" && generatedApproval(item, plan) && (
+            {item.kind === "result" && office && (
+              <>
+                <button className="primary" disabled={busy} data-act="approve" onClick={() => (armed === "approve" ? send("Approve") : setArmed("approve"))}>
+                  {armed === "approve" ? "Press again to approve" : generatedApproval(item, plan) ? "Approve this file" : "Approve"}
+                </button>
+                <button className="danger" disabled={busy} data-act="reject" title={text.trim() ? "Sends your note to the session as Rejected" : "Closes the review as failed; no run starts"}
+                  onClick={() => (armed === "reject" ? send("Reviewed, see note", text.trim() ? "Rejected: " + text.trim() : "cancel") : setArmed("reject"))}>
+                  {armed === "reject" ? "Press again to reject" : "Reject"}
+                </button>
+                {armed && <button disabled={busy} onClick={() => setArmed("")}>Not yet</button>}
+              </>
+            )}
+            {item.kind === "result" && !office && generatedApproval(item, plan) && (
               <button className="primary" disabled={busy} onClick={() => send("Approve")}>
                 Approve this file
               </button>
             )}
             {item.kind === "result" && (
-              <button className={generatedApproval(item, plan) ? "" : "primary"} disabled={busy} onClick={() => send(text.trim() ? "Reviewed, see note" : "")}>
-                Mark reviewed
+              <button className={generatedApproval(item, plan) || office ? "" : "primary"} disabled={busy} data-act="reviewed" onClick={() => send(text.trim() ? "Reviewed, see note" : "")}>
+                {office && text.trim() ? "Send note" : "Mark reviewed"}
               </button>
             )}
+            {office?.onOpen && <button disabled={busy} onClick={office.onOpen}>Open in Inbox</button>}
           </div>
         </AnswerBox>
       ) : (

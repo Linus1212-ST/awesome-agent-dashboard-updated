@@ -120,8 +120,23 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
 
 /** Wait for you: every open item, with big Answer / Approve. */
 function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan[]; onClose: () => void }) {
+  // a review carries its whole card, so the list is long and its buttons sit at the end: the panel stops above the
+  // dock and inside the scene's right edge, so the end of its scroll is always on screen (the owner, 2026-12-27: "add the
+  // body with the approve/reject/functional buttons at the end of the scroll")
+  const box = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const p = box.current, world = p?.closest(".ow-world, .gx-wrap") as HTMLElement | null;
+    if (!p || !world) return;
+    const fit = () => {
+      const w = world.getBoundingClientRect(), r = p.getBoundingClientRect(), d = world.querySelector(".oo-dock")?.getBoundingClientRect();
+      const under = d && d.height > 0 && d.left < r.right && d.right > r.left ? d.top : w.bottom;
+      p.style.maxHeight = Math.max(160, Math.floor(under - 8 - r.top)) + "px";
+      p.style.width = Math.max(240, Math.floor(Math.min(640, w.right - 8 - r.left))) + "px";
+    };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(world); return () => ro.disconnect();
+  }, []);
   return (
-    <Popup className="ow-panel" label="What waits for you" onClose={onClose}>
+    <Popup className="ow-panel" label="What waits for you" onClose={onClose} boxRef={box}>
       <div className="ow-panel-head"><b>What waits for you</b><button onClick={onClose}>Close</button></div>
       {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
         <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
