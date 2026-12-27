@@ -20,6 +20,7 @@ import { announce } from "./announce";
 import type { Tower } from "./office3d/model";
 import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList, type Asked } from "./reportLeader";
 import { appState, checkPrompt } from "./ProjectApps";
+import { InboxView } from "./Inbox";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -290,24 +291,31 @@ export function UxAskSheet({ projects, items, onClose, onOpenItem, onOpenSession
     </Popup>
   );
 }
-/** One ask: its run read by id (however old), its state now, and the leader's result card when it is there. */
+/** One ask: its run read by id (however old), its state now, and the leader's result card when it is there. The card's
+ * whole body opens inside the leader's panel with Approve, Reject, the note and Open in Inbox at its end, open by itself
+ * while it waits for review (the owner, 2026-12-27, on the Office review body: "apply the report and the check so that
+ * each avatar can have their panel to show the details and push it"). */
 function AskRow({ a, items, onOpenItem, onOpenSession }: { a: Asked; items: InboxItem[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
   const r = useRunById(a.id), sid = r?.sessionId;
   const card = sid ? items.filter((x) => x.kind === "result" && x.sessionId === sid && (x.createdAt ?? "") >= a.at.slice(0, 19)).sort((x, y) => (y.createdAt ?? "").localeCompare(x.createdAt ?? ""))[0] : undefined;
   const live = !!r && LIVE.has(r.status), bad = !!r && (r.status === "failed" || r.status === "lost" || r.status === "stopped" || r.status === "cancelled");
   const state = card ? "answered" : r === undefined ? "reading" : !r ? "sent" : live ? (r.status === "paused" || r.status === "waiting" ? r.status : "at work") : bad ? r.status : "no report";
   const more = card ? card.title : r === undefined ? "" : !r ? "the bridge has not taken it yet" : live ? r.headline?.now ?? "" : bad ? r.error ?? "" : "the run ended with no result card";
-  return (
+  const waiting = !!card && card.status === "open";
+  const [shut, setShut] = useState<boolean | null>(null), open = !!card && (shut === null ? !waiting : shut) === false;
+  return (<>
     <div className="oo-row" data-ask={a.id} data-state={state}>
       <div><span className={"oo-ph " + (card ? "live" : bad ? "failed" : live ? "build" : "held")}>{state}</span><b>{a.q}</b>
         <br /><em>{agoShort(a.at)}{more ? ` · ${more}` : ""}</em></div>
       <div className="oo-acts">
-        {card && onOpenItem ? <button className="oo-b oo-go" onClick={() => onOpenItem(card.id)}>Read</button>
+        {card ? <button className={"oo-b " + (open ? "oo-st" : "oo-go")} aria-expanded={open} data-act="details" onClick={() => setShut(open)}>{open ? "Hide details" : "Details"}</button>
           : sid && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(sid)}>Open</button> : null}
         {live && r && <StopRun run={r} />}
       </div>
     </div>
-  );
+    {card && open && <div className="ow-panel oo-askcard" data-askcard={card.id}>
+      <InboxView item={card} items={items} office={{ onOpen: onOpenItem ? () => onOpenItem(card.id) : undefined }} /></div>}
+  </>);
 }
 const agoShort = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? "now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 

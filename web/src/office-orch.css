@@ -27,6 +27,8 @@
 .oo-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .oo-row em, .oo-panel em, .oo-strip em { font-style: normal; color: #6b4c30; }
 .oo-row:not(:has(.oo-bar)) { grid-template-columns: 1fr auto; }
+/* a leader's result card inside its ask panel: the Inbox card in the page's own colours, like What waits for you */
+.oo-panel .oo-askcard { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
 .oo-acts { display: flex; gap: 6px; justify-content: flex-end; }
 .oo-bar { height: 10px; background: #efdcc0; border-radius: 6px; overflow: hidden; display: flex; }
 .oo-bar s { display: block; background: #2e7d4f; text-decoration: none; }
