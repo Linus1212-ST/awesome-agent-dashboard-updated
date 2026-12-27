@@ -146,7 +146,13 @@ class UsageCheck:
             from .otel import report_rows
 
             return report_rows(self.store, body.get("days") or 14)
-        raise ValueError("ask for claude, firestore or report")
+        if what == "filter":  # the list filter's rows (the owner, 2026-12-28): every row of a list, slim (filterrows.py)
+            if self.store is None:
+                raise ValueError("this bridge has no database to filter")
+            from .filterrows import filter_rows
+
+            return filter_rows(self.store, str(body.get("list") or ""))
+        raise ValueError("ask for claude, firestore, report or filter")
 
 
 def default_creds_path() -> Path:

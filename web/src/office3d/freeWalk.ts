@@ -8,7 +8,7 @@
 // one walk of the street to its end, round the end, back along the other walk, and across the street's mouth on the ring
 // road's outer walk.
 export type P2 = [number, number];
-export type FreeSess = { id: string; t: string; live: boolean; lastAt: string };
+export type FreeSess = { id: string; t: string; live: boolean; lastAt: string; models?: string[]; cost?: number }; // models, cost: for the hall's filter
 export type Hall = { x: number; y: number; door: P2; gate: P2; lot: number };
 export type Walker = { id: string; loop: Path; s: number; sp: number; rev: boolean; walked: number; look: number; lane: number;
   exit: Path | null; e: number; gone: boolean; x: number; y: number; face: number };

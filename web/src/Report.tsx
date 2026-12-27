@@ -3,6 +3,9 @@
 // ends) over today, 7 days or 14 days. Search and filters on top, every section folds with its count, each chart shows
 // its points, its legend and its stats, runs newest first, 10 at a time. The numbers stay inside the dashboard.
 import { useMemo, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { hitsOf, wordsOf } from "./filter";
+import { reportFields } from "./filterFields";
 import { useEndLoad } from "./endLoad";
 import { useAllPlans, useProjectSettings, useProjects } from "./data";
 import { useReport } from "./reportData";
@@ -70,6 +73,7 @@ function GroupTable({ rows, name, short }: { rows: Group[]; name: string; short?
   </>);
 }
 
+const reportText = (r: { title: string; id: string; project: string; model: string }) => `${r.title} ${r.id} ${r.project} ${r.model}`;
 export function ReportView() {
   const { runs, error } = useReport(true, 14);
   const plans = useAllPlans();
@@ -77,9 +81,10 @@ export function ReportView() {
   const settings = useProjectSettings();
   const [range, setRange] = useState<number>(7);
   const [q, setQ] = useState("");
-  const [project, setProject] = useState("");
-  const [model, setModel] = useState("");
-  const [status, setStatus] = useState("");
+  // the list filter (the owner, 2026-12-28; it takes the place of the three one-value selects): many projects, models,
+  // states, days and costs at once
+  const lf = useListFilter("report");
+  const fields = useMemo(reportFields, []);
   const [shown, setShown] = useState(10);
   const narrow = typeof window !== "undefined" && window.innerWidth < 700;
 
@@ -96,24 +101,21 @@ export function ReportView() {
   if (error && !runs) return <section className="card" data-report data-report-error><h1>Report</h1><p className="rep-bad">{error}</p></section>;
   if (!all) return <section className="card" data-report>Loading the runs of the last 14 days</section>;
 
-  const rows = find(inDays(all, range), { q, project, model, status });
+  const ranged = inDays(all, range);
+  const rows = find(hitsOf(ranged, fields, lf.picks), { q: wordsOf(q, fields).join(" ") });
   const t = totals(rows);
   const days = groupBy(rows, "day"), byProject = groupBy(rows, "project"), byModel = groupBy(rows, "model");
   const outs = days.map((d) => d.out);
   const timed = rows.filter((r) => r.reply != null).reverse();
   const page = rows.slice(0, shown);
-  const uniq = (k: "project" | "model" | "status") => [...new Set(all.map((r) => r[k]))].sort();
-  const pick = (set: (v: string) => void) => (e: { target: { value: string } }) => { set(e.target.value); setShown(10); };
 
   return (
     <section data-report className="report">
       <h1>Report</h1>
       <div className="rep-bar">
-        <input value={q} onChange={pick(setQ)} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
-        <select value={project} onChange={pick(setProject)} aria-label="Project"><option value="">every project</option>{uniq("project").map((x) => <option key={x}>{x}</option>)}</select>
-        <select value={model} onChange={pick(setModel)} aria-label="Model"><option value="">every model</option>{uniq("model").map((x) => <option key={x}>{x}</option>)}</select>
-        <select value={status} onChange={pick(setStatus)} aria-label="State"><option value="">every state</option>{uniq("status").map((x) => <option key={x}>{x}</option>)}</select>
+        <input value={q} onChange={(e) => { setQ(typedInto(lf, fields, ranged)(e.target.value)); setShown(10); }} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
       </div>
+      <ListFilter f={lf} fields={fields} rows={ranged} what="runs" q={q} onQ={setQ} text={reportText} />
       <div className="rep-bar">
         {RANGES.map(([d, name]) => <button key={d} type="button" className={"pill" + (range === d ? " on" : "")} aria-pressed={range === d} onClick={() => { setRange(d); setShown(10); }}>{name}</button>)}
       </div>

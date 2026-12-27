@@ -522,6 +522,8 @@ const quoteTarget = (r: Run): Record<string, string> =>
 
 // paged: the newest PAGE rows, the rest behind Show more, PAGE more a click (the owner's words, 2026-11-14: "I want to
 // see the messages newest and top 10, the rest show in show more"). The rows are already read, so Show more reads nothing.
+// the kinds of run the Runs lists draw; the list filter counts the same ones, so its count is the list's
+export const RUN_SHOWN = new Set(["start", "message", "plan", "search", "local"]);
 export function RunList({ runs, title = "Runs from the dashboard", paged = false }: { runs: Run[]; title?: string; paged?: boolean }) {
   // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
   const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");

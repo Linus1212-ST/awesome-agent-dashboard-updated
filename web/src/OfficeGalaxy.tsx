@@ -2,6 +2,10 @@
 // theme, and I want the free movement camera"). It takes the town's place on the first level; a planet's card opens its
 // floor, a project system's card walks into its building (the same Office levels). Scene: office3d/galaxy.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes } from "./filter";
+import { galaxyFields } from "./filterFields";
 import { readRunsSince, useAllSteps, type InboxItem, type Plan, type Run } from "./data";
 import { isOpen, type Tower } from "./office3d/model";
 import type { GData, GPlan, Galaxy } from "./office3d/galaxy";
@@ -45,6 +49,9 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu, fre
   const box = useRef<HTMLDivElement>(null), scene = useRef<Galaxy | null>(null);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [err, setErr] = useState("");
+  const [filterBox, setFilterBox] = useState<HTMLElement | null>(null); // the tag list's place for the filter
+  const lf = useListFilter("galaxy");
+  const fields = useMemo(galaxyFields, []);
   const steps = useAllSteps();
   useEffect(() => {
     let stop = false;
@@ -65,16 +72,20 @@ export function GalaxyView({ towers, live, inbox, onFloor, onBuilding, menu, fre
         if (gone || !box.current) return;
         scene.current = runGalaxy(box.current, data!, { openFloor: (pr, pl) => hooks.current.onFloor(pr, pl), openBuilding: (pr) => hooks.current.onBuilding(pr), openSession: (id) => hooks.current.onOpenSession?.(id) });
         (window as unknown as { __galaxy?: Galaxy }).__galaxy = scene.current;
+        setFilterBox(scene.current.filterBox());
       } catch (e) { if (isStaleChunk(e) && reloadForNewDeploy()) return; setErr(String(e)); }
     })();
-    return () => { gone = true; scene.current?.stop(); scene.current = null; };
+    return () => { gone = true; scene.current?.stop(); scene.current = null; setFilterBox(null); };
   }, [ready]);
   useEffect(() => { if (data) scene.current?.set(data); }, [data]);
+  // the filter's picks decide which plans keep a row and a tag; a field word typed in the tag search becomes a pick
+  useEffect(() => { if (filterBox) scene.current?.setFilter((p) => passes(p, fields, lf.picks), typedInto(lf, fields, data?.plans)); }, [filterBox, lf.picks, data]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="ow-fill gx-wrap">
       {/* the corner: ≡ and the place's title only (the owner's pick C, 2026-12-17) */}
       <div className="gx-menu">{menu}</div>
       <div className="gx" ref={box} data-theme="galaxy">{!data && !err && <p className="gx-wait">Reading the runs of the {`last ${DAYS} days`}</p>}</div>
+      {filterBox && data && createPortal(<ListFilter f={lf} fields={fields} rows={data.plans} what="plans" />, filterBox)}
       {err && <p className="bad small">The galaxy could not start: {err}</p>}
     </div>
   );

@@ -2,7 +2,10 @@
 // "Build as shown", "I also want a search and filter box so add it on top"): every project folds open to its plans and
 // its KB count; make, rename, set the default, delete, move a plan (its KB records follow it). The bridge does every
 // change (projects.py through an owner command); the page only reads. Lists are plain text lines, as Linux `ls`.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes, wordsOf } from "./filter";
+import { namesOf, planRowFields } from "./filterFields";
 import { ProjectSessions, useMoveSession } from "./SessionProject";
 import { Section } from "./Section";
 import { collection, onSnapshot, projectCounts, query } from "./fs";
@@ -10,9 +13,8 @@ import { db } from "./firebase";
 import { useActive } from "./pageReads";
 import { useCommand, useProjectSettings, type Plan, type Project } from "./data";
 import { useKept } from "./kept";
-import { PHASES, type Phase } from "./phases";
 import { useBridges } from "./runTarget";
-import { FREE_SECTION, defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type Filter, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
+import { FREE_SECTION, defaultOf, deleteWhy, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
 import { ago, nf } from "./fmt";
 import { HALL, HallApps, ProjectApps, type AppCheck, type AppPress } from "./ProjectApps";
 
@@ -101,11 +103,34 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
 }) {
   const [name, setName, nameSent] = useKept("projects.new");
   const [q, setQ] = useState("");
-  const [phase, setPhase] = useState<Phase | "">("");
   const [nameError, setNameError] = useState("");
-  const filter: Filter = { q, project: projects.some((p) => p.id === picked) ? picked : "", phase };
-  const shown = filterGroups(groups, filter);
-  const narrowed = q.trim() !== "" || phase !== "";
+  // The list filter (the owner, 2026-12-28; it takes the place of the two one-value selects): many projects, phases and
+  // states at once. One project ticked alone is the page's picked project, as a press on a project row or chip was.
+  const lf = useListFilter("projects");
+  const fields = useMemo(() => planRowFields(namesOf(projects, []), (p) => groups.find((g) => g.plans.some((r) => r.plan.id === p.id))?.project.id ?? ""), [projects, groups]);
+  const rows = useMemo(() => groups.flatMap((g) => g.plans), [groups]);
+  const pj = lf.picks.project, single = pj && pj.inc.length === 1 && !pj.exc.length ? pj.inc[0] : "";
+  const was = useRef(picked);
+  useEffect(() => { // a project picked outside (a row of the side list, a session's chip) is the filter's one project
+    const before = was.current;
+    was.current = picked;
+    if (picked && picked !== single) lf.setPicks({ ...lf.picks, project: { inc: [picked], exc: [] } });
+    else if (!picked && before && single === before) { const { project: _gone, ...rest } = lf.picks; lf.setPicks(rest); }
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mounted = useRef(false);
+  useEffect(() => { // the filter's project picks decide the page's picked project: one ticked alone is it, else none
+    const first = !mounted.current;
+    mounted.current = true;
+    if (first && picked) return; // the page opened on a project picked outside: the effect above gives it to the filter
+    const target = single && projects.some((p) => p.id === single) ? single : "";
+    if (target !== picked) onPick(target);
+  }, [JSON.stringify(pj ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const words = wordsOf(q, fields);
+  const narrowed = words.length > 0 || Object.keys(lf.picks).some((k) => k !== "project");
+  const inProject = (id: string) => !pj || ((!pj.inc.length || pj.inc.includes(id)) && !pj.exc.includes(id));
+  const shown = groups.filter((g) => inProject(g.project.id)).map((g) => ({
+    ...g, plans: g.plans.filter((r) => passes(r, fields, lf.picks) && words.every((w) => r.plan.title.toLowerCase().includes(w) || r.plan.id.toLowerCase().includes(w))),
+  })).filter((g) => !narrowed || g.plans.length > 0);
   const total = shownPlans(groups), left = shownPlans(shown);
   const make = () => {
     const why = nameWhy(name, projects);
@@ -120,18 +145,11 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
       <h1>Projects</h1>
       <p className="muted small">{projects.length} projects · {total} plans. A plan belongs to one project; a project has its own KB records.</p>
       <div className="pj-bar" role="search">
-        <input type="search" className="pj-find" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans by title or id" aria-label="Search plans by title or id" />
-        <select value={filter.project} onChange={(e) => onPick(e.target.value)} aria-label="Filter by project">
-          <option value="">All projects</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <select value={phase} onChange={(e) => setPhase(e.target.value as Phase | "")} aria-label="Filter by phase">
-          <option value="">All phases</option>
-          {PHASES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <input type="search" className="pj-find" value={q} onChange={(e) => setQ(typedInto(lf, fields, rows)(e.target.value))} placeholder="Search plans by title or id" aria-label="Search plans by title or id" />
         <span className="stat" data-shown>{left} of {total} plans</span>
-        {(narrowed || filter.project) && <button className="chip" onClick={() => { setQ(""); setPhase(""); onPick(""); }}>Clear</button>}
+        {(narrowed || lf.active) && <button className="chip" onClick={() => { setQ(""); lf.setPicks({}); onPick(""); }}>Clear</button>}
       </div>
+      <ListFilter f={lf} fields={fields} rows={rows} what="plans" q={q} onQ={setQ} count={false} />
       <div className="pj-bar">
         <input type="text" value={name} onChange={(e) => { setName(e.target.value); setNameError(""); }} placeholder="New project name" aria-label="New project name"
           onKeyDown={(e) => { if (e.key === "Enter") make(); }} />
@@ -149,7 +167,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
         </Section>
       ))}
       {/* the sessions with no plan and no project, under the last project; hidden while a search or a project pick narrows the page */}
-      {stats && !narrowed && !filter.project && (stats.free.runs > 0 || (stats.free.all ?? 0) > 0) && (
+      {stats && !narrowed && !pj && (stats.free.runs > 0 || (stats.free.all ?? 0) > 0) && (
         <Section id={FREE_SECTION} title="No project" extra={`${nf(stats.free.all ?? stats.free.sessions)} ${(stats.free.all ?? stats.free.sessions) === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
           <div data-project-free>
             <p className="muted small">Sessions started with no plan and no project. Their runs read the default project's KB. Move puts a session into a project.</p>

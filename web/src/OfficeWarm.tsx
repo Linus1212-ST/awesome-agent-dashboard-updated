@@ -8,6 +8,9 @@
 // floor (office3d/floorSim.ts). What waits for you opens with big Answer / Approve on every level ("least complex on
 // the screen"). XP only from results you approved (office.ts).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes, wordsOf } from "./filter";
+import { freeFields } from "./filterFields";
 import { Popup } from "./Popup";
 import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
@@ -630,10 +633,13 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
   );
 }
 
+const freeText = (f: { t: string }) => f.t;
 const agoWords = (iso: string) => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
 /** a free session's card (a walker), or the hall's list of the free sessions that ended in the last 24 hours */
 export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind: "walker"; id: string } | { kind: "hall" }; free: FreeSess[]; onOpenSession?: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
+  const lf = useListFilter("freehall"); // the list filter (the owner, 2026-12-28) on the hall's ended sessions
+  const fields = useMemo(freeFields, []);
   const open = (id: string) => (onOpenSession ? <button onClick={() => { onOpenSession(id); onClose(); }}>Open session</button> : null);
   if (card.kind === "walker") {
     const x = free.find((f) => f.id === card.id);
@@ -644,13 +650,15 @@ export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind:
       </Popup>
     );
   }
-  const ended = free.filter((f) => !f.live && (!q || f.t.toLowerCase().includes(q.toLowerCase())));
-  const n = free.filter((f) => !f.live).length;
+  const all = free.filter((f) => !f.live), words = wordsOf(q, fields);
+  const ended = all.filter((f) => passes(f, fields, lf.picks) && words.every((w) => f.t.toLowerCase().includes(w)));
+  const n = all.length;
   return (
     <Popup key="hall" className="ow-free-card" label="Free work hall" focus="box" onClose={onClose} data-card="hall">
       <div className="ow-panel-head"><b>Free work hall · {n} ended</b><button onClick={onClose}>Close</button></div>
       <p className="muted small">Sessions with no plan that ended in the last 24 hours, newest first. {free.filter((f) => f.live).length} at work now walk the streets.</p>
-      {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the ended sessions" />}
+      {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(typedInto(lf, fields, all)(e.target.value))} aria-label="Search the ended sessions" />}
+      {n > 0 && <ListFilter f={lf} fields={fields} rows={all} what="ended sessions" q={q} onQ={setQ} text={freeText} />}
       <ul className="ow-free-list">
         {ended.map((f) => <li key={f.id}><button onClick={() => { onOpenSession?.(f.id); onClose(); }} title={f.t}><b>{freeSign(f.id)}</b> {f.t}<em>{agoWords(f.lastAt)}</em></button></li>)}
         {ended.length === 0 && <li className="muted">{n ? "No match." : "None ended in the last 24 hours."}</li>}

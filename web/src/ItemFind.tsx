@@ -5,10 +5,15 @@ import { ROW, isPlainTab, markJump, nextAt, rank } from "./keyNav";
 // s11 item popup head (the owner, 2026-12-14: "the popup to choose item inside tabs is opened to choose which item will
 // comes in"): a search box over the rows of the tab's own list, drawn in the same popup. Typing hides the rows that do
 // not hold the words; Up and Down move the mark; Enter opens the marked row and closes the popup; Escape closes it.
-export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void }) {
+// q, onQ: a list with a filter holds the text itself, so a field word typed here (project:dashboard) becomes a pick of
+// that filter (ListFilter.tsx; the owner's pick 2026-12-28, "A + C. Filter button and typed").
+export function ItemFind({ tab, onClose, q: held, onQ }: { tab: string; onClose: () => void; q?: string; onQ?: (q: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const find = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState("");
+  const [own, setOwn] = useState("");
+  const q = held ?? own, setQ = onQ ?? setOwn;
+  const clear = useRef(onQ);
+  clear.current = onQ;
   const [at, setAt] = useState(-1);
   // the row the mark is on: a redraw (Load 10 more, a live change, a new sort) keeps the mark on this row, never on
   // the index it had (the owner, 2026-12-17: "load more is triggered and the cursor move back to the end again")
@@ -34,6 +39,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     setAt(on >= 0 ? on : 0);
     const list = box.current?.parentElement;
     return () => {
+      clear.current?.(""); // the popup opens with an empty box, as before
       list?.querySelectorAll<HTMLElement>(ROW).forEach((r) => { r.style.removeProperty("order"); r.classList.remove("at", "dim"); r.parentElement?.classList.remove("find-sort"); });
       list?.style.removeProperty("scroll-padding-top");
       list?.querySelectorAll<HTMLElement>(".more-row, li.muted").forEach((m) => m.style.removeProperty("order"));

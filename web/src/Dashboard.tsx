@@ -14,7 +14,13 @@ import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, MessageBox, PlanFromSession, RunList, SearchBox } from "./Runs";
+import { BoxChips, JobList, MessageBox, PlanFromSession, RUN_SHOWN, RunList, SearchBox } from "./Runs";
+import { type FilterState, FilterMore, ListFilter, typedInto, useHits, useListFilter } from "./ListFilter";
+import { wordsOf } from "./filter";
+import { useProjectSettings } from "./data";
+import { defaultOf, projectOf } from "./projectData";
+import { inboxFields, namesOf, planFields, runFields, sessionFields } from "./filterFields";
+import { type SlimInbox, type SlimRun, type SlimSession, useAllRows, useFilterRows, useRowsById } from "./filterRows";
 import { StartDialog, type StartKind } from "./StartDialog";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
@@ -102,6 +108,10 @@ function MoreRow<T>({ pager, what, auto = true }: { pager: Pager<T>; what: strin
     </li>
   );
 }
+
+// the text a list's own filter box searches by plain words: a slim row's title, a plan's title and id
+const slimText = (r: { t: string }) => r.t;
+const planText = (p: Plan) => `${p.title} ${p.id}`;
 
 export function Dashboard() {
   const [older] = useState(false);
@@ -363,16 +373,64 @@ export function Dashboard() {
   };
   const bigJobs = useBigJobs(tab === "runs");
 
+  // The list filter (the owner, 2026-12-28: "in session and run and all list view where has search feature need to have
+  // filter feature too", "like in session I want filter by projects"; his picks "A + C. Filter button and typed", "Build
+  // these fields"). A list here holds 10 rows at a time, so while a filter is open or holds a pick the bridge gives every
+  // row of the list slim (filterRows.ts); the rows that pass are shown 10 at a time, their whole records read by id.
+  const sf = useListFilter("sessions"), rf = useListFilter("runs"), nf = useListFilter("inbox"), pf = useListFilter("plans");
+  const wide = winW > STACK_AT; // the lists are in the item popup, whose search box takes the field words (ItemFind)
+  const wants = (f: FilterState) => f.active || f.open || !!f.q.trim();
+  const sSlim = useFilterRows<SlimSession>("sessions", tab === "sessions" && wants(sf));
+  const rSlim = useFilterRows<SlimRun>("runs", tab === "runs" && wants(rf));
+  const nSlim = useFilterRows<SlimInbox>("inbox", tab === "inbox" && wants(nf));
+  const allPlans = useAllRows<Plan>("plans", (tab === "plans" || tab === "office") && wants(pf));
+  const planSettings = useProjectSettings();
+  const ofWt = <T extends { workType?: string }>(rows: T[] | null) => (rows && wt !== "all" ? rows.filter((r) => r.workType === wt) : rows);
+  const sFields = useMemo(() => sessionFields(namesOf(sessionProjects, []), pins), [sessionProjects, pins]);
+  const rFields = useMemo(() => runFields(namesOf(sessionProjects, rSlim.plans)), [sessionProjects, rSlim.plans]);
+  const nFields = useMemo(() => inboxFields(namesOf(sessionProjects, nSlim.plans)), [sessionProjects, nSlim.plans]);
+  const pFields = useMemo(() => {
+    const ids = (sessionProjects ?? []).map((p) => p.id), fallback = defaultOf(planSettings, sessionProjects ?? []);
+    return planFields(namesOf(sessionProjects, []), (p) => projectOf(p, ids, fallback));
+  }, [sessionProjects, planSettings]);
+  const sRows = useMemo(() => ofWt(sSlim.rows), [sSlim.rows, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rRows = useMemo(() => rSlim.rows?.filter((r) => RUN_SHOWN.has(r.action) && (!runBox || r.machine === runBox)) ?? null, [rSlim.rows, runBox]);
+  const nRows = useMemo(() => ofWt(nSlim.rows), [nSlim.rows, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pRows = useMemo(() => (allPlans ? newestFirst(ofWt(allPlans) ?? [], "updatedAt") : null), [allPlans, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the plain words of a filter's own box cut the list too (a phone list, the Runs tab); in the item popup the words
+  // only rank the rows, as before (ItemFind)
+  const sMode = sf.active;
+  const rMode = rf.active || wordsOf(rf.q, rFields).length > 0;
+  const nMode = nf.active || (!wide && wordsOf(nf.q, nFields).length > 0);
+  const pMode = pf.active || (!wide && wordsOf(pf.q, pFields).length > 0);
+  const sHits = useHits(sRows, sFields, sf);
+  const rHits = useHits(rRows, rFields, rf, slimText);
+  const nHits = useHits(nRows, nFields, nf, wide ? undefined : slimText);
+  const pHits = useHits(pRows, pFields, pf, wide ? undefined : planText);
+  const pageOf = (on: boolean, hits: { id: string }[] | null, f: FilterState) => (on && hits ? hits.slice(0, f.n).map((r) => r.id) : null);
+  const sFull = useRowsById<Session>("sessions", pageOf(sMode, sHits, sf), sSlim.stamp);
+  const rFull = useRowsById<Run>("commands", pageOf(rMode, rHits, rf), rSlim.stamp);
+  const nFull = useRowsById<InboxItem>("inbox", pageOf(nMode, nHits, nf), nSlim.stamp);
+  // a row the page already holds live is shown from there, so its state on screen is the state now
+  const sShown = sFull.rows.map((s) => (sessions ?? []).find((x) => x.id === s.id) ?? s);
+  const rShown = rFull.rows.map((r) => (liveRuns ?? []).find((x) => x.id === r.id) ?? r);
+  const nShown = nFull.rows.map((i) => (inbox ?? []).find((x) => x.id === i.id) ?? i);
+  const findOf = tab === "sessions" ? { f: sf, take: typedInto(sf, sFields, sRows) } : tab === "inbox" ? { f: nf, take: typedInto(nf, nFields, nRows) }
+    : tab === "plans" || tab === "office" ? { f: pf, take: typedInto(pf, pFields, pRows) } : null;
+
   // Plans, Sessions and Runs list all work; a row that started from Personal carries its green tag (views.ts)
-  const shown = useMemo(() => (sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt]);
+  const shownLive = useMemo(() => (sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt]);
+  const shown = sMode ? sShown : shownLive;
   const pinGroups = pinnedFirst(shown, pins);
-  const current = shown.find((s) => s.id === picked) ?? pinGroups.pinned[0] ?? shown[0];
-  const items = (inbox ?? []).filter((i) => wt === "all" || i.workType === wt);
+  // the session in the main view never changes because a filter was ticked: only a press on a row changes it
+  const current = shown.find((s) => s.id === picked) ?? shownLive.find((s) => s.id === picked) ?? pinnedFirst(shownLive, pins).pinned[0] ?? shownLive[0] ?? shown[0];
+  const liveItems = (inbox ?? []).filter((i) => wt === "all" || i.workType === wt);
+  const items = nMode ? [...nShown, ...liveItems.filter((i) => !nShown.some((x) => x.id === i.id))] : liveItems;
   const cancelled = new Set((inbox ?? []).filter(cancelPending).map((i) => i.id)); // their questions close with them
   const waits = (i: InboxItem) => isWaiting(i) && !cancelled.has(i.reviewId ?? "");
   const waiting = (inbox ?? []).filter(waits).length;
   const item = shownItem(items.find((i) => i.id === pickedItem) ?? items.find(waits) ?? items[0], items);
-  const shownPlans = (plans ?? []).filter((p) => wt === "all" || p.workType === wt);
+  const shownPlans = pMode && pHits ? pHits.slice(0, pf.n) : (plans ?? []).filter((p) => wt === "all" || p.workType === wt);
   const toShow = planToShow(shownPlans, pickedPlan, readPlan);
   const plan = typeof toShow === "object" ? toShow : undefined;
   // the address holds the open plan's link, so a reload opens the same plan (planName.ts)
@@ -564,7 +622,7 @@ export function Dashboard() {
           ))}
         </div>
         {!keyNav && <TabMenu tab={openTab} onPick={setTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
-        {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
+        {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} q={findOf?.f.q} onQ={findOf ? (t) => findOf.f.setQ(findOf.take(t)) : undefined} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
         ) : tab === "storage" ? (
@@ -577,24 +635,30 @@ export function Dashboard() {
           null /* the Report tab has no side list; D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
-            <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
+            <ListFilter f={pf} fields={pFields} rows={pRows} what="plans" text={keyNav ? undefined : planText} box={!keyNav} q={pf.q} onQ={pf.setQ} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null || (pMode && !pHits)} />
+            {pMode ? <FilterMore f={pf} total={pHits?.length ?? 0} what="plans" /> : <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>}
           </>
         ) : tab === "plans" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
-            <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
+            <ListFilter f={pf} fields={pFields} rows={pRows} what="plans" text={keyNav ? undefined : planText} box={!keyNav} q={pf.q} onQ={pf.setQ} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null || (pMode && !pHits)} />
+            {pMode ? <FilterMore f={pf} total={pHits?.length ?? 0} what="plans" /> : <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>}
           </>
         ) : tab === "inbox" ? (
           <>
-            <InboxList items={items} picked={item?.id} onPick={pickItem} />
-            <ul className="list"><MoreRow pager={moreInbox} what="items" /></ul>
+            <ListFilter f={nf} fields={nFields} rows={nRows} what="inbox items" text={keyNav ? undefined : slimText} box={!keyNav} q={nf.q} onQ={nf.setQ} error={nSlim.error}
+              note="a batch of questions is one row" />
+            {nMode && !nHits ? <p className="muted small pad">{nSlim.error ? "" : "loading the items that pass the filter"}</p>
+              : <InboxList items={nMode ? nShown : items} picked={item?.id} onPick={pickItem} />}
+            {nMode ? <FilterMore f={nf} total={nHits?.length ?? 0} what="items" /> : <ul className="list"><MoreRow pager={moreInbox} what="items" /></ul>}
             <div className="pad"><CoordinatorList /></div>
           </>
         ) : (
         <>
+        <ListFilter f={sf} fields={sFields} rows={sRows} what="sessions" q={sf.q} onQ={sf.setQ} error={sSlim.error} />
         <div className="pad">
-          <LocalSearch onPick={openSession} />
+          {keyNav ? <LocalSearch onPick={openSession} /> : <LocalSearch onPick={openSession} q={sf.q} onQ={(t) => sf.setQ(typedInto(sf, sFields, sRows)(t))} />}
         </div>
         {sessionMover.error && <p className="bad small pad" role="alert">{sessionMover.error}</p>}
         <ul className="list">
@@ -616,8 +680,8 @@ export function Dashboard() {
             </li>
             </Fragment>
           ))}
-          {shown.length === 0 && <li className="muted">No sessions in the last {RECENT_DAYS} day.</li>}
-          <MoreRow pager={moreSessions} what="sessions" />
+          {shown.length === 0 && <li className="muted">{sMode ? (sHits ? (sHits.length ? "loading the sessions that pass the filter" : "No session passes the filter.") : sSlim.error ? "" : "loading the sessions that pass the filter") : `No sessions in the last ${RECENT_DAYS} day.`}</li>}
+          {sMode ? <li className="more-row"><FilterMore f={sf} total={sHits?.length ?? 0} what="sessions" /></li> : <MoreRow pager={moreSessions} what="sessions" />}
         </ul>
         </>
         )}
@@ -661,11 +725,22 @@ export function Dashboard() {
                 to setting page": the settings of a run are in the Settings tab, group "Runs" */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
               runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
-            <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
-            <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
-            <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-            {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
-            <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
+            <ListFilter f={rf} fields={rFields} rows={rRows} what="runs" text={slimText} box error={rSlim.error} />
+            {rMode ? (
+              <>
+                {rHits ? <RunList runs={rShown} title={`Runs that pass the filter${runBox ? ` on ${runBox}` : ""} (${rHits.length.toLocaleString("en")})`} />
+                  : <p className="muted small">{rSlim.error ? "" : "loading the runs that pass the filter"}</p>}
+                <FilterMore f={rf} total={rHits?.length ?? 0} what="runs" />
+              </>
+            ) : (
+              <>
+                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
+                <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
+                <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
+                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
+                <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
+              </>
+            )}
             <SearchBox machines={machines ?? []} runs={runs ?? []} />
             <PlaySessions />
           </>

@@ -734,3 +734,46 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
   .top { gap: 0.5rem; padding: 0.375rem 0.75rem; }
   .top-more-menu [role=menuitem] { min-height: 44px; } /* a finger's size */
 }
+
+/* The list filter (ListFilter.tsx; the owner, 2026-12-28, his pick "A + C. Filter button and typed"): one Filter button,
+   a panel of fields that fold, the picks as chips. Nothing under 0.8125rem; the panel stays inside its column. */
+.lf { margin: 0.375rem 0; min-width: 0; }
+.side .lf { padding: 0 0.75rem; }
+.lf-bar { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
+.lf-q { flex: 1 1 10rem; min-width: 0; padding: 0.3125rem 0.625rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+button.lf-btn { flex: 0 0 auto; border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+button.lf-btn.on { border-color: var(--wait-fg); background: var(--wait); color: var(--wait-fg); }
+.lf-hints, .lf-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; margin: 0.375rem 0 0; }
+.lf-chips .chip, .lf-hints .chip { border-width: 2px; border-style: solid; overflow-wrap: anywhere; text-align: left; }
+button.chip.lf-out { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }
+button.chip.lf-plain { border-style: dashed; background: none; }
+button.chip.lf-view { border-color: var(--wait-fg); background: var(--wait); color: var(--wait-fg); }
+.lf-save, .lf-viewrow { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.lf-save input { font-size: 0.8125rem; padding: 0.125rem 0.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; width: 12rem; max-width: 100%; }
+.lf-panel { border: 2px solid var(--accent); border-radius: 10px; background: var(--card); padding: 0.375rem 0.625rem; margin: 0.375rem 0 0; }
+.lf-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 0 0.75rem; }
+.lf-field { border-bottom: 1px solid var(--line); padding: 0.1875rem 0; min-width: 0; }
+.lf-field > summary { cursor: pointer; font-weight: 600; display: flex; gap: 0.5rem; align-items: baseline; list-style: none; }
+.lf-field > summary::-webkit-details-marker { display: none; }
+.lf-field > summary::before { content: "▸"; color: var(--muted); flex: 0 0 auto; }
+.lf-field[open] > summary::before { content: "▾"; }
+.lf-size { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.lf-picked { margin-left: auto; color: var(--wait-fg); font-size: 0.8125rem; }
+.lf-find { width: 100%; font-size: 0.8125rem; margin: 0.125rem 0; padding: 0.125rem 0.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.lf-vals { max-height: 14rem; overflow: auto; margin: 0.125rem 0 0.25rem; }
+.lf-vrow { display: flex; align-items: center; gap: 0.375rem; }
+button.lf-val { flex: 1 1 auto; min-width: 0; display: flex; gap: 0.5rem; align-items: baseline; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--fg); font-weight: 400; padding: 0.125rem 0.375rem; box-shadow: none; }
+button.lf-val:hover { background: var(--accent-bg); }
+.lf-tick { flex: 0 0 auto; width: 1.1em; text-align: center; border: 2px solid var(--muted); border-radius: 4px; line-height: 1; font-weight: 700; color: transparent; }
+.lf-val.inc .lf-tick { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.lf-val.exc .lf-tick { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }
+.lf-val.exc .lf-name { text-decoration: line-through; color: var(--bad); }
+.lf-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lf-n { flex: 0 0 auto; color: var(--muted); font-size: 0.8125rem; }
+.lf-val.zero .lf-name { color: var(--muted); }
+button.lf-not { flex: 0 0 auto; font-size: 0.8125rem; padding: 0 0.5rem; border-color: var(--bad); background: none; color: var(--bad); font-weight: 400; }
+button.lf-not.on { background: var(--danger-bg); font-weight: 700; }
+.lf-help { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
+.lf-count { margin: 0.25rem 0 0; }
+.lf-count b { color: var(--live); }
+button.lf-more { display: block; margin: 0.5rem auto; }

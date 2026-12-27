@@ -105,7 +105,7 @@ export function freeOf(sessions: Session[], plans: Plan[], runs: Run[], beats: B
   for (const b of beats) { const t = secs(b.beatAt); const k = b.sessionId ?? b.id; if (t !== null && t > (beat.get(k) ?? 0)) beat.set(k, t); }
   const since = now - FREE_HOURS * 3600;
   return sessions.filter((s) => !inPlan.has(s.id))
-    .map((s) => ({ id: s.id, t: (s.title || s.firstPrompt || s.id).split("\n")[0], live: now - (beat.get(s.id) ?? 0) < BEAT_LIVE_SEC, lastAt: s.lastAt }))
+    .map((s) => ({ id: s.id, t: (s.title || s.firstPrompt || s.id).split("\n")[0], live: now - (beat.get(s.id) ?? 0) < BEAT_LIVE_SEC, lastAt: s.lastAt, models: Object.keys(s.models ?? {}), cost: s.tokens?.costUsd }))
     .filter((s) => s.live || (secs(s.lastAt) ?? 0) >= since)
     .sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
 }

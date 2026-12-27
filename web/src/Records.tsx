@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes } from "./filter";
+import { namesOf, recordFields } from "./filterFields";
+import { useAllPlans, useProjects } from "./data";
 import { useEndLoad } from "./endLoad";
 import { boxes } from "./bridge";
 import { byId as once, fuse, silent, type FromBox } from "./eachBox";
@@ -91,7 +95,12 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
     setBusy(false);
   }
   const byId = new Map((rows ?? []).map((r) => [r.id, r]));
-  const base = (rows ?? []).filter((r) => (type === "all" || r.type === type) && (area === "all" || (r.area ?? "general") === area) && (!imp || r.important === true));
+  // the list filter (the owner, 2026-12-28): many values of many fields; it works on the rows the chips above leave
+  const lf = useListFilter("records");
+  const lfProjects = useProjects(), lfPlans = useAllPlans();
+  const lfFields = useMemo(() => recordFields(namesOf(lfProjects, lfPlans)), [lfProjects, lfPlans]);
+  const chipped = useMemo(() => (rows ?? []).filter((r) => (type === "all" || r.type === type) && (area === "all" || (r.area ?? "general") === area) && (!imp || r.important === true)), [rows, type, area, imp]);
+  const base = lf.active ? chipped.filter((r) => passes(r, lfFields, lf.picks)) : chipped;
   const shown = hits && typeof hits !== "string"
     ? hits.ids.map((id) => byId.get(id)).filter((r): r is Rec => !!r && base.includes(r))
     : [...base].sort((a, b) => Number(b.important === true) - Number(a.important === true) || b.updatedAt.localeCompare(a.updatedAt)); // important first
@@ -114,11 +123,12 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
         <div className="local-search">
-          <input value={q} placeholder="Search records (meaning and words, on every plugged box)" onChange={(e) => setQ(e.target.value)}
+          <input value={q} placeholder="Search records (meaning and words, on every plugged box)" onChange={(e) => setQ(typedInto(lf, lfFields, chipped)(e.target.value))}
             onKeyDown={(e) => e.key === "Enter" && go()} />
           <button disabled={busy} onClick={go}>{busy ? "Searching" : "Search"}</button>
           {(hits || off.length > 0) && <button onClick={() => (setQ(""), setHits(null), setOff([]))}>Clear</button>}
         </div>
+        <ListFilter f={lf} fields={lfFields} rows={rows ? chipped : null} what="records" q={q} onQ={setQ} />
         {typeof hits === "string" && <p className="bad small">{hits}</p>}
         {off.length > 0 && <p className="bad small" data-records-off>Not searched: {off.join(" · ")}</p>}
         {hits && typeof hits !== "string" && <p className="muted small">{shown.length} found · {hits.how}</p>}

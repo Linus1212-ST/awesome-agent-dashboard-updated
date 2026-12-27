@@ -23,9 +23,12 @@ describe("the Projects tab", () => {
   const html = page();
   it("has the search and filter box on top, before the first project", () => {
     expect(html).toContain('placeholder="Search plans by title or id"');
-    expect(html).toContain('aria-label="Filter by project"');
-    expect(html).toContain('aria-label="Filter by phase"');
+    // the list filter took the place of the two one-value selects (the owner, 2026-12-28: "create the dynamic multi
+    // select filter"; his pick "A + C. Filter button and typed"): one Filter button, folded, before the first project
+    expect(html).not.toContain('aria-label="Filter by project"');
+    expect(html).toMatch(/data-filter="projects".*<button[^>]*class="lf-btn"[^>]*aria-expanded="false"[^>]*>Filter/s);
     expect(html.indexOf('role="search"')).toBeLessThan(html.indexOf("data-project="));
+    expect(html.indexOf('data-filter="projects"')).toBeLessThan(html.indexOf("data-project="));
     expect(html).toContain("2 of 2 plans");
   });
   it("has New project", () => {
@@ -37,7 +40,7 @@ describe("the Projects tab", () => {
     expect(html).toContain("2 plans · 1 records");
     expect(html).toContain("0 plans · 0 records");
     // the open default project also draws its own fold "Apps with UI", folded (the owner, 2026-12-24)
-    expect([...html.matchAll(/aria-expanded="(true|false)"/g)].map((m) => m[1])).toEqual(["true", "false", "false"]);
+    expect([...html.matchAll(/aria-expanded="(true|false)"/g)].map((m) => m[1])).toEqual(["false", "true", "false", "false"]); // the first is the Filter button, folded
   });
   it("lists each plan as a line: phase, short id, title, its KB count, Move", () => {
     const row = html.split("<li ").find((x) => x.startsWith('data-plan="54825b100d79"')) ?? "";
