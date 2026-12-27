@@ -257,3 +257,24 @@
 .ow-fr-row.ow-fr-group .s { font-weight: bold; color: #1a1a1a; }
 .ow-fr[data-tod="night"] .ow-fr-row.ow-fr-group .s { color: #f8f8f8; }
 .ow-fr[data-tod="night"] .ow-fr-row.ow-fr-group.open { background: #262b3d; }
+/* Tags in the sky's colours, look "A. Frosted glass" (the owner, 2026-12-27: "the tags and run/project/plan name display is
+   too narrow and hard to read, shorten it and show better tag, and the color need to change with the weather and time
+   too"; pick "A. Frosted glass"): light glass by day, dark glass at night, grey-blue in rain, ice blue in snow; the text
+   flips to stay at 4.5:1 or more on its plate. office3d/styles.ts sets html[data-ow-sky] = <noon|night>-<clear|rain|snow>. */
+html { --sky-bg: rgba(255, 255, 255, .9); --sky-fg: #14213d; --sky-fg2: #33415c; --sky-edge: rgba(255, 255, 255, .95); --sky-work: #7a4f00; }
+html[data-ow-sky="noon-rain"] { --sky-bg: rgba(214, 224, 236, .92); --sky-fg: #13233a; --sky-fg2: #2c3b52; --sky-edge: #8fa6c2; --sky-work: #6e4700; }
+html[data-ow-sky="noon-snow"] { --sky-bg: rgba(236, 245, 255, .93); --sky-fg: #0f2f57; --sky-fg2: #2a4466; --sky-edge: #b9d9ff; --sky-work: #6e4700; }
+html[data-ow-sky="night-clear"] { --sky-bg: rgba(16, 22, 44, .88); --sky-fg: #f2f5ff; --sky-fg2: #c9d3ee; --sky-edge: #6f86ff; --sky-work: #ffc94d; }
+html[data-ow-sky="night-rain"] { --sky-bg: rgba(20, 30, 42, .9); --sky-fg: #e6eef7; --sky-fg2: #c3d0de; --sky-edge: #5f88b0; --sky-work: #ffc94d; }
+html[data-ow-sky="night-snow"] { --sky-bg: rgba(28, 40, 64, .9); --sky-fg: #eef6ff; --sky-fg2: #c9daf0; --sky-edge: #a9d2ff; --sky-work: #ffc94d; }
+.ow-label { transition: background .4s, color .4s, border-color .4s; }
+.ow .ow-tower-tag:not([data-dot]), .ow .ow-tower-tag[data-open] { font-size: 0.92em; letter-spacing: .01em; padding: 0.05em 0.6em; line-height: 1.5;
+  background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 2px solid var(--sky-edge); border-radius: 12px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+.ow .ow-tower-tag u { font-size: .82em; padding: 0 .4em; border-radius: 7px; }
+.ow .ow-tower-tag::after, .ow .ow-robot-tag::after { background: var(--sky-edge); }
+.ow .ow-robot-tag { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 2px solid var(--sky-edge); border-radius: 12px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+/* the floor rows (plan names) take the same glass; their left edge keeps the plan's state colour */
+html[data-ow-sky] .ow-fr .ow-fr-row { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border-top: 2px solid var(--sky-edge); border-right: 2px solid var(--sky-edge); border-bottom: 2px solid var(--sky-edge); }
+html[data-ow-sky] .ow-fr .ow-fr-row .s, html[data-ow-sky] .ow-fr .ow-fr-row.ow-fr-group .s { color: var(--sky-fg2); }
+html[data-ow-sky] .ow-fr .ow-fr-row.work .s { color: var(--sky-work); }
+html[data-ow-sky] .ow-fr .ow-fr-row.on, html[data-ow-sky] .ow-fr .ow-fr-row.ow-fr-group.open { background: var(--sky-bg); box-shadow: 0 0 0 3px var(--sky-edge), 0 3px 10px rgba(0, 0, 0, .25); }

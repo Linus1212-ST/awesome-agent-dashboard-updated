@@ -304,17 +304,26 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // project has a house, the town is the same on every open, and a new project never moves an older one.
   const G = man.grow;
   const slots = FREE ? [] : [...man.houses.map((h) => ({ x: h.x, y: h.y, style: h.id })), ...(G ? [] : man.extra_slots.map(([x, y]) => ({ x, y, style: "" })))];
-  let grownN = 0;
+  // Houses far apart (the owner, 2026-12-27: "I need the building to move far from each other more because now the tag is
+  // too dense in one area"): on the island city the projects no longer fill the grown places nearest the plaza first; they
+  // take the laid-out places (TOWNN, 40) in a fixed far-first order: each next house goes to the free place farthest from
+  // every house before it. The order is the same on every open and a new project never moves an older one (the rule of
+  // "A. Fixed"); past those places the next ones follow in the order they were made.
+  let grownN = 0, usedG: number[] = [];
+  const spread = (() => { if (!G || !FREE) return null; const pool = Math.min(G.slots.length, TOWNN || 40), o = [0];
+    while (o.length < pool) { let bi = -1, bd = -1; for (let i = 0; i < pool; i++) { if (o.includes(i)) continue; const d = Math.min(...o.map((j) => Math.hypot(G.slots[i][0] - G.slots[j][0], G.slots[i][1] - G.slots[j][1]))); if (d > bd) { bd = d; bi = i; } } o.push(bi); }
+    return o; })();
   const place = () => {
-    const used = new Set<number>(), at: { t: TownTower; style: string; x: number; y: number }[] = []; let g = 0;
+    const used = new Set<number>(), at: { t: TownTower; style: string; x: number; y: number }[] = []; let g = 0; usedG = [];
     T.forEach((t, i) => { const s = styleOf(t.id, i), style = mesh["house:" + s] ? s : "core"; let k = slots.findIndex((q, j) => q.style === s && !used.has(j)); if (k < 0) k = slots.findIndex((_, j) => !used.has(j));
       if (k >= 0) { used.add(k); at.push({ t, style, x: slots[k].x, y: slots[k].y }); return; }
-      const q = G?.slots[g]; if (!q) return; g++; at.push({ t, style, x: q[0], y: q[1] }); });
-    grownN = g; return at;
+      const gi = spread ? (g < spread.length ? spread[g] : g) : g, q = G?.slots[gi]; if (!q) return; g++; usedG.push(gi); at.push({ t, style, x: q[0], y: q[1] }); });
+    grownN = usedG.length ? Math.max(...usedG) + 1 : 0; return at;
   };
   let H = place();
   // the grown part: its streets and lots, how far the land outside the ring moves out (d), the map's half size
   const L = grownTown(G, Math.max(grownN, ship ? TOWNN : 0), R.outer, R.half), D = L.d, HALF = L.half, FK = HALF / R.half, Z = man.zones ?? {};
+  const hLots = () => usedG.map((i) => L.lots[i]).filter(Boolean);   // the lots that hold a house (no bare lot: "no unused house")
   const zx = (z: string) => (Z[z]?.[0] ?? 0) * D, zy = (z: string) => (Z[z]?.[1] ?? 0) * D;
   const hall: Hall | undefined = man.hall ? { ...man.hall, x: man.hall.x + zx("out:east"), door: [man.hall.door[0] + zx("out:east"), man.hall.door[1]], gate: [man.hall.gate[0] + zx("out:east"), man.hall.gate[1]] } : undefined;
   // the UI/UX Hall watchtower (the owner, 2026-12-24: "same idea with the report, I want another "UI/UX Hall" goes default
@@ -536,7 +545,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // zones on the canvas in view units, read from the page twice a second: the open ask box (a name it covers is hidden)
   // and the order dock (on a phone no dot, name or walker tag stands on it); the owner, 2026-12-25: "Hide covered names
   // while the box is open", "Add the dock to the phone keep-out zone"
-  let coverZ: number[][] = [], dockZ: number[][] = [];
+  let coverZ: number[][] = [], dockZ: number[][] = [], cornerZ: number[][] = [];
   let hallAt: Record<string, V3> = {}, leaderAt: V3 | null = null, leaderFt: V3 | null = null, hallWalls = "", hallOver = 0, hallOnFloor = 0, hallQuad: number[][] | null = null, hallPer: number[] = [];
   // the avatars' feet, and the hall on screen (its top edge, its bottom edge, its middle, in view units): the names stand
   // in rows outside the hall, the far side's above it and the near side's below it, each with a leader to its avatar
@@ -574,11 +583,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       add(walkRd, trsS(s.x1, s.y1, 0, 0, 0.56, 0.56, 0.014)); add(roadRd, trsS(s.x1, s.y1, 0, 0, 0.4, 0.4, 0.016));
       for (let k = 0; k < Math.floor(s.len / 0.45); k++) { const q = 0.2 + k * 0.45; add(id["u:line"], trsS(s.x0 + ux * q, s.y0 + uy * q, 0, s.ang, 0.22, 0.04, 0.018)); } }
     const lot = G?.lot ?? 1.75;
-    for (const p of L.lots.slice(0, grownN)) add(id["u:lot"], trsS(p.x, p.y, 0, 0, 2 * lot, 2 * lot, 0.02));
+    for (const p of hLots()) add(id["u:lot"], trsS(p.x, p.y, 0, 0, 2 * lot, 2 * lot, 0.02));
     // PREVIEW free style: each house keeps a small garden as the ring houses had (a pond or a flower bed on one side, trees
     // at its corners), set only where it is clear of every street, the main street and every other lot
     const gard: number[][] = [];
-    if (FREE) { const TRG = ["tree:0:0", "tree:0:1", "tree:0:2", "tree:1:0", "tree:2:0", "tree:2:1", "tree:2:2"], used = L.lots.slice(0, grownN);
+    if (FREE) { const TRG = ["tree:0:0", "tree:0:1", "tree:0:2", "tree:1:0", "tree:2:0", "tree:2:1", "tree:2:2"], used = hLots();
       const sdd = (x: number, y: number, q: { x0: number; y0: number; x1: number; y1: number }) => { const dx = q.x1 - q.x0, dy = q.y1 - q.y0, u = Math.max(0, Math.min(1, ((x - q.x0) * dx + (y - q.y0) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - q.x0 - u * dx, y - q.y0 - u * dy); };
       const clear = (x: number, y: number, r: number, me: number) => Math.hypot(x, y) > R.inner + 0.6 + r && Math.abs(y) > 0.75 + r && !L.segs.some((q) => sdd(x, y, q) < 0.7 + r) && !used.some((q, j) => j !== me && Math.abs(x - q.x) < lot + r + 0.2 && Math.abs(y - q.y) < lot + r + 0.2) && !gard.some((q) => Math.hypot(x - q[0], y - q[1]) < r + q[2] + 0.1);
       used.forEach((p, k) => { let side = false;
@@ -601,7 +610,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const sd2 = (x: number, y: number, q: { x0: number; y0: number; x1: number; y1: number }) => { const dx = q.x1 - q.x0, dy = q.y1 - q.y0, u = Math.max(0, Math.min(1, ((x - q.x0) * dx + (y - q.y0) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - q.x0 - u * dx, y - q.y0 - u * dy); };
       const free = (x: number, y: number, r: number) => inland(x, y, r + 1.5) && Math.hypot(x, y) > RC + 3 + r && (FREE || Math.abs(x) > 1.4 + r) && Math.abs(y) > 1.4 + r && x > -HALF + 5 + r
         && !ZB.some((q) => x > q[0] - r - 0.6 && x < q[2] + r + 0.6 && y > q[1] - r - 0.6 && y < q[3] + r + 0.6) && !L.segs.some((q) => sd2(x, y, q) < r + 1.3)
-        && !L.lots.slice(0, grownN).some((q) => Math.hypot(x - q.x, y - q.y) < r + 2.8) && !props.some((q) => Math.hypot(x - q[0], y - q[1]) < r + q[2] + 0.8);
+        && !hLots().some((q) => Math.hypot(x - q.x, y - q.y) < r + 2.8) && !props.some((q) => Math.hypot(x - q[0], y - q[1]) < r + q[2] + 0.8);
       const spot = (r: number, rmin = RC + 4, tries = 700): number[] | null => { for (let k = 0; k < tries; k++) { const a = rnd() * 2 * Math.PI, d = rmin + rnd() * (ISLR - rmin), x = Math.cos(a) * d, y = Math.sin(a) * d; if (free(x, y, r)) { props.push([x, y, r]); return [x, y]; } } return null; };
       const at2 = (q: number[], rz: number, u: number, v: number) => [q[0] + u * Math.cos(rz) - v * Math.sin(rz), q[1] + u * Math.sin(rz) + v * Math.cos(rz)];
       let q = spot(10, reach + 6); if (q) { add(terr[1], trsS(q[0], q[1], -0.02, rnd() * 6, 11, 11, 8.5)); SPOTS.push({ n: "mountain", x: q[0], y: q[1] }); }
@@ -629,7 +638,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       for (let k = 0; k < 9; k++) DYN.push({ k: 2, x: 0, y: 0, rz: 0, ph: rnd() * 6.28, r: ISLR + 7 + rnd() * 24, w: (rnd() < 0.5 ? -1 : 1) * (0.006 + rnd() * 0.008), z: 0 });
       for (let k = 0; k < 6; k++) DYN.push({ k: 3, x: 0, y: 0, rz: 0, ph: rnd() * 6.28, r: RC + 8 + rnd() * (ISLR - RC - 12), w: (rnd() < 0.5 ? -1 : 1) * (0.003 + rnd() * 0.004), z: 3.4 + rnd() * 2.2 }); }
     propN = props.length;
-    for (const g of greenOf({ ...L, lots: L.lots.slice(0, grownN) }, RC, busy, lot, !FREE)) { if (ISL && (!inland(g.x, g.y, 1.2) || props.some((q) => Math.hypot(g.x - q[0], g.y - q[1]) < q[2] + 0.3))) continue; if (gard.some((q) => Math.hypot(g.x - q[0], g.y - q[1]) < q[2] + 0.5)) continue; greenN++;
+    for (const g of greenOf({ ...L, lots: hLots() }, RC, busy, lot, !FREE)) { if (ISL && (!inland(g.x, g.y, 1.2) || props.some((q) => Math.hypot(g.x - q[0], g.y - q[1]) < q[2] + 0.3))) continue; if (gard.some((q) => Math.hypot(g.x - q[0], g.y - q[1]) < q[2] + 0.5)) continue; greenN++;
       if (g.kind === "tree") add(id[TREES[g.v % TREES.length]], trs(g.x, g.y, 0, 0, 0, g.s)); else add(id[g.kind], trs(g.x, g.y, 0)); }
   }
   const grownI = new Float32Array(grownList);
@@ -899,9 +908,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     if (dots) order.sort((a, b) => +(tags[a.h.t.id]?.dataset.open === "1") - +(tags[b.h.t.id]?.dataset.open === "1"));
     if (fno % 30 === 1) { const c = cv.getBoundingClientRect(), host = cv.closest(".ow-world") ?? document;   // the ask box and the dock stand in the Office's outer box, beside the stage
       const zone = (sel: string) => [...(host?.querySelectorAll<HTMLElement>(sel) ?? [])].filter((q) => q.offsetParent).map((q) => { const r = q.getBoundingClientRect(); return [(r.left - c.left) / cw * VW, (r.top - c.top) / chh * VH, (r.right - c.left) / cw * VW, (r.bottom - c.top) / chh * VH]; });
-      coverZ = zone(".oo-ask"); dockZ = zone(".oo-dock"); }
+      coverZ = zone(".oo-ask"); dockZ = zone(".oo-dock"); cornerZ = zone(".ow-head-c"); }
     const covered = (x0: number, y0: number, x1: number, y1: number) => coverZ.some((q) => x0 < q[2] && q[0] < x1 && y0 < q[3] && q[1] < y1);
     if (dots) placed.push(...dockZ);
+    if (!inHall) placed.push(...cornerZ);   // no name under the corner's ≡ and "Town · North" chips (seen on the phone, 2026-12-27)
     if (inHall && !dots) placed.push([0, 0, 620 / cw * VW, 72 / chh * VH], [0, VH - 86 / chh * VH, VW, VH]);   // the hall's corner chips and the dock: no name on them
     let onFloor = 0;
     for (const o of order) {
@@ -921,7 +931,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
         for (let k = 0; k < 12 + H.length; k++) { const r = [x0 - w / 2 - mx, yy - hh - my, x0 + w / 2 + mx, yy + my]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; yy = down ? hit[3] + hh + 4 : hit[1] - 2; }
         return yy; };
       const mx = dots && !open ? 0 : 3, my = dots && !open ? 0 : 2, inX = (v: number) => Math.max(w / 2 + 8, Math.min(VW - w / 2 - 8, v));
-      let x = open ? inX(p[0]) : p[0], side = "", below = false, ft: number[] | null = null;
+      let x = dots && !open ? p[0] : inX(p[0]), side = "", below = false, ft: number[] | null = null;
       if (rows && cols) { const lf = p[0] < rows.midx; side = lf ? "l" : "r"; x = inX(lf ? rows.left - 14 - w / 2 : rows.right + 14 + w / 2); y = fit(x, p[1] + hh / 2, false); }
       else if (rows) { below = p[1] > rows.mid; ft = below ? proj(hallFt[o.h.t.id]) : null; x = inX(p[0]); y = fit(x, below ? Math.max(ft ? ft[1] : p[1], rows.bot) + hh + 8 : Math.min(p[1], rows.top) - 6, below); }
       else y = fit(x, y, false);
@@ -940,7 +950,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       if (below !== (el.dataset.below === "1")) { if (below) el.dataset.below = "1"; else delete el.dataset.below; }
       if (side !== (el.dataset.side ?? "")) { if (side) el.dataset.side = side; else delete el.dataset.side; }
       const lift = side ? (side === "l" ? p[0] - (x + w / 2) : x - w / 2 - p[0]) / VW * cw : (below ? y - hh - (ft ? ft[1] : p[1]) : p[1] - y) / VH * chh; el.style.setProperty("--lead", lift > 1 ? lift + "px" : "0px");
-      if ((dots || rows) && !side) el.style.setProperty("--lx", ((p[0] - x) / VW * cw) + "px"); else if (el.style.getPropertyValue("--lx")) el.style.removeProperty("--lx");
+      if ((dots || rows || x !== p[0]) && !side) el.style.setProperty("--lx", ((p[0] - x) / VW * cw) + "px"); else if (el.style.getPropertyValue("--lx")) el.style.removeProperty("--lx");
     }
     hallOnFloor = onFloor;
     // the walkers' tags and the hall's, in the town only; placed after the houses', never on one of them
@@ -964,6 +974,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       // under: the tag stands under its thing (the Report leader among the dots on a phone) and steps down past what is there
       const fitS = (y0: number, down: boolean) => { let yy = y0; for (let k = 0; k < 12 + H.length; k++) { const r = [x - w / 2 - 3, yy - hh - 2, x + w / 2 + 3, yy + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; yy = down ? hit[3] + hh + 4 : hit[1] - 2; } return yy; };
       y = under ? fitS(p[1] + hh + 6, true) : fitS(p[1], false); if (under && y > VH - 4) y = fitS(p[1], false);
+      // a walker's name pushed past the top (bigger tags, 2026-12-27) stands under its walker instead; with no room there it waits
+      if (!pin && y - hh < 2) { y = fitS(p[1] + hh + 6, true); if (y > VH - 4 || y - hh < 2) { el.style.visibility = "hidden"; continue; } }
       placed.push([x - w / 2 - 3, y - hh - 2, x + w / 2 + 3, y + 2]);
       if (covered(x - w / 2, y - hh, x + w / 2, y)) { el.style.visibility = "hidden"; continue; }
       el.style.visibility = ""; el.style.left = (x / 12.8) + "%"; el.style.top = (y / 7.2) + "%";
@@ -976,11 +988,11 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
         // the tower's tag is the way into its gate hall, as the ship's "Report" tag is into its hall
         TW.tag.style.pointerEvents = "auto"; TW.tag.style.cursor = "pointer"; TW.tag.title = "The UI/UX Hall: tap to fly into its gate hall"; TW.tag.dataset.ux = "tower"; TW.tag.addEventListener("click", (ev) => { ev.stopPropagation(); uxTapCb?.(); }); }
       if (TW.tag && TW.dirty) { TW.dirty = false; tagSize.delete(TW.tag); const all = Object.values(UXA), nf = all.filter((a) => (a.fails ?? 0) > 0).length, nc = all.filter((a) => a.fails === 0).length, nn = all.filter((a) => a.fails === null).length;
-        TW.tag.innerHTML = '<i class="ow-hall-dot" style="background:#ffd27a"></i>UI/UX Hall<u class="h">' + (!all.length ? "no apps yet" : cw < 600 ? (nf ? nf + " fail" : nc + " clear") : (nf ? nf + " fail · " : "") + nc + " clear · " + nn + " not measured") + "</u>"; }
+        TW.tag.innerHTML = '<i class="ow-hall-dot" style="background:#ffd27a"></i>UI/UX Hall<u class="h">' + (!all.length ? "no apps yet" : nf ? nf + " fail" : nc ? nc + " clear" : nn + " not measured") + "</u>"; }
       const h = TW.on ? H.find((q) => q.t.id === TW.on) : undefined;
       if (TW.mark) { const a = h ? UXA[h.t.id] : undefined, key = h ? h.t.id + TW.state : "";
         if (TW.mark.dataset.k !== key) { TW.mark.dataset.k = key; if (a) { const c = TW.state === "fail" ? "#ff6b5e" : TW.state === "clear" ? "#6fe08a" : "#b8bfc9";
-          TW.mark.innerHTML = '<i class="ow-hall-dot" style="background:' + c + '"></i>' + a.app + '<u class="h" style="color:' + c + '">' + (a.fails === null ? "not measured" : a.fails > 0 ? a.fails + " wall fails" : "0 wall fails") + "</u>"; tagSize.delete(TW.mark); } } }
+          TW.mark.innerHTML = '<i class="ow-hall-dot" style="background:' + c + '"></i>' + a.app + '<u class="h" style="color:' + c + '">' + (a.fails === null ? "not measured" : a.fails > 0 ? a.fails + " fail" : "clear") + "</u>"; tagSize.delete(TW.mark); } } }
       const mine: [HTMLElement | null, number[] | null][] = [[TW.mark, h ? proj([h.x, h.y, (mesh["house:" + h.style]?.hi[2] ?? 2) * HK + 1.3]) : null], [TW.tag, proj([TW.x, TW.y, tower.top * UXK + 0.3])]];
       const top = (cw < 600 ? 150 : 96) / chh * VH, free = (r: number[]) => !placed.some((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]);
       for (const [el, p] of mine) { if (!el) continue;

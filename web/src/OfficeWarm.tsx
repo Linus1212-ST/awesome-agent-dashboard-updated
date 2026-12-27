@@ -20,12 +20,12 @@ import { needsOf } from "./needs";
 import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
-import { FREE_HOURS, freeOf, freeSign, freeWords } from "./office3d/model";
+import { FREE_HOURS, freeOf, freeSign, keyWords, shortName } from "./office3d/model";
 import type { FreeSess } from "./office3d/freeWalk";
 import { useBeatsSince, useRunsSince, useSessions } from "./data";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
-import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
+import { onSky, onTod, onWx, setTod, setWx, skyPlace, startSky, styleOf, todMode, todNow, wxMode, wxNow, type Tod, type Wx } from "./office3d/styles";
 import type { RoleNow } from "./office3d/floorSim";
 import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
@@ -150,8 +150,11 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: 
   theme?: "town" | "galaxy"; onTheme?: (t: "town" | "galaxy") => void; sky?: boolean }) {
   const [open, setOpen] = useState(false), [waits, setWaits] = useState(false);
   // time and weather sit in ≡ (the owner, 2026-12-20: "move weather and time button to top left hamburger button"); T and W still work
-  const [tod, setT] = useState<Tod>(todNow), [wx, setW] = useState<Wx>(wxNow);
-  useEffect(() => onTod(setT), []); useEffect(() => onWx(setW), []);
+  // each row has Auto (the owner, 2026-12-27: "still keep the manual to override it", "A. Until you press Auto"): Auto shows what it reads now
+  const [, redraw] = useState(0);
+  useEffect(() => onSky(() => redraw((x) => x + 1)), []);
+  const tod = todNow(), wx = wxNow(), tm = todMode(), wm = wxMode(), pl = skyPlace();
+  const wxWord = (x: Wx) => (x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow");
   const box = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const n = items.length;
   return (
@@ -162,10 +165,15 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: 
         <Popup className="ow-cm-p" role="menu" label="Office menu" leave outside="pointer" within={box} returnTo={menuBtn} escape="capture" onClose={() => setOpen(false)}>
           {onTheme && <div className="ow-cm-r"><span>Theme</span><span className="ow-cm-seg">{(["town", "galaxy"] as const).map((t) =>
             <button key={t} aria-pressed={theme === t} onClick={() => { setOpen(false); onTheme(t); }}>{t === "town" ? "Town" : "Galaxy"}</button>)}</span></div>}
-          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Time</span><span className="ow-cm-seg">{(["noon", "night"] as const).map((t) =>
-            <button key={t} aria-pressed={tod === t} title="T" onClick={() => setTod(t)}>{t === "noon" ? "☀ Noon" : "☾ Night"}</button>)}</span></div>}
-          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Weather</span><span className="ow-cm-seg">{(["clear", "rain", "snow"] as const).map((x) =>
-            <button key={x} aria-pressed={wx === x} title="W" onClick={() => setWx(x)}>{x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow"}</button>)}</span></div>}
+          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Time</span><span className="ow-cm-seg">
+            <button aria-pressed={tm === "auto"} title={pl === "ok" ? "By the sun where you are" : "By the clock (6 to 18 is noon)"} onClick={() => setTod("auto")}>Auto{tm === "auto" ? (tod === "noon" ? " ☀" : " ☾") : ""}</button>
+            {(["noon", "night"] as const).map((t) =>
+            <button key={t} aria-pressed={tm === t} title="T" onClick={() => setTod(t)}>{t === "noon" ? "☀ Noon" : "☾ Night"}</button>)}</span></div>}
+          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Weather</span><span className="ow-cm-seg">
+            <button aria-pressed={wm === "auto"} title={pl === "ok" ? "The real weather where you are, read each 30 min" : pl === "no" ? "No place: the browser did not give it, so Clear" : pl === "err" ? "The weather service did not answer, so Clear" : "Asks the browser for your place"}
+              onClick={() => setWx("auto")}>Auto{wm === "auto" ? " · " + (pl === "ok" ? wxWord(wx) : "no place") : ""}</button>
+            {(["clear", "rain", "snow"] as const).map((x) =>
+            <button key={x} aria-pressed={wm === x} title="W" onClick={() => setWx(x)}>{wxWord(x)}</button>)}</span></div>}
           {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
           <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">HOLD {n}</span> waiting for you</span><button onClick={() => { setOpen(false); setWaits(true); }}>Open</button></>
             : <span className="muted">Nothing waits</span>}</div>
@@ -490,8 +498,9 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, menu, level: lv = 
   const [side, setSide] = useState("North");
   const [tod, setTodHere] = useState<Tod>(todNow); // the same hour in the town and in the houses (office3d/styles.ts)
   useEffect(() => onTod((t) => { setTodHere(t); scene.current?.time(t); }), []);
-  const [, setWxHere] = useState<Wx>(wxNow);
+  const [wx, setWxHere] = useState<Wx>(wxNow);
   useEffect(() => onWx((x) => { setWxHere(x); scene.current?.weather(x); }), []);
+  useEffect(() => startSky(), []);   // auto time and weather while the town is open (office3d/styles.ts)
   const run = useMemo(() => async (st: Stage) => {
     // the town in real 3D (the owner, 2026-12-17: "B: Full 3D town in our engine"; city v3 "Build as shown")
     const { runTown3d } = await import("./office3d/town3d");
@@ -559,7 +568,7 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, menu, level: lv = 
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, []);
   return (
-    <div ref={box} className="ow-fill ow-town" data-tod={tod} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {menu && atTown && (
         <div className="ow-head-c ow-tc">
           {menu}
@@ -575,15 +584,15 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, menu, level: lv = 
             aria-label={t.name + (waits > 0 ? ", needs you" : at > 0 ? ", at work" : "")}
             onClick={(e) => { e.stopPropagation(); if (e.currentTarget.dataset.dot === "1" && openTag !== t.id) { if (!dragged.current) setOpenTag(t.id); } else pick(t.id); }}>
             {/* a ! when the house needs the owner (a question or a result to review), no floor count (the owner, 2026-12-20: "The town view will need to have the ! mark when need review or need user attention, no need the floor count in the tags") */}
-            {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} /><span>{t.name}</span>
-            {at > 0 && <u className="n">{at} at work</u>}{waits > 0 && <u className="w">{waits} wait{waits === 1 ? "s" : ""}</u>}
+            {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} /><span title={t.name}>{shortName(t.name)}</span>
+            {at > 0 && <u className="n" title={`${at} at work`}>▶ {at}</u>}{waits > 0 && <u className="w" title={`${waits} wait${waits === 1 ? "s" : ""} for you`}>{waits} wait</u>}
           </button>
         );
       })}
       {free.filter((x) => x.live).map((x) => (
         <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
           onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
-          <i className="ow-free-dot" />{freeSign(x.id)} · {freeWords(x.t)}
+          <i className="ow-free-dot" /><span>{keyWords(x.t)}</span>
         </button>
       ))}
       {<button ref={hallTag} className="ow-label ow-tower-tag ow-free-tag" data-free="hall" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "hall" }); }}
