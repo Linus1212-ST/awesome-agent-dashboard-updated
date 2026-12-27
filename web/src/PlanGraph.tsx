@@ -313,7 +313,7 @@ export function PlanGraph({ plan, versions, asked }: { plan: Plan; versions: Pla
   const runs = tree.nodes.filter((x) => x.kind !== "goal").sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return (
     <>
-      <Section id="plan.graph.legend" title="Legend" extra="what each mark means"><Legend /></Section>
+      <Section id="plan.graph.legend" title="Legend" extra={<span className="guide">what each mark means</span>}><Legend /></Section>
       <Section id="plan.graph.tree" title="Tree" extra={`${runs.length} runs`}>
         <Drawing lay={lay} nodes={tree.nodes} start={tree.here ?? GOAL} picked={pick !== null} ready first={1} whole="Whole tree" label="the runs of this plan"
           box={(x) => <Box n={x} on={tree.on.has(x.id)} here={tree.here === x.id} mark={fileMark(x, copies)} picked={n.id === x.id} title={plan.title} head={["Plan", `${runs.length} runs`]} onPick={() => setPick(x.id)} />} />

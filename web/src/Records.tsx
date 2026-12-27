@@ -192,7 +192,7 @@ function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: str
       {r.words && <p className="small"><b>The owner's words:</b> {r.words}</p>}
       {r.why && <p className="small"><b>Why:</b> <Md line text={r.why} /></p>}
       {r.source && <p className="muted small">source: {r.source}</p>}
-      <Section id="records.versions" title={`Versions (${r.versions?.length ?? 1})`} extra="the owner's words per version" open>
+      <Section id="records.versions" title={`Versions (${r.versions?.length ?? 1})`} extra={<span className="guide">the owner&apos;s words per version</span>} open>
         <ol className="rec-versions" data-rec-versions>
           {(r.versions ?? []).map((v) => (
             <li key={v.v}>
@@ -212,7 +212,7 @@ function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: str
             {(r.files ?? []).length > 0 && <> · files {r.files!.join(", ")}</>}</li>
         </ul>
       </Section>
-      <Section id="records.graph" title="Graph" extra="this record and what links to it" open>
+      <Section id="records.graph" title="Graph" extra={<span className="guide">this record and what links to it</span>} open>
         <RecordGraph r={r} rows={rows} onPick={onPick} />
       </Section>
     </div>
@@ -322,7 +322,7 @@ function TopicPage({ rows }: { rows: Rec[] }) {
   };
   const n = Array.isArray(all) ? all.filter((a) => a.got).length : 0;
   return (
-    <Section id="records.topic" title={`Page per việc (${n})`} extra="every record about one việc: decided, rejected, replaced, open" open={false}>
+    <Section id="records.topic" title={`Page per việc (${n})`} extra={<span className="guide">every record about one việc: decided, rejected, replaced, open</span>} open={false}>
       <div className="local-search">
         <input value={about} placeholder="A việc in a few words" onChange={(e) => setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
         <select value={area} onChange={(e) => setArea(e.target.value)} title="Area">

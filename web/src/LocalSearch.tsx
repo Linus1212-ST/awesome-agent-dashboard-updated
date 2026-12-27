@@ -77,7 +77,7 @@ export function DigestView() {
   const load = (d: string) =>
     bridgePostEach<Digest>("/text", { digest: d }).then(setAll, (e) => setAll(String((e as Error).message ?? e)));
   return (
-    <Section id="sessions.digest" title="Daily digest" extra="one per box, written there by a local model" open={false}>
+    <Section id="sessions.digest" title="Daily digest" extra={<span className="guide">one per box, written there by a local model</span>} open={false}>
       <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />{" "}
       <button onClick={() => load(day)}>Show</button>
       {typeof all === "string" && <p className="bad small">{all}</p>}

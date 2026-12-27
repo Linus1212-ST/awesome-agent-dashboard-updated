@@ -543,7 +543,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
         <div className="board-box"><p className="board-lab"><Term parts={v.parts} name="Rules and glance">Rules and glance</Term></p>
           <RulesBox check={v.boardCheck} ctx={ctx} />
           {/* s8, the owner's pick "Fold it under the board": the board shows the answers; the test sits folded here */}
-          <Section id="plan.board.glance" title="Glance test" open={false} extra="folded: the board above shows the answers">
+          <Section id="plan.board.glance" title="Glance test" open={false} extra={<span className="guide">folded: the board above shows the answers</span>}>
             <GlanceTest plan={plan} version={v.n} />
           </Section>
         </div>
@@ -1147,7 +1147,7 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
                   <span className={isWaiting(q) ? "wait-fg" : "muted"}>{isWaiting(q) ? "waiting for you" : q.answer?.choice ?? q.status}</span>
                 </p>
               ))}
-              <Section id={`plan.steptext.${plan.id}.${st.id}`} title="Step text and check" extra="as the session reads it" open={false}>
+              <Section id={`plan.steptext.${plan.id}.${st.id}`} title="Step text and check" extra={<span className="guide">as the session reads it</span>} open={false}>
                 <Md text={linkEntries(`${st.does}\n\n**Check:** ${st.check}`, plan)} cwd={plan.cwd} />
               </Section>
               </div>
@@ -1267,7 +1267,7 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
 
       {(v.parts.cite || before?.cite) && (
         // the owner's words, 2026-11-05: "move what the plan read ... out into the cite section like generated section"
-        <Section id="plan.part.cite" title="Cite" extra="your words this plan reads" open={false}
+        <Section id="plan.part.cite" title="Cite" extra={<span className="guide">your words this plan reads</span>} open={false}
           tools={<PartActions k="cite" name="Cite" lines={partLines(v.parts!, "cite")} />}>
           <div data-part="cite">
             <Part k="cite" parts={v.parts} before={before} plan={plan} />

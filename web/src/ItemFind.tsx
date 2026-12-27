@@ -93,7 +93,7 @@ export function ItemFind({ tab, onClose, q: held, onQ }: { tab: string; onClose:
     <div className="item-find" ref={box}>
       <input ref={find} type="search" className="item-find-box" placeholder={`Search ${tab}`} aria-label={`Search ${tab}`}
         value={q} onChange={(e) => { setQ(e.target.value); marked.current = null; setAt(0); }} onKeyDown={keys} />
-      <p className="muted small item-find-keys">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last{tab === "sessions" ? ` · ${keyName("pin")} pins` : ""} · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
+      <p className="muted small item-find-keys"><span className="guide">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last{tab === "sessions" ? ` · ${keyName("pin")} pins` : ""} · Esc closes · {keyName("items")} opens it again</span>{q && !count ? ` nothing holds "${q}"` : ""}</p>
     </div>
   );
 }
