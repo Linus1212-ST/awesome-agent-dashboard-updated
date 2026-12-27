@@ -8,7 +8,7 @@ type Key = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; alt
 
 export type KeyId =
   | "search" | "items" | "pageUp" | "pageDown" | "work" | "details" | "keys"
-  | "send" | "lineStart" | "lineEnd" | "boxStart" | "boxEnd";
+  | "send" | "lineStart" | "lineEnd" | "boxStart" | "boxEnd" | "pin";
 // where a key works: anywhere, only outside a text box, or only inside one
 export type Where = "anywhere" | "outside" | "inside";
 export type Chord = { ctrl: boolean; alt: boolean; shift: boolean; code: string };
@@ -26,6 +26,9 @@ export const KEYS: KeyDef[] = [
   { id: "work", does: "Plan page: Work tab", where: "outside", chord: "Alt+Digit1" },
   { id: "details", does: "Plan page: Details tab", where: "outside", chord: "Alt+Digit2" },
   { id: "keys", does: "This shortcut map (popup)", where: "outside", chord: "Shift+Slash" },
+  // the owner, 2026-12-27 (result ff7954c4, "implement the key and push"): pin by keys in the Sessions popup (pins.ts).
+  // Alt + P, not Ctrl + P: Ctrl + P is the browser's print key, which this map keeps for the browser (BROWSER below)
+  { id: "pin", does: "Pin or unpin the marked session (Sessions popup)", where: "anywhere", chord: "Alt+KeyP" },
   { id: "send", does: "Send the message", where: "inside", chord: "Ctrl+Enter", cmd: true },
   { id: "lineStart", does: "Cursor to line start (Shift selects)", where: "inside", chord: "Alt+Digit6", shiftSelects: true },
   { id: "lineEnd", does: "Cursor to line end (Shift selects)", where: "inside", chord: "Alt+Digit4", shiftSelects: true },

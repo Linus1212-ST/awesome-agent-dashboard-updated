@@ -1,4 +1,4 @@
-import { keyName } from "./keyMap";
+import { hit, keyName } from "./keyMap";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ROW, isPlainTab, markJump, nextAt, rank } from "./keyNav";
 
@@ -70,6 +70,12 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     else if (e.key === "ArrowUp" || (isPlainTab(e) && e.shiftKey)) { e.preventDefault(); marked.current = null; setAt((i) => nextAt(i, n, -1)); }
     // the owner, 2026-12-16: "undo it and do "Tab = pick"": Tab opens the marked row as Enter does, Shift + Tab marks the row before
     else if (e.key === "Enter" || (isPlainTab(e) && !e.shiftKey)) { const r = shown()[at]; if (r) { e.preventDefault(); r.click(); onClose(); } }
+    // the pin key (keyMap "pin", Alt + P): pins or unpins the marked session; the popup stays open and the mark stays on
+    // that row when it moves into or out of the Pinned group
+    else if (hit(e.nativeEvent, "pin")) {
+      const r = shown()[at], pin = r?.querySelector<HTMLButtonElement>(".pin-btn");
+      if (pin) { e.preventDefault(); marked.current = r; pin.click(); }
+    }
   }
   // rows that fit in one screen of the popup (under the search head): Ctrl + Up / Down moves the mark by this many
   function perScreen() {
@@ -81,7 +87,7 @@ export function ItemFind({ tab, onClose }: { tab: string; onClose: () => void })
     <div className="item-find" ref={box}>
       <input ref={find} type="search" className="item-find-box" placeholder={`Search ${tab}`} aria-label={`Search ${tab}`}
         value={q} onChange={(e) => { setQ(e.target.value); marked.current = null; setAt(0); }} onKeyDown={keys} />
-      <p className="muted small item-find-keys">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
+      <p className="muted small item-find-keys">Up, Down · Enter or Tab opens · Ctrl + Up / Down one screen · Ctrl + Home / End first, last{tab === "sessions" ? ` · ${keyName("pin")} pins` : ""} · Esc closes · {keyName("items")} opens it again{q && !count ? ` · nothing holds "${q}"` : ""}</p>
     </div>
   );
 }
