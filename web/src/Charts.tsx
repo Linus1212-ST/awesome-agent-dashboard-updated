@@ -2,6 +2,7 @@ import { useState } from "react";
 import { colorOf, seriesStats, shares, stackStats, type Point } from "./chartStats";
 import type { Usage } from "./data";
 import { num, usd } from "./Dashboard";
+import { kindCost, type Kind } from "./prices";
 import { dt, dd } from "./fmt";
 
 // Every chart here shows its points, a legend and its stats, each with its meaning (the owner's words, 2026-11-08:
@@ -92,13 +93,15 @@ export function SpendChart({ usage, range, onRange }: { usage: Usage[]; range: n
   const [measure, setMeasure] = useState<Measure>("usd");
   const all = [...usage].sort((a, b) => a.day.localeCompare(b.day));
   const days = range ? all.slice(-range) : all;
-  const m: Measure = group === "kind" ? "tokens" : measure; // cost is not split by token kind
+  const m: Measure = measure;
+  // a kind's dollars: its tokens per model at that model's list price (prices.ts); by count a cache read hides the rest
+  const byKind = new Map(group === "kind" && m === "usd" ? days.map((d) => [d.day, kindCost(d.byModel)] as const) : []);
   const keys =
     group === "kind"
       ? KINDS.map(([k]) => k as string)
       : [...new Set(days.flatMap((d) => Object.keys(group === "workType" ? d.byWorkType : d.byModel)))].sort();
   const value = (d: Usage, k: string): number => {
-    if (group === "kind") return (d[k as keyof Usage] as number) || 0;
+    if (group === "kind") return m === "usd" ? byKind.get(d.day)?.[k as Kind] ?? 0 : (d[k as keyof Usage] as number) || 0;
     const t = (group === "workType" ? d.byWorkType : d.byModel)[k];
     return t ? (m === "usd" ? t.costUsd : t.total) : 0;
   };
@@ -121,7 +124,7 @@ export function SpendChart({ usage, range, onRange }: { usage: Usage[]; range: n
           <button key={g} className={group === g ? "chip on" : "chip"} onClick={() => setGroup(g)}>{label}</button>
         ))}
         <span className="sep" />
-        <button className={m === "usd" ? "chip on" : "chip"} disabled={group === "kind"} onClick={() => setMeasure("usd")} title={group === "kind" ? "cost is not split by token kind" : ""}>$ est.</button>
+        <button className={m === "usd" ? "chip on" : "chip"} onClick={() => setMeasure("usd")}>$ est.</button>
         <button className={m === "tokens" ? "chip on" : "chip"} onClick={() => setMeasure("tokens")}>tokens</button>
         <span className="sep" />
         {RANGES.map(([r, label]) => (
@@ -171,6 +174,7 @@ export function SpendChart({ usage, range, onRange }: { usage: Usage[]; range: n
           )}
           <p className="small muted">
             {m === "usd" ? "Dollars are list-price estimates from token counts; your plan is a subscription, not this bill." : "Tokens as counted in the session logs."}{" "}
+            {group === "kind" && (m === "usd" ? "Each kind is priced per model: a cache read costs 1/40 to 1/10 of new input. " : "Cache read leads by count: every turn reads the whole conversation again; $ est. shows what each kind costs. ")}
             {showValues ? "The number on each bar is that day's total; hover a bar for each part." : "Hover a bar for its day and each part."}
           </p>
         </figure>
