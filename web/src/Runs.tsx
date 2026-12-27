@@ -16,6 +16,7 @@ import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
 import { Md } from "./Markdown";
 import { LiveText, PcText, RunPictures } from "./FileView";
+import { RunAgents } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
@@ -573,6 +574,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
               {r.effort && <>{r.effort} · </>}
               {ago(r.startedAt ?? r.createdAt)}
               {r.costUsd != null && <> · {usd(r.costUsd)}</>}
+              {r.subagents ? <> · <span data-run-subagents={r.subagents}>{r.subagents} {r.subagents === 1 ? "subagent" : "subagents"}</span></> : null}
             </>
           }
         >
@@ -589,6 +591,9 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             </Section>
           )}
           {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
+          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
+            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
+          )}
           {(r.status === "done" || r.status === "lost") && (
             <Section id="run.result" title="Result">
               <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />

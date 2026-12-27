@@ -66,8 +66,11 @@ def live_of(out: str) -> dict:
             elif ev.get("type") == "message_start" and parts and not parts[-1].endswith(NL):
                 parts.append(BR)
     text = "".join(parts).strip()
+    from .subagents import live_rows
+
+    # the run's agents, one line each under the text (the owner, 2026-12-27, his pick "A. All 4 parts")
     return {"text": text[-LIVE_TAIL:], "chars": len(text), "cut": len(text) > LIVE_TAIL, "tools": tools,
-            "started": started, "done": done}
+            "started": started, "done": done, "agents": live_rows(out)}
 
 
 # The pictures a run made (the owner's words, 2026-12-08: "the picture taken is not show on the run item which is a
@@ -273,6 +276,17 @@ def _out_cwd(out: str) -> str:
     return ""
 
 
+def _out_session(out: str) -> str:
+    """The Claude session id of a run's stream record, from its first init line."""
+    for line in out.splitlines()[:50]:
+        if '"init"' in line:
+            try:
+                return str(json.loads(line).get("session_id") or "")
+            except ValueError:
+                continue
+    return ""
+
+
 def _log_cwd(path: Path) -> str:
     """The folder a session works in, from its log's first lines."""
     try:
@@ -397,6 +411,28 @@ class Texts:
         self._name(r["text"], _out_cwd(out))
         return r
 
+    def agents(self, run_id: str) -> dict:
+        """The agents the run started (subagents and the leader's reporters), each with what it was sent to do, its
+        state now and its report (subagents.py). A background one that ended after the run is read from its own log."""
+        from .subagents import agents_of, has_agents
+
+        if not self.out_dir or not run_id or not run_id.isalnum():
+            raise ValueError("no record of this run on this PC")
+        path = self.out_dir / f"{run_id}.out"
+        if not path.is_file():
+            return {"agents": []}
+        out = path.read_text(encoding="utf-8", errors="replace")
+        if not has_agents(out):
+            return {"agents": []}
+        sid = _out_session(out)
+        log = self.log_of(sid) if sid else None
+        rows = agents_of(out, log.with_suffix("") / "subagents" if log else None)
+        cwd = _out_cwd(out)
+        for a in rows:
+            a["prompt"], a["report"] = redact(a["prompt"], NO_CAP), redact(a["report"], NO_CAP)
+            self._name(a["report"], cwd)
+        return {"agents": rows}
+
     def reply(self, session_id: str, item_id: str, k: int) -> dict:
         path = self.log_of(session_id)
         if path is None:
@@ -422,6 +458,8 @@ class Texts:
             return self.pictures(str(body["pictures"]), str(body.get("since") or ""))
         if body.get("live"):
             return self.live(str(body["live"]))
+        if body.get("agents"):
+            return self.agents(str(body["agents"]))
         if "search" in body or "digest" in body:  # step i6: local search and the daily digest (localsearch.py)
             if self.local is None:
                 raise ValueError("local search is off on this PC")

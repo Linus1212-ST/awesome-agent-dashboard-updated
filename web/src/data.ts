@@ -402,6 +402,7 @@ export type Run = {
   endedAt?: string;
   result?: string;
   costUsd?: number;
+  subagents?: number; // the agents the run started (subagents, the leader's reporters), counted at its end (bridge subagents.py)
   error?: string;
 };
 

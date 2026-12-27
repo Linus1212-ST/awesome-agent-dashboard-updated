@@ -135,3 +135,9 @@
 /* the Inbox card inside, in the Office's colours (no dark card in a warm view) */
 .pr-card { --card: #fffaf2; --bg: #fffaf2; --fg: #2b1d14; --muted: #6b4c30; --line: #e2c9a6; background: #fffaf2; color: #2b1d14; margin: 8px 0 0; }
 @media (max-width: 700px) { .pr-t b { font-size: 17px; } .pr-tiles { grid-template-columns: repeat(3, 1fr); } .pr-tile b { font-size: 19px; } .pr-panel { font-size: 15px; } .pr-bar { width: 70px; } }
+/* the agents the Report leader's run sent, under its ask (RunAgents.tsx), in the hall's warm colours (the .pr-card way:
+   the page's colour names set to the warm ones, so the section, its rows and the report text all follow) */
+.oo-agents { --card: #fffaf2; --bg: #fffaf2; --fg: #2b1d14; --muted: #6b4c30; --line: #e2c9a6; --accent: #1d5fa8; --accent-bg: #f3e3c8;
+  --live: #2e7d4f; --bad: #b3261e; --second: #2e7d4f; color: #2b1d14; margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+.oo-agents .sec { background: #fffaf2; box-shadow: none; }
+.oo-agents .small, .oo-agents .ag-st { font-size: 0.9em; }

@@ -21,6 +21,7 @@ import type { Tower } from "./office3d/model";
 import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList, type Asked } from "./reportLeader";
 import { appState, checkPrompt } from "./ProjectApps";
 import { InboxView } from "./Inbox";
+import { RunAgents } from "./RunAgents";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -313,6 +314,9 @@ function AskRow({ a, items, onOpenItem, onOpenSession }: { a: Asked; items: Inbo
         {live && r && <StopRun run={r} />}
       </div>
     </div>
+    {/* the agents the leader's run sent (reporters, subagents), the rows of the run view (the owner, 2026-12-27: "I doubt
+        leader in office view won't have it too", his pick "A. All 4 parts") */}
+    {r && <div className="oo-agents"><RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={live} id="leader.agents" title="Agents it sent" /></div>}
     {card && open && <div className="ow-panel oo-askcard" data-askcard={card.id}>
       <InboxView item={card} items={items} office={{ onOpen: onOpenItem ? () => onOpenItem(card.id) : undefined }} /></div>}
   </>);

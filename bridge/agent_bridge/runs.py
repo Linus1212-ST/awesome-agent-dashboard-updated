@@ -2597,6 +2597,13 @@ class Runs:
         r = parse_result(out)
         done_at = datetime.fromtimestamp((self.out_dir / f"{cid}.out").stat().st_mtime, timezone.utc).isoformat()
         fields.update(run_cost(self.logs, r, self.store.get(f"commands/{cid}") or {}, fields["endedAt"], done_at))
+        try:  # the run's agent count on its record (subagents.py), for the run's head; 0 is not written
+            from .subagents import count as agent_count
+            n = agent_count(out)
+            if n:
+                fields["subagents"] = n
+        except Exception:  # noqa: BLE001: the count never stops a run's end from being written
+            pass
         first_chunk = self.chunks.take(cid)
         if first_chunk is not None:
             fields["tel"] = {**(fields.get("tel") or {}), "firstChunkMs": first_chunk}

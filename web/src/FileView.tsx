@@ -8,6 +8,7 @@ import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
 import { dt, nf } from "./fmt";
 import { getSettings } from "./prefs";
+import { LiveAgents, type PcLiveAgent } from "./RunAgents";
 
 // The file viewer (the owner's idea, 2026-11-01: "just move binary to render it on the page using my local instance").
 // A tap on a file path asks the bridge on the owner's PC, through the owner's Cloudflare Tunnel, for a 10-minute
@@ -44,7 +45,7 @@ export const pcText = (body: { session?: string; turn?: number; run?: string; re
 
 // The running turn, streamed by claude into the run's .out on the PC (step i3, the owner's choice, 2026-11-12: "Token
 // stream"): asked every 2 s while the run is running, shown, never stored (no Firestore write).
-export type PcLive = { text: string; chars: number; cut: boolean; tools: number; started: boolean; done: boolean };
+export type PcLive = { text: string; chars: number; cut: boolean; tools: number; started: boolean; done: boolean; agents?: PcLiveAgent[] };
 export const LIVE_EVERY_MS = 2000;
 export const pcLive = (run: string) => bridgePostAny<PcLive>("/text", { live: run }).then((r) => r.answer);
 
@@ -75,6 +76,7 @@ export function LiveText({ run, cwd }: { run: string; cwd: string }) {
         {got.cut ? " · the last 8,000 chars" : ""}
       </p>
       {got.text ? <Md text={got.text} cwd={cwd} /> : <p className="muted small">thinking</p>}
+      <LiveAgents rows={got.agents} />
     </div>
   );
 }
