@@ -17,6 +17,7 @@
 import { BGFS, PFS, QVS } from "./galaxyShaders";
 import { PH as PHS, PHI, PICKS, PICK_WHY, phenomenaGL } from "./phenomena";
 import { farStarsGL } from "./farStars";
+import { keyWords } from "./model";
 
 export type GAgent = { t: string; runs: number; live: boolean; m: number };
 export type GPlan = { id: string; t: string; proj: string; projId: string; state: string; open: boolean; v: string; m: number; n: number;
@@ -194,7 +195,6 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     const a = systems[sh.hops[k] % n].pos, b = systems[sh.hops[(k + 1) % 3] % n].pos, lift = 18 + (sh.hops[k] % 5) * 4, m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, (a[2] + b[2]) / 2];
     const w = f * f * (3 - 2 * f), q = 1 - w; return [q * q * a[0] + 2 * q * w * m[0] + w * w * b[0], q * q * a[1] + 2 * q * w * m[1] + w * w * b[1], q * q * a[2] + 2 * q * w * m[2] + w * w * b[2]]; }
   const freeSign = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
-  const freeWords = (t: string) => t.replace(/^(Continue|Answered|Asked back):\s*/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
   const agoM = (m: number) => (m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`);
   function freeCard(fr: Fr) {
     focus = null; sel = null; held = false; card.hidden = false;
@@ -291,10 +291,11 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       const c = document.createElement("button"); c.style.setProperty("--pc", PC(p.pi)); c.dataset.id = p.id;
       c.innerHTML = `<b>${p.cs}</b> ${p.state.toUpperCase()}${p.held.length ? ' <span class="al">HOLD ' + p.held.length + "</span>" : ""}<br>${esc(p.sh)}`; c.onclick = () => select(p); chips.appendChild(c);
     }
+    // Ship tags take the town walkers' 3 key words (the owner, 2026-12-27: "A. 3 key words of the title", then "do the galaxy change and push it"); the full title stays in the aria label and the card.
     for (const sh of ships.values()) { const t = tag(); t.fr = sh.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#6dffa6");
-      b.innerHTML = `<span class="h"><span class="cs">${freeSign(sh.f.id)}</span><span class="ps">no plan</span><span class="lv">LIVE</span></span><span class="tt">${esc(freeWords(sh.f.t))}</span>`;
+      b.innerHTML = `<span class="h"><span class="cs">${freeSign(sh.f.id)}</span><span class="ps">no plan</span><span class="lv">LIVE</span></span><span class="tt">${esc(keyWords(sh.f.t))}</span>`;
       b.setAttribute("aria-label", `Ship ${freeSign(sh.f.id)}, a session with no plan at work: ${sh.f.t}`); b.onclick = () => freeCard(sh.fr); labels.appendChild(b); tags.push(t);
-      const c = document.createElement("button"); c.style.setProperty("--pc", "#6dffa6"); c.dataset.free = sh.f.id; c.innerHTML = `<b>${freeSign(sh.f.id)}</b> SHIP <span class="lv">LIVE</span><br>${esc(freeWords(sh.f.t))}`; c.onclick = () => freeCard(sh.fr); chips.appendChild(c); }
+      const c = document.createElement("button"); c.style.setProperty("--pc", "#6dffa6"); c.dataset.free = sh.f.id; c.innerHTML = `<b>${freeSign(sh.f.id)}</b> SHIP <span class="lv">LIVE</span><br>${esc(keyWords(sh.f.t))}`; c.onclick = () => freeCard(sh.fr); chips.appendChild(c); }
     { const t = tag(); t.fr = cloud.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#ffd34d");
       b.innerHTML = `<span class="h"><span class="cs" style="color:#ffd34d">FREE WORK</span><span class="ps">comet cloud</span><span class="vv">${comets.length}</span></span><span class="tt">${comets.length} ended in 24 h</span>`;
       b.setAttribute("aria-label", `Free work cloud, ${comets.length} sessions with no plan ended in the last 24 hours`); b.onclick = () => freeCard(cloud.fr); labels.appendChild(b); tags.push(t);
