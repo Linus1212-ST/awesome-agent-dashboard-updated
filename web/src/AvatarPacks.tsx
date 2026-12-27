@@ -138,7 +138,7 @@ function BoxPacks({ box }: { box: Box }) {
 
   return (
     <>
-      <p className="small muted">These packs live on {box.name} (pictures only, never on Firestore). hayaku loads the packs of its own PC's box, else of the first box. Share one as a .hayaku file; hayaku also saves its current pictures as a pack from its Avatar menu.</p>
+      <p className="small muted guide">These packs live on {box.name} (pictures only, never on Firestore). hayaku loads the packs of its own PC's box, else of the first box. Share one as a .hayaku file; hayaku also saves its current pictures as a pack from its Avatar menu.</p>
       <div className="pack-acts">
         <button className="chip primary" disabled={busy} onClick={() => file.current?.click()}>Upload .hayaku to {box.name}</button>
         <input ref={file} type="file" accept=".hayaku,application/zip" hidden onChange={(e) => upload(e.target.files?.[0])} />
@@ -147,7 +147,7 @@ function BoxPacks({ box }: { box: Box }) {
       </div>
       {msg && <p className="small">{msg}</p>}
       {!list ? <p className="small muted">Loading</p>
-        : !list.packs.length ? <p className="small muted">No pack yet. Upload a .hayaku file, or use hayaku's Avatar › Save current as pack.</p>
+        : !list.packs.length ? <p className="small muted">No pack yet.<span className="guide"> Upload a .hayaku file, or use hayaku's Avatar › Save current as pack.</span></p>
         : list.packs.map((p) => <Card key={p.id} p={p} box={box.name} call={call} current={p.id === cur} busy={busy} act={act} />)}
     </>
   );

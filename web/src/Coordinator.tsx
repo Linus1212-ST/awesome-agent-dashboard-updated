@@ -35,7 +35,7 @@ export function CoordinatorList() {
   const answered = rows.filter((c) => c.answer).length;
   return (
     <Section id="inbox.coordinator" title="Coordinator questions" extra={`${rows.length} · ${answered} answered by the plan session`} open={false}>
-      <p className="muted small">Asked by runs and answered by the plan's own session; they never reach your inbox.</p>
+      <p className="muted small guide">Asked by runs and answered by the plan's own session; they never reach your inbox.</p>
       {rows.length === 0 ? <p className="muted small">None yet.</p> : rows.map((c) => <Row key={c.id} c={c} />)}
     </Section>
   );

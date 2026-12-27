@@ -83,7 +83,7 @@ function ClaudeBlock() {
         )}
         </Section>
       ))}
-      {!all && <p className="small muted">Your 5-hour and weekly windows, read from the Claude account signed in on each plugged box. Nothing is stored.</p>}
+      {!all && <p className="small muted guide">Your 5-hour and weekly windows, read from the Claude account signed in on each plugged box. Nothing is stored.</p>}
     </div>
   );
 }
@@ -147,7 +147,7 @@ function FirestoreBlock() {
           </p>
         </>
       )}
-      {!all && <p className="small muted">Today's document reads, writes and deletes against the free tier, and how many documents each collection holds. Nothing is stored.</p>}
+      {!all && <p className="small muted guide">Today's document reads, writes and deletes against the free tier, and how many documents each collection holds. Nothing is stored.</p>}
     </div>
   );
 }

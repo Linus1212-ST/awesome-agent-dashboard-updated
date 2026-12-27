@@ -35,7 +35,7 @@ export function ProjectsAndJobsBody({ projects, settings, press, error }: {
   return (
     <div data-set-projects>
       <div className="set-row">
-        <div className="set-what"><b>Default project</b><span className="small muted">A new plan with no project goes here</span></div>
+        <div className="set-what"><b>Default project</b><span className="small muted guide">A new plan with no project goes here</span></div>
         <div className="set-ctl">
           <select value={fallback} aria-label="Default project"
             onChange={(e) => press("set_default", { project: e.target.value }, `Set default project ${projects.find((p) => p.id === e.target.value)?.name ?? e.target.value}`)}>
@@ -44,7 +44,7 @@ export function ProjectsAndJobsBody({ projects, settings, press, error }: {
         </div>
       </div>
       <div className="set-row">
-        <div className="set-what"><b>Cost cap per big job</b><span className="small muted">First value $5; a big job stops at it and asks you; each job can set its own when it starts</span></div>
+        <div className="set-what"><b>Cost cap per big job</b><span className="small muted guide">First value $5; a big job stops at it and asks you; each job can set its own when it starts</span></div>
         <div className="set-ctl">
           <input type="text" inputMode="decimal" size={6} value={cap} aria-label="Cost cap per big job in dollars" onChange={(e) => setCap(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && next != null && next !== saved) press("set_cost_cap", { value: next }, `Set the big job cost cap to ${usd2(next)}`); }} />
@@ -55,7 +55,7 @@ export function ProjectsAndJobsBody({ projects, settings, press, error }: {
         </div>
       </div>
       {error && <p className="bad small" role="alert" data-refused>{error}</p>}
-      <p className="small muted">Saved on the bridge, so every browser and the phone see the same value. Projects themselves are made, renamed and deleted on the Projects tab.</p>
+      <p className="small muted guide">Saved on the bridge, so every browser and the phone see the same value. Projects themselves are made, renamed and deleted on the Projects tab.</p>
     </div>
   );
 }

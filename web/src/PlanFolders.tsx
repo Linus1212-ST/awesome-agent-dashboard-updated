@@ -51,17 +51,17 @@ export function PlanFoldersSection({ plan }: { plan: Plan }) {
       <Section id="plan.folders.named" title="The plan's folders" extra={rec?.folders?.length ?? 0}>
         <div className="plan-folders">
           <label className="small">
-            <span>Folders, one full path per line. Each run of a step works in its own copy of them; none: runs work in {plan.cwd}</span>
+            <span>Folders<span className="guide">, one full path per line. Each run of a step works in its own copy of them</span>; none: runs work in {plan.cwd}</span>
             <textarea className="mono" data-folders rows={Math.max(2, lines(folders).length)} value={folders} placeholder="K:\Projects\my-code"
               onChange={(e) => setFolders(e.target.value)} />
           </label>
           <label className="small">
-            <span>Skip rules for folders without git, written like .gitignore, for this plan. A .copyskip file in a folder serves every plan that uses it</span>
+            <span>Skip rules for folders without git<span className="guide">, written like .gitignore, for this plan. A .copyskip file in a folder serves every plan that uses it</span></span>
             <textarea className="mono" data-skip rows={Math.max(2, skip.split("\n").length)} value={skip} placeholder={"*.bin\nrenders/"}
               onChange={(e) => setSkip(e.target.value)} />
           </label>
           <label className="small">
-            <span>Live files, one name or path per line: never copied, runs write the real one</span>
+            <span>Live files<span className="guide">, one name or path per line: never copied, runs write the real one</span></span>
             <textarea className="mono" data-live rows={Math.max(1, lines(live).length)} value={live} onChange={(e) => setLive(e.target.value)} />
           </label>
           <div className="actions">

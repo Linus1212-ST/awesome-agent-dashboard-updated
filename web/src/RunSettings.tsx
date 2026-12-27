@@ -30,7 +30,7 @@ export function ModeSwitch() {
       </select>
       <span className="label">Each bridge</span>
       <BridgeSettings />
-      <span className="muted small">Each bridge's picks apply to its runs unless a message picks its own. Over the size, a message starts fresh with a handoff.</span>
+      <span className="muted small guide">Each bridge's picks apply to its runs unless a message picks its own. Over the size, a message starts fresh with a handoff.</span>
       <span className="muted small">
         {mode === "auto"
           ? "Auto: Claude Code approves most steps, the inbox gets the rest."

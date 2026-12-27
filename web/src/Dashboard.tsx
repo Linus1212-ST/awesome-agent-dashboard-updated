@@ -344,7 +344,7 @@ export function Dashboard() {
   const projectsData = useProjectsData(tab === "projects");
   // free sessions carry a "no project" chip; a press opens the group "No project" on the Projects page (its fold is
   // set open first, the page then scrolls to it once it is drawn)
-  const projectStats = useProjectStats(tab === "sessions");
+  const projectStats = useProjectStats(tab === "sessions" || tab === "runs");
   // every session row shows its project; a session with none carries the move list (the owner, 2026-12-24)
   const sessionProjects = useProjects();
   // a press on a session's project chip: that project alone on the Projects page, its fold open on its sessions
@@ -357,6 +357,15 @@ export function Dashboard() {
     if (keyNav) closeItems(); // the session popup of a wide screen closes, so the project itself shows
   };
   const sessionMover = useMoveSession(sessionProjects);
+  // a run row's project tag (the owner, 2026-12-28: "item in run section got no project tag display"): the same link
+  // as the session rows (its session's project, which follows its plan), else its plan's own project for a run with
+  // no session yet; a search or a local run never has one, so it carries no tag; undefined: the links are not read
+  const runProject = (r: Run) => {
+    if (!projectStats?.linked || !sessionProjects || r.action === "search" || r.action === "local") return undefined;
+    const id = (r.sessionId && projectStats.linked[r.sessionId]) || plans?.find((p) => p.id === r.planId)?.project || "";
+    const p = sessionProjects.find((x) => x.id === id);
+    return p ? { id: p.id, name: p.name } : null;
+  };
   const openFree = () => {
     try {
       localStorage.setItem("aad.sections", JSON.stringify({ ...JSON.parse(localStorage.getItem("aad.sections") ?? "{}"), [FREE_SECTION]: true }));
@@ -728,16 +737,16 @@ export function Dashboard() {
             <ListFilter f={rf} fields={rFields} rows={rRows} what="runs" text={slimText} box error={rSlim.error} />
             {rMode ? (
               <>
-                {rHits ? <RunList runs={rShown} title={`Runs that pass the filter${runBox ? ` on ${runBox}` : ""} (${rHits.length.toLocaleString("en")})`} />
+                {rHits ? <RunList runs={rShown} title={`Runs that pass the filter${runBox ? ` on ${runBox}` : ""} (${rHits.length.toLocaleString("en")})`} projectOf={runProject} onOpenProject={openProjectFold} />
                   : <p className="muted small">{rSlim.error ? "" : "loading the runs that pass the filter"}</p>}
                 <FilterMore f={rf} total={rHits?.length ?? 0} what="runs" />
               </>
             ) : (
               <>
-                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
+                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
                 <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
                 <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
+                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
                 <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
               </>
             )}

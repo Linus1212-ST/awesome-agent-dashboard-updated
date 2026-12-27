@@ -238,7 +238,7 @@ export function AskSheet({ items, onClose, onOpenItem, onOpenSession }: { items:
       <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`What do you want to know from your projects? (${sendKeyHint()})`}
         onKeyDown={onSendKey(() => go(), busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
       {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em>One run reads the projects' records, read-only; the report comes as a card</em>
+      <div className="oo-field oo-end"><em className="guide">One run reads the projects' records, read-only; the report comes as a card</em>
         <span className="oo-acts"><button className="oo-b oo-go2" disabled={busy} title={STATUS_ASK} onClick={() => go(STATUS_ASK)}>Status report</button>
           <button className="oo-b oo-go" disabled={busy} onClick={() => go()}>{busy ? "Asking" : "Ask ⏎"}</button></span></div>
       {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
@@ -286,7 +286,7 @@ export function UxAskSheet({ projects, items, onClose, onOpenItem, onOpenSession
             : <button className="oo-b oo-go" disabled={!!busy} title={`Start one check of ${a.name} inside ${p.name}`} onClick={() => go(p, a)}>{busy === p.id + ":" + a.name ? "Asking" : "Check"}</button>}</div>
         </div>); })}
       {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em>One run checks the app inside its project; the measure lands on the app's row</em></div>
+      <div className="oo-field oo-end"><em className="guide">One run checks the app inside its project; the measure lands on the app's row</em></div>
       {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
       {asked.slice(0, 5).map((a) => <AskRow key={a.id} a={a} items={items} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />)}
     </Popup>

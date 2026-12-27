@@ -241,7 +241,7 @@ export function HealthPanel({ b, jobs = [] }: { b: Bridges; jobs?: Job[] }) {
   return (
     <div className="health">
       {b.list === null && <p className="muted small">loading</p>}
-      {b.list?.length === 0 && <p className="muted small">No box has registered yet. A bridge registers itself when it starts.</p>}
+      {b.list?.length === 0 && <p className="muted small">No box has registered yet.<span className="guide"> A bridge registers itself when it starts.</span></p>}
       {!!b.list?.length && (
         <div className="bridge-picks" role="group" aria-label="Bridges">
           {b.list.map((x) => {
@@ -264,10 +264,10 @@ export function HealthPanel({ b, jobs = [] }: { b: Bridges; jobs?: Job[] }) {
       {error && <p className="bad-text small">{error}</p>}
       <p className="small muted">
         {source === "off" ? "Every bridge is off: the page shows no data. " : source === "none" ? "No bridge is plugged in: the page shows no data. " : ""}
-        on: answers · down: none of its records are shown until it answers · unplugged: left out, its data stays on the box.{" "}
+        <span className="guide">on: answers · down: none of its records are shown until it answers · unplugged: left out, its data stays on the box.</span>{" "}
         <button className="link" disabled={busy} onClick={() => act(b.refresh())}>Refresh the list</button>
       </p>
-      <p className="small muted">
+      <p className="small muted guide">
         Add a box: install the bridge there, sign in, set its FILES_URL (its own tunnel address), run <code>python -m agent_bridge init-local</code>, start it. It shows here by itself.
       </p>
     </div>
@@ -296,7 +296,7 @@ function LookEditor({ box, look, busy, save }: { box: Box; look: Look; busy: boo
         <p className="small">Shows as <BoxTag name={box.name} looks={{ [box.name]: { name: box.name, label: cleanLabel(label) || box.name, colour: color || look.colour, own: !!color } }} /> on its runs, its sessions and its workers in the Office.{" "}
           <button className="primary" disabled={busy || same} data-look-save onClick={() => save(cleanLabel(label), color)}>Save</button>
         </p>
-        <p className="small muted">The registered name {box.name} stays its id in the data; only the shown name changes.</p>
+        <p className="small muted guide">The registered name {box.name} stays its id in the data; only the shown name changes.</p>
       </div>
     </Section>
   );

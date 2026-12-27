@@ -174,7 +174,7 @@ export function PresentWork() {
               <button className="pw-new" disabled={!thread} title="The next message starts a new session"
                 onClick={() => { setThread(null); setText(""); closeSheet(); }}>New session</button>
             </div>
-            <p className="pw-hint">Kept for the next time. A new bridge, project or plan starts a new session. Escape or a click outside closes.</p>
+            <p className="pw-hint guide">Kept for the next time. A new bridge, project or plan starts a new session. Escape or a click outside closes.</p>
         </Popup>
       )}
     </section>

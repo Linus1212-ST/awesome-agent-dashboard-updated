@@ -66,7 +66,7 @@ export function ProjectApps({ project, press, onCheck }: { project: Project; pre
   return (
     <Section id={"projects.apps." + project.id} title="Apps with UI" extra={apps.length ? `${apps.length} · ${apps.map((a) => a.name).join(", ")}` : "0"} open={false}>
       <div data-ux-apps={apps.length}>
-        <p className="muted small">An app listed here gets an avatar in the UI/UX Hall, and the tower's beam stops on this project's house.</p>
+        <p className="muted small guide">An app listed here gets an avatar in the UI/UX Hall, and the tower's beam stops on this project's house.</p>
         {apps.length === 0 && <p className="muted small">No app marked. This project has no avatar in the hall.</p>}
         <ul className="pj-tree">{apps.map((a) => <AppRow key={a.name} a={a} project={project} onCheck={onCheck} onRemove={() => press("remove_app", project, a.name)} />)}</ul>
         <div className="pj-bar">
@@ -96,7 +96,7 @@ export function HallApps({ projects, onCheck }: { projects: Project[]; onCheck?:
       <p className="small pj-stat">
         In the hall: {rows.length} {rows.length === 1 ? "app" : "apps"} · {fails} with wall fails · {waiting} not measured · {rows.length - fails - waiting} clear
       </p>
-      <p className="muted small">A check works on 1 app, inside that app's own project. It proposes fixes with before and after pictures; no fix is built before your OK.</p>
+      <p className="muted small guide">A check works on 1 app, inside that app's own project. It proposes fixes with before and after pictures; no fix is built before your OK.</p>
       <ul className="pj-tree">{rows.map((r) => <AppRow key={r.p.id + ":" + r.a.name} a={r.a} project={r.p} shown onCheck={onCheck} />)}</ul>
       {none.length > 0 && <p className="muted small" data-ux-none={none.length}>No app marked yet ({none.length}): {none.map((p) => p.name).join(", ")}</p>}
     </div>

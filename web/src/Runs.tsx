@@ -156,7 +156,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       {!plan && !local && (
         <label className="small keep-session">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> keep the session
-          <span className="muted"> (untick for a one-off job: nothing is saved, no session on the list, no message after)</span>
+          <span className="muted guide"> (untick for a one-off job: nothing is saved, no session on the list, no message after)</span>
         </label>
       )}
       <textarea
@@ -170,7 +170,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         }}
       />
       {error && <p className="bad small">{error}</p>}
-      <p className="muted small">
+      <p className="muted small guide">
         {plan
           ? "Starts one session on that bridge that plans with you: its questions come to the inbox, its versions show here."
           : local
@@ -264,7 +264,7 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
       </div>
       {name && <p className="muted small pick-full">{name} {bridges.find((b) => b.name === name)?.online ? "online" : "offline"}</p>}
       {error && <p className="bad small">{error}</p>}
-      <p className="muted small">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
+      <p className="muted small guide">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
       {mine && !r && <p className="muted small">sent</p>}
       {r && (
         <div className="search-answer">
@@ -323,7 +323,7 @@ function AddFolder({ machines }: { machines: Machine[] }) {
       <input value={name} placeholder="name, such as labs" onChange={(e) => (setName(e.target.value), setNote(null))} />
       <input value={folder} placeholder="whole path, such as K:\Projects\new" onChange={(e) => (setFolder(e.target.value), setNote(null))} />
       {note && <p className={(note.ok ? "muted" : "bad") + " small"}>{note.text}</p>}
-      <p className="muted small">The bridge refuses a drive root, your user folder, AppData and .ssh.</p>
+      <p className="muted small guide">The bridge refuses a drive root, your user folder, AppData and .ssh.</p>
       <button disabled={busy} onClick={add}>Add</button>
     </div>
   );
@@ -432,11 +432,11 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
           <a href={remoteUrl(s.remoteId)} target="_blank" rel="noreferrer">
             Open this session in Remote Control
           </a>
-          : what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
-          that window.
+          <span className="guide">: what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
+          that window.</span>
         </p>
       )}
-      <p className="muted small">
+      <p className="muted small guide">
         Send here runs in the background and the reply shows on this page. The message waits while the session is in a
         turn, and goes when the turn ends. A session last used in the app or a terminal may still be open there, so a
         message to it waits: use Remote Control above instead.
@@ -460,7 +460,7 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
   const going = mine.some((r) => r.status === "new" || r.status === "running");
   return (
     <Section id="session.plan" title="Plan from this session" extra={mine.length ? `${mine.length} made` : ""} open={false}>
-      <p className="muted small">
+      <p className="muted small guide">
         Reads this session's whole record on your PC: your prompts, the replies, every tool call and output, and each
         subagent's final report. It writes notes per page, then a new session writes the plan: goal, summary, rules,
         lessons and where they were applied, leftover, and steps. Nothing is changed.
@@ -524,7 +524,10 @@ const quoteTarget = (r: Run): Record<string, string> =>
 // see the messages newest and top 10, the rest show in show more"). The rows are already read, so Show more reads nothing.
 // the kinds of run the Runs lists draw; the list filter counts the same ones, so its count is the list's
 export const RUN_SHOWN = new Set(["start", "message", "plan", "search", "local"]);
-export function RunList({ runs, title = "Runs from the dashboard", paged = false }: { runs: Run[]; title?: string; paged?: boolean }) {
+// projectOf: a run's project id, "" for none, undefined while the links are not read (no tag then: never a wrong one);
+// given on the Runs tab only (the owner, 2026-12-28: "item in run section got no project tag display")
+export function RunList({ runs, title = "Runs from the dashboard", paged = false, projectOf, onOpenProject }: { runs: Run[]; title?: string; paged?: boolean;
+  projectOf?: (r: Run) => { id: string; name: string } | null | undefined; onOpenProject?: (id: string) => void }) {
   // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
   const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
   const [count, setCount] = useState(PAGE);
@@ -547,6 +550,10 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             <span className="run-head">
               <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
               <PersonalTag x={r} />
+              {((pj) => pj === undefined ? null : pj
+                ? <button type="button" className="pj-tag sp-in" data-run-project={pj.id} title={`This run belongs to project ${pj.name}. Press to open the project.`}
+                    onClick={(e) => { e.stopPropagation(); onOpenProject?.(pj.id); }}>{pj.name}</button>
+                : <span className="pj-tag pj-none run-pj-none" data-run-project="">no project</span>)(projectOf?.(r))}
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
               {(r.headline || r.status === "running") && <Headline r={r} />}
               <RunMark m={marks[r.id]} />
@@ -726,7 +733,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
   const going = jobs.filter((j) => j.state === "running" || j.state === "starting").length;
   return (
     <Section id="runs.jobs" title="Detached jobs" extra={going ? `${going} going, ${jobs.length} shown` : jobs.length}>
-      {jobs.length === 0 && <p className="muted small">None yet. A session starts one with job_start (any job over about 20 min).</p>}
+      {jobs.length === 0 && <p className="muted small">None yet.<span className="guide"> A session starts one with job_start (any job over about 20 min).</span></p>}
       {jobs.map((j) => {
         const r = j.report;
         const pct = r?.pct ?? null;

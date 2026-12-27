@@ -146,7 +146,7 @@ function PlanMessage({ plan }: { plan: Plan }) {
             : "waits for the plan's session, as any message"}</span>
         </label>
       ) : (
-        <p className="muted small">It goes to the plan's session with the same wait rule as any message.</p>
+        <p className="muted small guide">It goes to the plan's session with the same wait rule as any message.</p>
       )}
       <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} />{" "}
       <button className="primary" disabled={busy} onClick={send} title={sendKeyHint()}>Send as {KIND_NAME[kind]}</button>
@@ -411,7 +411,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
   const ideaGroups = igOk ? ig.map((g) => { const from = at; at += g.count; return { head: g.head, idx: b!.idea.map((_, i) => i).slice(from, at) }; }) : [];
   if (only === "now") return (
     <Section id="plan.now" main stale={stale} title="Now" extra={b ? `${count("built") + count("open")} of ${feats.length} features built${noSrc ? ` · ${noSrc} lines without source` : ""}${v.boardCheck?.fail ? ` · rules: ${v.boardCheck.fail} fail` : ""}${nChanged ? ` · ${nChanged} changed since your last look` : ""}` : "no board yet"}>
-      {!b && <p className="small muted">This plan has no board yet: its session adds What for, Idea and the product list with the next plan version.</p>}
+      {!b && <p className="small muted">This plan has no board yet<span className="guide">: its session adds What for, Idea and the product list with the next plan version.</span></p>}
       {b && (
         <>
           <div className="board-box glance-strip" data-strip>
@@ -1024,7 +1024,7 @@ function RoundBudget({ plan }: { plan: Plan }) {
   const last = r?.reports?.[r.reports.length - 1];
   return (
     <Section id="plan.round" title="Round budget" extra={on ? `round ${r!.round} · ${r!.state === "over" ? "over" : "open"} · ${r!.hoursUsed.toFixed(2)} of ${r!.budgetHours} h · ${r!.windowPct.toFixed(1)} of ${r!.budgetWindowPct}%` : "off"}>
-      {!on && <p className="muted small">Off for this plan. On: one round is 6 agent-hours and 30% of the 5-hour window.</p>}
+      {!on && <p className="muted small">Off for this plan.<span className="guide"> On: one round is 6 agent-hours and 30% of the 5-hour window.</span></p>}
       {on && (
         <div data-round={r!.state}>
           <p className="small">Hours <progress max={r!.budgetHours} value={Math.min(r!.hoursUsed, r!.budgetHours)} /> {r!.hoursUsed.toFixed(2)} of {r!.budgetHours} h</p>
@@ -1364,7 +1364,7 @@ function RevisesSection({ plan, revises, due }: { plan: Plan; revises: PlanRevis
     <Section id={`plan.steps.revises.${plan.id}`} title="Revises after each step"
       extra={`${revises.length} posted · ${revises.filter((r) => r.change === "steps").length} changed steps${due.length ? ` · due: ${due.join(", ")}` : ""}`} open={false}>
       {due.length > 0 && <p className="small wait-fg">Revise due after {due.join(", ")}: the next step starts after the session posts it.</p>}
-      {!revises.length && <p className="small muted">No revise yet. Each done or failed step gets one.</p>}
+      {!revises.length && <p className="small muted">No revise yet.<span className="guide"> Each done or failed step gets one.</span></p>}
       <ul className="small">
         {[...revises].reverse().map((r) => (
           <li key={r.id}><b>after {r.after}</b> round {r.round} ({r.result}, step v{r.stepV}) · {reviseLine(r)} · {r.why} <span className="muted">{dt(r.at)}</span></li>

@@ -20,7 +20,7 @@ export function HarnessSection({ plan, v, parent, stale, main }: { plan: Plan; v
   const changed = diffLines(before.map(harnessLine), list.map(harnessLine)).filter((l) => l.op !== "same");
   return (
     <Section id="plan.harness" title="Harness" main={main} stale={stale} extra={all ? `${done} of ${all} approved` : "none yet"}>
-      {all === 0 && <p className="muted small">No harness yet. The session lists it in Explore: the tools and context each step needs, and each step's check.</p>}
+      {all === 0 && <p className="muted small">No harness yet.<span className="guide"> The session lists it in Explore: the tools and context each step needs, and each step's check.</span></p>}
       {parent && changed.length > 0 && (
         <button className={diff ? "chip on" : "chip"} onClick={() => setDiff(!diff)}>Changes from v{parent.n} ({changed.length})</button>
       )}
@@ -46,7 +46,7 @@ export function HarnessSection({ plan, v, parent, stale, main }: { plan: Plan; v
           );
         })}
       </ul>
-      {all > 0 && <p className="muted small">An unticked item is not approved: Move to Build still works, and the item stays out of Build.</p>}
+      {all > 0 && <p className="muted small guide">An unticked item is not approved: Move to Build still works, and the item stays out of Build.</p>}
       {!current && all > 0 && <p className="muted small">An older version: tick items on the current version, v{plan.current}.</p>}
       {error && <p className="bad small">{error}</p>}
     </Section>

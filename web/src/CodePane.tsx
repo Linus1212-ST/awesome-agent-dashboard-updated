@@ -388,7 +388,7 @@ ${s.lastPrompt}` : undefined, cwd: s.cwd };
         {v.reading && <p className="muted small tab-menu-none">reading</p>}
       </div>
       {said.preview && <div className="code-preview" data-code-preview><Md lines text={said.preview} cwd={said.cwd} /></div>}
-      <p className="muted small code-keys">Enter runs · Tab fills the marked row · Up and Down change the target · Right or End takes the grey text</p>
+      <p className="muted small code-keys guide">Enter runs · Tab fills the marked row · Up and Down change the target · Right or End takes the grey text</p>
     </>
   );
 });

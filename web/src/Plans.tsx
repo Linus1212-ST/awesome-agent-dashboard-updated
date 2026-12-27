@@ -70,7 +70,7 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
       {/* T2 (the owner, 2026-12-12: "All five"): while the list is still read, say so; "No plans yet" only when it is empty */}
       {plans.length === 0 && (loading
         ? <li className="muted row" aria-busy="true">Loading plans</li>
-        : <li className="muted row">No plans in this view. Start a plan to see its questions and versions here.</li>)}
+        : <li className="muted row">No plans in this view.<span className="guide"> Start a plan to see its questions and versions here.</span></li>)}
     </ul>
   );
 }
@@ -215,7 +215,7 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
               </button>
             )}
           </div>
-          {open.length > 0 && <p className="muted small">Tick the files to keep, then Approve. Ticked files go to the plan's Generated section (from tmp/ they move up). Unticked files in tmp/ are removed with it; unticked files outside tmp/ stay where they are, not approved.</p>}
+          {open.length > 0 && <p className="muted small guide">Tick the files to keep, then Approve. Ticked files go to the plan's Generated section (from tmp/ they move up). Unticked files in tmp/ are removed with it; unticked files outside tmp/ stay where they are, not approved.</p>}
         </>
       )}
       {approved.length > 0 && <p className="muted small">{approved.length} approved file(s): see the plan's Generated section.</p>}
@@ -257,7 +257,7 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
         <b className="small">Status</b>
         <button className={!closed ? "chip on" : "chip"} disabled={!closed} onClick={() => setPlanStatus(plan.id, "open").catch(fail)}>Open</button>
         <button className={closed ? "chip on" : "chip"} disabled={closed} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
-        <span className="small muted">a label only: nothing on the plan stops</span>
+        <span className="small muted guide">a label only: nothing on the plan stops</span>
       </div>
       <div className="chips">
         <b className="small">Phase</b>

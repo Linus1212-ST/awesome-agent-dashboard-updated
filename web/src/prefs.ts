@@ -28,6 +28,10 @@ export type Settings = {
   hiddenTabs: TabId[];
   reduceMotion: boolean;
   foldDefault: boolean; // sections start folded unless this browser remembers them open
+  // false: every guideline text (class "guide": what a part is for, how to use it) is hidden; states, errors, warnings,
+  // counts and setup steps of a broken state stay (the owner, 2026-12-28: "in the setting need to have a toggle to hide
+  // all the guideline texts and check which text can hide and existing user can still use the dashboard and work")
+  guides: boolean;
   clock: "system" | "24h" | "12h";
   ago: "relative" | "exact";
   numbers: "system" | "en" | "vi"; // money stays Vietnamese always
@@ -42,7 +46,7 @@ export type Settings = {
 export const DEFAULTS: Settings = {
   font: "system", fontCustom: "", size: 32, lineHeight: 1.5, mono: "default", monoCustom: "", codeScale: 1,
   tabular: false, theme: "system", accent: "", contrast: "normal", density: "normal", width: "full",
-  startTab: "inbox", hiddenTabs: [], reduceMotion: false, foldDefault: false, clock: "system", ago: "relative",
+  startTab: "inbox", hiddenTabs: [], reduceMotion: false, foldDefault: false, guides: true, clock: "system", ago: "relative",
   numbers: "system", phoneSize: 19, phoneDensity: "normal", lazyImages: false, phoneGraph: true,
 };
 

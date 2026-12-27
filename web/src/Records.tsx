@@ -186,7 +186,7 @@ function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: str
       </p>
       <p className="small">
         <button className="chip" onClick={() => void setImportant(r, r.important !== true)} data-important-toggle>{r.important === true ? "Take the important mark off" : "Mark important"}</button>
-        {" "}<span className="muted">{r.important === true ? `Important since ${dd(r.importantAt ?? r.updatedAt)}: every run of this project gets it first.` : "An important record goes first into every run of its project."}</span>
+        {" "}<span className="muted">{r.important === true ? `Important since ${dd(r.importantAt ?? r.updatedAt)}: every run of this project gets it first.` : <span className="guide">An important record goes first into every run of its project.</span>}</span>
       </p>
       <Md text={r.text} cwd="" />
       {r.words && <p className="small"><b>The owner's words:</b> {r.words}</p>}
@@ -277,7 +277,7 @@ function RecordGraph({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: st
         {kinds.map((k) => <span key={k} style={{ color: EDGE[k], marginRight: 12 }}>━ {k} ({edges.filter((e) => e.kind === k).length})</span>)}
         {REC_TYPES.map((t) => <span key={t.id} style={{ color: t.color, marginRight: 10 }}>○ {t.id} {t.name}</span>)}
       </p>
-      <p className="muted small">Lines: how a record links to this one. Rings: the record's type. Click a ring to open it.</p>
+      <p className="muted small guide">Lines: how a record links to this one. Rings: the record's type. Click a ring to open it.</p>
     </div>
   );
 }

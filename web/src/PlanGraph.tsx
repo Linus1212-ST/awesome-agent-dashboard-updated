@@ -239,7 +239,7 @@ export function Drawing<N extends TreeNode>({ lay, nodes, start, picked, ready, 
         <button data-zoom="out" className="chip" aria-label="Zoom out" disabled={clampZoom(z * 0.99, fit) >= z} onClick={() => step(-1)}>−</button>
         <span data-zoom-now className="small" aria-live="polite">{Math.round(z * 100)}%</span>
         <button data-zoom="in" className="chip" aria-label="Zoom in" disabled={clampZoom(z * 1.01, fit) <= z} onClick={() => step(1)}>+</button>
-        <span className="muted small">Drag to move. Zoom: Ctrl + wheel, or two fingers</span>
+        <span className="muted small guide">Drag to move. Zoom: Ctrl + wheel, or two fingers</span>
       </div>
       <div className="tree-wrap rt-wrap" ref={setWrap} style={{ height: `min(75vh, ${Math.ceil(lay.h) + 20}px)` }}>
         <svg className="rt" data-tree viewBox={`0 0 ${lay.w} ${lay.h}`} width={lay.w * z} height={lay.h * z} role="img" aria-label={label}>

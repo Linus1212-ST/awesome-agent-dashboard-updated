@@ -656,7 +656,7 @@ export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind:
   return (
     <Popup key="hall" className="ow-free-card" label="Free work hall" focus="box" onClose={onClose} data-card="hall">
       <div className="ow-panel-head"><b>Free work hall · {n} ended</b><button onClick={onClose}>Close</button></div>
-      <p className="muted small">Sessions with no plan that ended in the last 24 hours, newest first. {free.filter((f) => f.live).length} at work now walk the streets.</p>
+      <p className="muted small"><span className="guide">Sessions with no plan that ended in the last 24 hours, newest first. </span>{free.filter((f) => f.live).length} at work now walk the streets.</p>
       {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(typedInto(lf, fields, all)(e.target.value))} aria-label="Search the ended sessions" />}
       {n > 0 && <ListFilter f={lf} fields={fields} rows={all} what="ended sessions" q={q} onQ={setQ} text={freeText} />}
       <ul className="ow-free-list">

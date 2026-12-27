@@ -87,7 +87,7 @@ export function PlaySessions() {
   const now = useNow(open.length > 0);
   return (
     <Section id="runs.play" title="Play sessions (game Claude calls)" extra={open.length ? `${open.length} open, ${sessions.length} shown` : sessions.length}>
-      <p className="small muted">A game's Claude call runs only inside an open session of its player, under both caps. Every other player runs local (rule T4).
+      <p className="small muted"><span className="guide">A game's Claude call runs only inside an open session of its player, under both caps. Every other player runs local (rule T4).</span>
         {" "}Refused calls from players with no open session: <b data-play-refused>{guard?.refused ?? 0}</b>{guard?.lastPlayer ? ` (last: ${guard.lastPlayer}, ${guard.lastTask}, ${guard.lastAt ? new Date(guard.lastAt).toLocaleTimeString() : ""})` : ""}</p>
       <OpenForm />
       {sessions.map((s) => {

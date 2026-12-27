@@ -143,7 +143,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
   return (
     <div className="pj" data-projects>
       <h1>Projects</h1>
-      <p className="muted small">{projects.length} projects · {total} plans. A plan belongs to one project; a project has its own KB records.</p>
+      <p className="muted small">{projects.length} projects · {total} plans.<span className="guide"> A plan belongs to one project; a project has its own KB records.</span></p>
       <div className="pj-bar" role="search">
         <input type="search" className="pj-find" value={q} onChange={(e) => setQ(typedInto(lf, fields, rows)(e.target.value))} placeholder="Search plans by title or id" aria-label="Search plans by title or id" />
         <span className="stat" data-shown>{left} of {total} plans</span>
@@ -170,7 +170,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
       {stats && !narrowed && !pj && (stats.free.runs > 0 || (stats.free.all ?? 0) > 0) && (
         <Section id={FREE_SECTION} title="No project" extra={`${nf(stats.free.all ?? stats.free.sessions)} ${(stats.free.all ?? stats.free.sessions) === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
           <div data-project-free>
-            <p className="muted small">Sessions started with no plan and no project. Their runs read the default project's KB. Move puts a session into a project.</p>
+            <p className="muted small guide">Sessions started with no plan and no project. Their runs read the default project's KB. Move puts a session into a project.</p>
             <StatBlock stat={stats.free} days={stats.days} onOpenSession={onOpenSession} list={sessions && stats.free.all != null ? sessions("", stats.free.all) : undefined} />
           </div>
         </Section>
@@ -295,12 +295,12 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
         <button className="chip pj-del" disabled={!!why} onClick={() => press("delete", { project: g.project.id }, `Delete project ${g.project.name}`)}>
           Delete{why ? ` (${why})` : " (empty: allowed)"}
         </button>
-        {g.isDefault && <span className="muted small">a new plan with no project goes here</span>}
+        {g.isDefault && <span className="muted small guide">a new plan with no project goes here</span>}
       </div>
       {g.project.id === HALL ? <HallApps projects={projects} onCheck={onCheck} /> : !builtIn && <ProjectApps project={g.project} press={appPress} onCheck={onCheck} />}
       <EverythingLine project={g.project.id} />
       <StatBlock stat={stat} days={days} onOpenSession={onOpenSession} list={sessions && stat?.all != null ? sessions(g.project.id, stat.all) : undefined} />
-      {g.plans.length === 0 && <p className="muted small">No plans here. Move on a plan moves it here, and its KB records follow it.</p>}
+      {g.plans.length === 0 && <p className="muted small">No plans here.<span className="guide"> Move on a plan moves it here, and its KB records follow it.</span></p>}
       {g.plans.length > 0 && <p className="muted small pj-sub">Plans</p>}
       <ul className="pj-tree">
         {g.plans.map((r) => (

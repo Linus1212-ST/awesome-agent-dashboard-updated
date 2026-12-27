@@ -26,7 +26,7 @@ type Set = (p: Partial<Settings>) => void;
 function Row({ what, why, children }: { what: string; why: string; children: ReactNode }) {
   return (
     <div className="set-row">
-      <div className="set-what"><b>{what}</b><span className="small muted">{why}</span></div>
+      <div className="set-what"><b>{what}</b><span className="small muted guide">{why}</span></div>
       <div className="set-ctl">{children}</div>
     </div>
   );
@@ -57,7 +57,7 @@ function Slide({ k, s, set, step, unit }: { k: keyof typeof LIMITS; s: Settings;
 export function SettingsSide({ onResetLayout }: { onResetLayout: () => void }) {
   return (
     <div className="pad">
-      <p className="small muted">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs and Runs: shared, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
+      <p className="small muted guide">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs and Runs: shared, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
       <ul className="list">
         {GROUPS.map(([id, name]) => (
           <li key={id} className="row" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}>{name}</li>
@@ -97,7 +97,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
   return (
     <div>
       <h1>Settings</h1>
-      <p className="muted small">This browser only · {changed.length} changed from the default · a change shows at once.</p>
+      <p className="muted small">This browser only · {changed.length} changed from the default<span className="guide"> · a change shows at once.</span></p>
 
       <div className="set-group" id="set-text"><Section id="settings.text" title="Text">
         <Row what="Font" why="The page's text font">
@@ -167,6 +167,9 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Sections start" why="Open or folded, for sections this browser has not opened or folded yet">
           <Pick k="foldDefault" s={s} set={set} opts={[[false, "Open"], [true, "Folded"]]} />
         </Row>
+        <Row what="Guide texts" why="The lines that explain what a part is for and how to use it. States, errors, warnings and counts always show">
+          <Pick k="guides" s={s} set={set} opts={[[true, "Show"], [false, "Hide"]]} />
+        </Row>
       </Section></div>
 
       {/* plan 54825b10 s4 (the owner, 2026-12-16: "make 5$ as first cost cap, also show me where to config this setting") */}
@@ -207,7 +210,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Pictures" why="Ask the PC for a picture only when it scrolls into view">
           <Pick k="lazyImages" s={s} set={set} opts={[[false, "Load all"], [true, "When in view"]]} />
         </Row>
-        <p className="small muted">A hidden browser tab already asks the bridge nothing until it shows again. Hidden tabs load nothing.</p>
+        <p className="small muted guide">A hidden browser tab already asks the bridge nothing until it shows again. Hidden tabs load nothing.</p>
       </Section></div>
 
       {/* the shortcut map (the owner, 2026-12-15: "I want the shortcut mapping section, create it"; "List + remap") */}

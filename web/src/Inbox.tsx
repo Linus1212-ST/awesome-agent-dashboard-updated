@@ -117,8 +117,8 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
       ))}
       {items.length === 0 && (
         <li className="muted row">
-          Nothing yet. Sessions post here with inbox_ask, inbox_suggest and inbox_result, and their question box goes here
-          first for 10 minutes.
+          Nothing yet.<span className="guide"> Sessions post here with inbox_ask, inbox_suggest and inbox_result, and their question box goes here
+          first for 10 minutes.</span>
         </li>
       )}
     </ul>
@@ -602,7 +602,7 @@ function QuestionCard({ q, batch, k, onSaved, titled }: { q: InboxItem; batch: I
                   cannot click it to ask"): the question typed in the box above goes back to the session */}
               <button disabled={busy} onClick={() => (!text.trim() ? setError("Write your question in the box first.")
                 : run(async () => (await askBack(q, text.trim()), setText(""))))}>Ask back</button>
-              <span className="small muted">sends the text in the box as a question; the session replies in the thread</span>
+              <span className="small muted guide">sends the text in the box as a question; the session replies in the thread</span>
             </div>
           )}
         </>
