@@ -30,6 +30,7 @@ import type { RoleNow } from "./office3d/floorSim";
 import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
+import { ProjectReport } from "./ProjectReport";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -344,7 +345,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, []);
   // the Report leader's ask box lives in the mothership's hall only: leaving the hall closes it
-  useEffect(() => { if (w.at !== "ship") setPanel((p) => (p?.kind === "ask" ? null : p)); if (w.at !== "ux") setPanel((p) => (p?.kind === "uxask" ? null : p)); }, [w.at]);
+  useEffect(() => { if (w.at !== "ship") setPanel((p) => (p?.kind === "ask" || p?.kind === "report" ? null : p)); if (w.at !== "ux") setPanel((p) => (p?.kind === "uxask" ? null : p)); }, [w.at]);
   // check builds only: sessionStorage aad.office.uxprojects = the projects forced as JSON (the ask box's rows)
   const uxAskReal = useProjects(), uxAskProjects = useMemo(() => { try { const f = sessionStorage.getItem("aad.office.uxprojects"); if (f) return JSON.parse(f) as typeof uxAskReal; } catch { /* no storage */ } return uxAskReal; }, [uxAskReal]);
   const sessionNames = useMemo(() => new Map((sessions ?? []).map((x) => [x.id, x.title])), [sessions]);
@@ -370,6 +371,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
       {panel?.kind === "ask" && w.at === "ship" && <AskSheet items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
+      {panel?.kind === "report" && w.at === "ship" && <ProjectReport project={panel.project} onClose={() => setPanel(null)} onOpenItem={onOpenItem}
+        onWalk={(id) => { setPanel(null); go({ at: "building", project: id }); }} />}
       {panel?.kind === "uxask" && w.at === "ux" && <UxAskSheet projects={uxAskProjects ?? []} items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
       {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onOpen={onOpenItem} onClose={() => setWaitsOpen(false)} />
         : <h3>Nothing waits for you <button className="oo-b oo-st" onClick={() => setWaitsOpen(false)}>Hide</button></h3>}</div>}
@@ -407,6 +410,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
         <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession}
           onAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
+          onReport={(id) => { setWaitsOpen(false); setPanel(panel?.kind === "report" && panel.project === id ? null : { kind: "report", project: id }); }}
           menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
@@ -451,7 +455,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   );
 }
 
-function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void;
+function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
   menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
@@ -584,7 +588,10 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, menu, level: lv = 
         return (
           <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} data-state={waits > 0 ? "wait" : at > 0 ? "work" : "idle"} data-open={openTag === t.id ? "1" : undefined}
             aria-label={t.name + (waits > 0 ? ", needs you" : at > 0 ? ", at work" : "")}
-            onClick={(e) => { e.stopPropagation(); if (e.currentTarget.dataset.dot === "1" && openTag !== t.id) { if (!dragged.current) setOpenTag(t.id); } else pick(t.id); }}>
+            onClick={(e) => { e.stopPropagation(); if (e.currentTarget.dataset.dot === "1" && openTag !== t.id) { if (!dragged.current) setOpenTag(t.id); }
+              // in the Report hall a project's name opens its report, no ask (the owner, 2026-12-27: "I want the project avatar has
+              // their report with latest status display without need to ask"); Walk in on the report goes to the house
+              else if (lv.kind === "ship" && onReport) { if (!dragged.current) onReport(t.id); } else pick(t.id); }}>
             {/* a ! when the house needs the owner (a question or a result to review), no floor count (the owner, 2026-12-20: "The town view will need to have the ! mark when need review or need user attention, no need the floor count in the tags") */}
             {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} /><span title={t.name}>{shortName(t.name)}</span>
             {at > 0 && <u className="n" title={`${at} at work`}>▶ {at}</u>}{waits > 0 && <u className="w" title={`${waits} wait${waits === 1 ? "s" : ""} for you`}>{waits} wait</u>}

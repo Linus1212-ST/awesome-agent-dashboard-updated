@@ -49,7 +49,7 @@ const runTitle = (r: Run, plans: Plan[], names: Map<string, string>) => {
   return (r.sessionId && names.get(r.sessionId)) || (r.ownerText || r.prompt || "Session").split(/\s+/).slice(0, 8).join(" ");
 };
 
-export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | { kind: "ask" } | { kind: "uxask" } | null;
+export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | { kind: "ask" } | { kind: "uxask" } | { kind: "report"; project: string } | null;
 
 /** The order dock: + Session, + Plan, the live counts, Now; "–" folds it to one chip of counts. */
 export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits }: { live: number; held: number; waits: number; failed: number; panel: Panel;

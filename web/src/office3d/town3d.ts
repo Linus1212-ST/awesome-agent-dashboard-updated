@@ -943,6 +943,10 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
         if (!slide()) { below = !below; ft = below ? proj(hallFt[o.h.t.id]) : null; x = x0; y = fit(x, rowY(), below);
           if (out() && !slide()) { below = false; const lf = p[0] < rows.midx; side = lf ? "l" : "r"; x = inX(lf ? rows.left - 14 - w / 2 : rows.right + 14 + w / 2); y = fit(x, p[1] + hh / 2, false); } } }
       if (rows && (out() || (side === "l" && x + w / 2 > p[0]) || (side === "r" && x - w / 2 < p[0]))) { side = ""; below = false; x = inX(p[0]); y = fit(x, p[1], false); }
+      // in the hall a name is the way into its project's report (the owner, 2026-12-27: "I want the project avatar has their
+      // report with latest status display without need to ask"), so it never stands past the canvas top or under the corner
+      // chips: pushed up there, it steps down below them (on desktop names stood under the page's top bar and took no tap)
+      if (inHall) { const top0 = (66 / chh) * VH; if (y - hh < top0) { side = ""; y = fit(x, top0 + hh, true); below = y > p[1]; } }
       placed.push([x - w / 2 - mx, y - hh - my, x + w / 2 + mx, y + my]);
       if (rows && hallQuad) { const cy = y - hh / 2, sg = hallQuad.map((a, i) => { const b = hallQuad![(i + 1) % 4]; return (b[0] - a[0]) * (cy - a[1]) - (b[1] - a[1]) * (x - a[0]); }); if (sg.every((v) => v > 0) || sg.every((v) => v < 0)) onFloor++; }   // a name standing on the hall itself (checks read it: 0)
       if (covered(x - w / 2, y - hh, x + w / 2, y)) { el.style.visibility = "hidden"; continue; }

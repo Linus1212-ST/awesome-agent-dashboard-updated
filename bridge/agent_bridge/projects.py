@@ -641,11 +641,15 @@ def report_prompt(name: str, question: str) -> str:
             "- Read-only. Change no file, start no build, no job and no other agent, write no record, post no card "
             "(no inbox_result, inbox_ask, inbox_suggest, record_add, plan_start).\n"
             "- Read this project's knowledge base with record_query(about=...), its plans with plan_get, and, when this "
-            "folder is a git checkout, its newest commits with a read-only git log.\n"
+            "folder is a git checkout, its newest pushed commits: git fetch, then git log origin/HEAD (the local branch "
+            "can be behind; never report from it alone).\n"
+            "- Before you list an item as open, check git log origin/HEAD and the newest records for it: work pushed or "
+            "closed since is done, not open.\n"
             "- Report only what you read. Where nothing is recorded, write \"no record\". Never guess.\n"
-            "- Your last message is the report itself and nothing else: bullet points, one line each: the latest work "
-            "with its date, the open plans and their phase, what waits for the owner; the record id (dec:12) or the "
-            "commit id after each line it comes from. At most 30 lines. Then end the run.\n\n"
+            "- Your last message is the report itself and nothing else: bullet points, one line each, each line starting "
+            "with one of \"Waits for you:\", \"Open:\", \"Done:\" or \"Note:\" (the latest work with its date under Done, "
+            "the open plans and their phase under Open); the record id (dec:12) or the commit id after each line it "
+            "comes from. At most 30 lines. Then end the run.\n\n"
             f"The question:\n{question.strip() or REPORT_Q}")
 
 
@@ -708,3 +712,124 @@ def report_state(store, cid: str, out_dir=None) -> tuple[str, str]:
     if st == "done" and text:
         return "done", text
     return "failed", f"Reporter {cid} ended ({st or 'no state'}) with no report" + (f": {c.get('error')}" if c.get("error") else ".")
+
+
+# -- The project's report, without an ask (the owner, 2026-12-27) -------------------------------------------------------
+# "I want the project avatar has their report with latest status display without need to ask, leader is used as another
+# automation case"; "C. Both"; on the full flow preview (avatar-report/preview-v3.html): "ok good build and push it now".
+# Two halves: status() is the live part, read from the records on every open (no run); run_ended() keeps the written
+# part fresh: when a project's last run ends, one read-only reporter is sent into it, at most one per project per hour
+# and one at a time over the dashboard; its report is kept in projectReports/<project>.
+
+REPORT_EVERY_S = 3600
+CHECK_ACTIONS = ("evidence", "step_check", "check")   # the Office's QA runs (web office3d/model.ts CHECKS)
+RUN_LIVE = ("new", "waiting", "running", "paused", "stopping", "queued")
+
+
+def _age_h(iso: str) -> float:
+    try:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(str(iso).replace("Z", "+00:00"))).total_seconds() / 3600
+    except (TypeError, ValueError):
+        return 1e9
+
+
+def _newest(rows: list[dict]) -> dict | None:
+    return max(rows, key=lambda x: str(x.get("createdAt") or ""), default=None)
+
+
+def status(store, pid: str) -> dict:
+    """Everything the project's report panel shows, in one slim answer: open plans with their steps (titles from the
+    plan's current version, states from planSteps), agents by role, runs, what is at work and what waits; the newest
+    result card; the newest written report. Cards are ids: the page opens a card by its id."""
+    p = get(store, pid)
+    if not p:
+        raise ValueError(f"No project {pid!r}.")
+    cmds = [c for c in store.find("commands", [("@project", "==", pid)], with_id=True) if not c.get("reportBy")]
+    inbox = store.find("inbox", [("@project", "==", pid)], with_id=True)
+    plans_out = []
+    for pl in sorted((x for x in plans_of(store, pid) if x.get("status") == "open"), key=lambda x: str(x.get("updatedAt") or ""), reverse=True):
+        v = store.get(f"planVersions/{pl['id']}_v{pl.get('current')}") or {}
+        states = {s.get("stepId"): s for s in store.where("planSteps", "planId", pl["id"])}
+        runs = [c for c in cmds if c.get("planId") == pl["id"]]
+        cards = [i for i in inbox if i.get("planId") == pl["id"] and i.get("kind") == "result"]
+        role: dict[str, str] = {}
+        for c in runs:
+            s = c.get("sessionId")
+            if not s:
+                continue
+            r = "QA" if c.get("action") in CHECK_ACTIONS else "Leader" if s == pl.get("sessionId") else "Dev"
+            if role.get(s) in (None, "Dev"):
+                role[s] = r
+        steps = []
+        for s in ((v.get("parts") or {}).get("steps") or []):
+            if not isinstance(s, dict):
+                continue
+            sid = s.get("id")
+            card = _newest([i for i in cards if i.get("stepId") == sid])
+            steps.append({"id": sid, "title": str(s.get("title") or ""), "does": str(s.get("does") or ""),
+                          "state": str((states.get(sid) or {}).get("state") or "todo"),
+                          "runs": sum(1 for c in runs if c.get("stepId") == sid), "card": card and card["__id"]})
+        agents: dict[str, int] = {}
+        for r in role.values():
+            agents[r] = agents.get(r, 0) + 1
+        plans_out.append({"id": pl["id"], "title": str(pl.get("title") or ""), "phase": str(pl.get("phase") or "explore"),
+                          "updated": str(pl.get("updatedAt") or ""), "steps": steps, "agents": agents, "runs": len(runs),
+                          "live": [{"id": c["__id"], "step": c.get("stepId") or "", "now": str((c.get("headline") or {}).get("now") or "")}
+                                   for c in runs if c.get("status") in RUN_LIVE],
+                          "waits": [{"id": i["__id"], "kind": i.get("kind"), "title": str(i.get("title") or ""), "step": i.get("stepId") or ""}
+                                    for i in inbox if i.get("planId") == pl["id"] and i.get("status") == "open"]})
+    runs24: dict[str, int] = {}
+    for c in cmds:
+        if _age_h(c.get("createdAt") or "") < 24:
+            runs24[str(c.get("status"))] = runs24.get(str(c.get("status")), 0) + 1
+    newest = _newest([i for i in inbox if i.get("kind") == "result" and i.get("status") != "temp"])
+    return {"project": pid, "name": str(p.get("name") or pid), "at": _now(), "plans": plans_out, "runs24": runs24,
+            "live": [{"id": c["__id"], "plan": c.get("planId") or "", "now": str((c.get("headline") or {}).get("now") or "")}
+                     for c in cmds if c.get("status") in RUN_LIVE],
+            "waits": [{"id": i["__id"], "kind": i.get("kind"), "title": str(i.get("title") or ""), "plan": i.get("planId") or ""}
+                      for i in inbox if i.get("status") == "open"],
+            "newest": newest and {"id": newest["__id"], "title": str(newest.get("title") or ""), "at": str(newest.get("createdAt") or ""),
+                                  "status": str(newest.get("status") or "")},
+            "report": store.get(f"projectReports/{pid}")}
+
+
+def project_of_run(store, c: dict) -> str:
+    """The project a run belongs to: its own, else its plan's."""
+    if c.get("project"):
+        return str(c["project"])
+    if c.get("planId"):
+        return str((store.get(f"plans/{c['planId']}") or {}).get("project") or "")
+    return ""
+
+
+def run_ended(store, c: dict, text: str = "") -> str:
+    """After every run's end (runs.py _finish). A reporter that ended keeps its report as the project's newest; any
+    other run of a project, when no other run of that project is still going, sends one read-only reporter into it,
+    at most once per project per hour and one reporter at a time. Returns the reporter's id, or ""."""
+    import uuid
+
+    pid = project_of_run(store, c)
+    if c.get("reportBy"):
+        if pid and c.get("status") == "done" and text.strip():
+            store.put_many({f"projectReports/{pid}": {"id": pid, "cid": c.get("id"), "at": _now(), "text": text.strip()[:12000],
+                                                      "costUsd": c.get("costUsd"), "model": c.get("model") or "", "effort": c.get("effort") or "",
+                                                      "auto": c.get("reportBy") == "auto"}})
+        return ""
+    if not pid or not get(store, pid) or c.get("action") in ("coordinator", "ask_run", "glance"):
+        return ""
+    last = store.get(f"projectReports/{pid}") or {}
+    if _age_h(last.get("at") or "") * 3600 < REPORT_EVERY_S or reports_going(store):
+        return ""
+    if any(x.get("status") in RUN_LIVE and x.get("id") != c.get("id") and not x.get("reportBy")
+           for x in store.find("commands", [("@project", "==", pid)])):
+        return ""   # not the project's last run: the report waits for the last one to end
+    if any(_age_h(x.get("createdAt") or "") * 3600 < REPORT_EVERY_S for x in store.find("commands", [("@project", "==", pid)]) if x.get("reportBy") == "auto"):
+        return ""   # a reporter started within the hour (it may have failed with no report)
+    p = get(store, pid) or {}
+    cid = uuid.uuid4().hex[:20]
+    store.put_many({f"commands/{cid}": {
+        "id": cid, "action": "start", "machine": c.get("machine") or "", "folder": report_folder(store, pid, str(c.get("folder") or "")),
+        "prompt": report_prompt(str(p.get("name") or pid), ""), "project": pid, "readOnly": True, "reportBy": "auto",
+        "reportFor": str(c.get("id") or ""), "ownerText": f"Report: {REPORT_Q}",
+        **({"model": c["model"]} if c.get("model") else {}), "effort": "medium", "status": "new", "createdAt": _now()}})
+    return cid

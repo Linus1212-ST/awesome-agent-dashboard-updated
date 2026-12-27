@@ -2713,6 +2713,11 @@ class Runs:
             results.run_ended(self.store, c)
         except Exception as e:  # the minutes never stop a run's end from being written
             print(f"minutes not saved for run {cid}: {redact(str(e), 200)}", flush=True)
+        try:   # the project's report: a reporter's text is kept; a project's last run sends one (projects.run_ended)
+            from . import projects as _projects
+            _projects.run_ended(self.store, c, str(r.get("result") or "") if fields["status"] == "done" else "")
+        except Exception as e:
+            print(f"project report not kept after run {cid}: {redact(str(e), 200)}", flush=True)
         try:
             self.copies.ended(c)
         except Exception as e:  # nor the hash of the real folders

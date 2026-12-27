@@ -97,3 +97,41 @@
   .ow[data-theme="galaxy"] .oo-hud { top: 196px; bottom: auto; right: 6px; }
   .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { top: max(236px, calc(116px + var(--oo-dock-h, 104px))); bottom: 90px; max-height: none; }
 }
+
+/* The project's report in the Report hall (ProjectReport.tsx; the owner, 2026-12-27: "I need simplicity and clean view,
+   also the highlight for each part is not clear and I'll need the background fit with the office style and color"):
+   each part its own head and colour band, numbers in tiles, the Office's warm colours throughout. */
+.pr-panel { font-size: 17px; }
+.pr-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pr-t { flex: 1; min-width: 0; } .pr-t b { font-size: 20px; display: block; overflow-wrap: anywhere; } .pr-t small { display: block; font-size: 14px; color: #6b4c30; }
+.pr-part { --c: #1d5fa8; border-left: 6px solid var(--c); background: #fdf5e9; border-radius: 12px; padding: 8px 12px; margin: 0 0 10px; }
+.pr-part h4 { margin: 0 0 6px; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c); }
+.pr-part h4 em { text-transform: none; letter-spacing: 0; font-weight: normal; margin-left: 8px; color: #6b4c30; }
+.pr-now { --c: #1d5fa8; } .pr-cardp { --c: #2e7d4f; } .pr-rep { --c: #8a5208; } .pr-plan { --c: #6a3d9a; } .pr-wait { --c: #b3261e; }
+.pr-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.pr-tile { background: #fffaf2; border: 1px solid #e2c9a6; border-radius: 10px; text-align: center; padding: 4px 2px; }
+.pr-tile b { display: block; font-size: 22px; line-height: 1.2; } .pr-tile span { font-size: 13px; color: #6b4c30; }
+.pr-tile.now b { color: #1d5fa8; } .pr-tile.bad b { color: #b3261e; } .pr-tile.wait b { color: #8a5208; }
+.pr-none { margin: 4px 0 0; color: #6b4c30; } .pr-p { margin: 0; }
+.pr-panel ul { margin: 4px 0; padding-left: 20px; }
+.pr-chip { display: inline-block; font-size: 13px; padding: 0 7px; border-radius: 9px; color: #fff; background: #8a5a2b; margin-right: 6px; }
+.pr-chip.build, .pr-chip.now { background: #1d5fa8; } .pr-chip.verify, .pr-chip.done { background: #2e7d4f; } .pr-chip.failed { background: #b3261e; }
+.pr-chip.optimize { background: #6a3d9a; } .pr-chip.todo, .pr-chip.remove { background: #6e5c48; }
+.pr-prow, .pr-srow { display: grid; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #e2c9a6; font: inherit; color: inherit;
+  cursor: pointer; padding: 6px 4px; min-height: 44px; align-items: center; }
+.pr-prow { grid-template-columns: 1fr auto; gap: 4px 10px; } .pr-prow:hover, .pr-srow:hover { background: #fff1dc; }
+.pr-pt b { overflow-wrap: anywhere; } .pr-num { font-size: 14px; color: #6b4c30; white-space: nowrap; }
+.pr-m { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; color: #6b4c30; }
+.pr-bar { display: flex; height: 10px; width: 110px; border-radius: 5px; overflow: hidden; background: #cbb79c; } .pr-bar i { display: block; }
+.pr-bar .d { background: #2e7d4f; } .pr-bar .f { background: #b3261e; } .pr-bar .n { background: #1d5fa8; }
+.pr-at { color: #1d5fa8; } .pr-wb { color: #8a5208; font-weight: bold; }
+.pr-more { font: bold 15px Tahoma, sans-serif; border: 0; background: none; color: #6a3d9a; cursor: pointer; padding: 6px 4px; min-height: 44px; }
+.pr-srow { grid-template-columns: auto auto 1fr auto; gap: 8px; }
+.pr-dot { width: 12px; height: 12px; border-radius: 50%; background: #8d7b66; } .pr-dot.done { background: #2e7d4f; } .pr-dot.failed { background: #b3261e; }
+.pr-dot.now { background: #1d5fa8; box-shadow: 0 0 0 4px #1d5fa833; }
+.pr-sid { color: #6b4c30; font-size: 14px; } .pr-st { overflow-wrap: anywhere; } .pr-r { font-size: 13px; color: #6b4c30; white-space: nowrap; }
+.pr-line { display: flex; justify-content: space-between; gap: 10px; align-items: center; } .pr-line em { display: block; font-style: normal; font-size: 14px; color: #6b4c30; }
+.pr-panel details { margin: 2px 0; } .pr-panel summary { cursor: pointer; font-weight: bold; } .pr-panel summary i { font-style: normal; font-weight: normal; color: #6b4c30; margin-left: 4px; }
+/* the Inbox card inside, in the Office's colours (no dark card in a warm view) */
+.pr-card { --card: #fffaf2; --bg: #fffaf2; --fg: #2b1d14; --muted: #6b4c30; --line: #e2c9a6; background: #fffaf2; color: #2b1d14; margin: 8px 0 0; }
+@media (max-width: 700px) { .pr-t b { font-size: 17px; } .pr-tiles { grid-template-columns: repeat(3, 1fr); } .pr-tile b { font-size: 19px; } .pr-panel { font-size: 15px; } .pr-bar { width: 70px; } }

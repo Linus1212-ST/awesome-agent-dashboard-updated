@@ -415,3 +415,55 @@ def test_the_report_is_read_from_the_runs_output_file(store, tmp_path):
     assert projects.report_state(store, cid, tmp_path) == ("failed", f"Reporter {cid} ended (failed) with no report: Not a registered folder on this machine.")
     store.put_many({"commands/plain": {"id": "plain", "action": "start", "status": "done"}})
     assert projects.report_state(store, "plain", tmp_path) == ("none", "No reporter plain.")
+
+
+# -- the project's report without an ask (the owner, 2026-12-27: "I want the project avatar has their report with latest
+# status display without need to ask"; "ok good build and push it now") ------------------------------------------------
+
+def _busy(store):
+    projects.ensure(store)
+    store.put_many({
+        "plans/p1": {**store.get("plans/p1"), "status": "open", "phase": "build", "current": 2, "sessionId": "lead", "cwd": "K:/w", "updatedAt": "2026-12-26"},
+        "planVersions/p1_v2": {"id": "p1_v2", "planId": "p1", "parts": {"steps": [{"id": "s1", "title": "One", "does": "do one"}, {"id": "s2", "title": "Two"}, {"id": "s3", "title": "Three"}]}},
+        "planSteps/p1_s1": {"id": "p1_s1", "planId": "p1", "stepId": "s1", "state": "done"},
+        "planSteps/p1_s2": {"id": "p1_s2", "planId": "p1", "stepId": "s2", "state": "failed"},
+        "commands/r1": {"id": "r1", "action": "start", "planId": "p1", "stepId": "s1", "sessionId": "lead", "status": "done", "createdAt": projects._now()},
+        "commands/r2": {"id": "r2", "action": "start", "planId": "p1", "stepId": "s2", "sessionId": "dev1", "status": "failed", "createdAt": projects._now()},
+        "commands/r3": {"id": "r3", "action": "check", "planId": "p1", "stepId": "s2", "sessionId": "qa1", "status": "running", "createdAt": projects._now(),
+                        "headline": {"now": "checking s2"}},
+        "inbox/i1": {"id": "i1", "kind": "result", "planId": "p1", "stepId": "s1", "status": "open", "title": "s1 done", "createdAt": "2026-12-26T01:00"},
+        "inbox/i0": {"id": "i0", "kind": "result", "planId": "p1", "stepId": "s1", "status": "closed", "title": "s1 older", "createdAt": "2026-12-25T01:00"},
+    })
+
+
+def test_status_answers_plans_steps_agents_runs_and_waits_in_one_read(store):
+    _busy(store)
+    st = projects.status(store, "kai")
+    p1 = next(p for p in st["plans"] if p["id"] == "p1")
+    assert [(s["id"], s["state"], s["runs"], s["card"]) for s in p1["steps"]] == [("s1", "done", 1, "i1"), ("s2", "failed", 2, None), ("s3", "todo", 0, None)]
+    assert p1["agents"] == {"Leader": 1, "Dev": 1, "QA": 1} and p1["runs"] == 3 and p1["phase"] == "build"
+    assert p1["live"] == [{"id": "r3", "step": "s2", "now": "checking s2"}]
+    assert [w["id"] for w in p1["waits"]] == ["i1"] and [w["id"] for w in st["waits"]] == ["i1"]
+    assert st["newest"]["id"] == "i1" and st["runs24"] == {"done": 1, "failed": 1, "running": 1} and st["report"] is None
+    assert [p["id"] for p in st["plans"]] == ["p1"]  # only open plans
+    with pytest.raises(ValueError, match="No project"):
+        projects.status(store, "gone")
+
+
+def test_a_projects_last_run_sends_one_reporter_and_its_report_is_kept(store):
+    _busy(store)
+    # r3 still runs: r2's end is not the project's last, so no reporter yet
+    assert projects.run_ended(store, {**store.get("commands/r2"), "model": "claude-opus-5-5"}) == ""
+    store.update("commands/r3", {"status": "done"})
+    cid = projects.run_ended(store, {**store.get("commands/r3"), "machine": "box", "model": "claude-opus-5-5"})
+    c = store.get(f"commands/{cid}")
+    assert (c["reportBy"], c["project"], c["readOnly"], c["machine"], c["folder"], c["model"], c["effort"]) == ("auto", "kai", True, "box", "K:/w", "claude-opus-5-5", "medium")
+    assert "git log origin/HEAD" in c["prompt"] and '"Waits for you:"' in c["prompt"]
+    assert projects.run_ended(store, store.get("commands/r1")) == ""   # one reporter at a time
+    store.update(f"commands/{cid}", {"status": "done", "costUsd": 0.5})
+    assert projects.run_ended(store, store.get(f"commands/{cid}"), "- Done: s1 (abc1234)") == ""  # a reporter never sends another
+    rep = store.get("projectReports/kai")
+    assert rep["cid"] == cid and rep["text"] == "- Done: s1 (abc1234)" and rep["costUsd"] == 0.5 and rep["auto"] is True
+    assert projects.run_ended(store, store.get("commands/r1")) == ""   # at most one per project per hour
+    assert projects.status(store, "kai")["report"]["text"] == "- Done: s1 (abc1234)"
+    assert all(not c.get("reportBy") or c["id"] == cid for c in store.find("commands"))

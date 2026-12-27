@@ -149,7 +149,7 @@ const OFF = "Every bridge is off: nothing was read or saved. Try again when a br
 const NONE = "No bridge is plugged in: plug one in under Bridge health.";
 const offText = () => (sourceNow() === "none" ? NONE : OFF);
 
-const ASKS = new Set(["get", "find", "count", "seq", "changes", "many"]); // safe to ask again; a write never is (many: gets only)
+const ASKS = new Set(["get", "find", "count", "seq", "changes", "many", "projectStatus"]); // safe to ask again; a write never is (many: gets only)
 const ASK_TRIES = 4;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // One probe at a time decides whether a box is off, however many calls failed together: after a bridge comes back, every
@@ -338,6 +338,15 @@ export async function projectCounts(project: string): Promise<Record<string, num
   const out: Record<string, number> = {};
   for (const by of ok) for (const [k, n] of Object.entries(by)) out[k] = (out[k] ?? 0) + n;
   return out;
+}
+// A project's report panel, its live part in one slim answer (the bridge's projects.status; the owner, 2026-12-27:
+// "I want the project avatar has their report with latest status display without need to ask"). The box that knows the
+// project answers; with several, the answer with the most plans wins. null: no box could answer.
+export async function projectStatus<T extends { plans: unknown[] }>(project: string): Promise<T | null> {
+  const list = await ups();
+  const got = await Promise.allSettled(list.map((b) => callBox<{ status?: T }>(b, { op: "projectStatus", project })));
+  const ok = got.flatMap((g) => (g.status === "fulfilled" && g.value.status ? [g.value.status] : []));
+  return ok.sort((a, b) => b.plans.length - a.plans.length)[0] ?? null;
 }
 export async function getCountFromServer(c: CollRef) {
   const list = await ups();

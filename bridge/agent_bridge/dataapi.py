@@ -21,6 +21,7 @@ sign-in checked there. One JSON body per call:
   {"op": "changes", "since", "wait"}                      -> {"seq": n, "changes": [{"path", "coll", "op"}]}
         waits up to `wait` seconds (25 at most) for a change after `since`: the page's live updates, one open call.
   {"op": "many", "calls": [...]}                          -> {"results": [...]}   several reads in one round trip
+  {"op": "projectStatus", "project": id}                  -> {"status": {...}}    a project's report panel (projects.status)
   {"op": "env_keys"}                                      -> {"keys": [{"name", "group", "kind", "secret", "risky", "when",
                                                                "hint", "set", "last4" (secret) | "value" (plain)}]}
   {"op": "env_set", "name", "value", "confirm"}           -> {"ok": true, "name", "last4" | "value", "backup"}
@@ -287,6 +288,9 @@ class DataApi:
             if not key.startswith("run:"):
                 raise ValueError("bump counts a step's runs only")
             return {"n": self.store.bump(key, int(body.get("least") or 0))}
+        if op == "projectStatus":   # the project report panel's live part (projects.status), a read
+            from . import projects
+            return {"status": projects.status(s, str(body.get("project") or ""))}
         if op == "seq":
             return {"seq": s.seq(str(body.get("coll") or ""))}
         if op == "changes":
