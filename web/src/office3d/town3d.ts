@@ -960,10 +960,13 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // the ship's own tag, "Report", above its cathedral (the hall is under it); in the hall the leader's tag over his head
     // The ship's tag is the way into the hall, so it never leaves the canvas: with the ship past an edge it waits at that edge
     // (under the corner chips at the top), as long as the ship is before the camera
-    const stags: { el: HTMLElement | null; p: number[] | null; on: boolean; pin?: boolean; under?: boolean }[] = ftags.map((x) => ({ ...x, on: focus.kind === "town" }));
+    const stags: { el: HTMLElement | null; p: number[] | null; on: boolean; pin?: boolean; under?: boolean; key?: boolean }[] = ftags.map((x) => ({ ...x, on: focus.kind === "town" }));
     if (ship && shipM) { const q = xf(shipM, [HALL_AT[0], 0, 7.4, 1]); stags.unshift({ el: shipTag, p: proj([q[0], q[1], q[2]]), on: focus.kind === "town", pin: true }); }
-    stags.push({ el: leaderTag, p: leaderAt ? proj(dots && leaderFt ? leaderFt : leaderAt) : null, on: inHall, under: dots && !!leaderFt });
-    for (const { el, p: p0, on, pin, under } of stags) {
+    // key: the leader's tag is the way into his ask box, so it never hides past the top or stands under the corner chips: it
+    // steps under him, and with no room there it waits below the chips (the owner, 2026-12-27: "do all and push", on the
+    // desktop tap that hit the page's top bar, where his tag stood pushed up past the hall's name rows)
+    stags.push({ el: leaderTag, p: leaderAt ? proj(dots && leaderFt ? leaderFt : leaderAt) : null, on: inHall, under: dots && !!leaderFt, key: true });
+    for (const { el, p: p0, on, pin, under, key } of stags) {
       if (!el) continue;
       if (!on || !p0 || (!pin && (p0[0] < -50 || p0[0] > VW + 50 || p0[1] < -50 || p0[1] > VH + 50))) { el.style.visibility = "hidden"; continue; }
       const p = pin ? [Math.max(0, Math.min(VW, p0[0])), Math.max((el.offsetHeight + 66) / chh * VH, Math.min(VH - 8, p0[1]))] : p0;
@@ -975,7 +978,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const fitS = (y0: number, down: boolean) => { let yy = y0; for (let k = 0; k < 12 + H.length; k++) { const r = [x - w / 2 - 3, yy - hh - 2, x + w / 2 + 3, yy + 2]; const hit = placed.find((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]); if (!hit) break; yy = down ? hit[3] + hh + 4 : hit[1] - 2; } return yy; };
       y = under ? fitS(p[1] + hh + 6, true) : fitS(p[1], false); if (under && y > VH - 4) y = fitS(p[1], false);
       // a walker's name pushed past the top (bigger tags, 2026-12-27) stands under its walker instead; with no room there it waits
-      if (!pin && y - hh < 2) { y = fitS(p[1] + hh + 6, true); if (y > VH - 4 || y - hh < 2) { el.style.visibility = "hidden"; continue; } }
+      const top0 = key ? (66 / chh) * VH : 2;
+      if (!pin && y - hh < top0) { y = fitS(p[1] + hh + 6, true); if (y > VH - 4 || y - hh < top0) { if (!key) { el.style.visibility = "hidden"; continue; } y = Math.min(VH - 4, Math.max(top0 + hh, y)); } }
       placed.push([x - w / 2 - 3, y - hh - 2, x + w / 2 + 3, y + 2]);
       if (covered(x - w / 2, y - hh, x + w / 2, y)) { el.style.visibility = "hidden"; continue; }
       el.style.visibility = ""; el.style.left = (x / 12.8) + "%"; el.style.top = (y / 7.2) + "%";

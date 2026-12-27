@@ -119,7 +119,9 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
 }
 
 /** Wait for you: every open item, with big Answer / Approve. */
-function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan[]; onClose: () => void }) {
+// onOpen: Open in Inbox at the end of each card, in every place the list opens (the owner, 2026-12-27: "do all and push",
+// on "the ≡ menu panel has no Open in Inbox")
+function WaitsPanel({ items, plans, onClose, onOpen }: { items: InboxItem[]; plans: Plan[]; onClose: () => void; onOpen?: (id: string) => void }) {
   // a review carries its whole card, so the list is long and its buttons sit at the end: the panel stops above the
   // dock and inside the scene's right edge, so the end of its scroll is always on screen (the owner, 2026-12-27: "add the
   // body with the approve/reject/functional buttons at the end of the scroll")
@@ -139,14 +141,14 @@ function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan
     <Popup className="ow-panel" label="What waits for you" onClose={onClose} boxRef={box}>
       <div className="ow-panel-head"><b>What waits for you</b><button onClick={onClose}>Close</button></div>
       {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
-        <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
+        <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), onOpen, acts: ACTS }} /></div>)}
     </Popup>
   );
 }
 
 /** The bare corner (the owner's pick C, 2026-12-17: "Bare: title + ≡ menu", note "do the same with building screen"): only ≡
  * and the title show; ≡ opens the theme switch, the counts and what waits for you; a dot on ≡ counts what waits. */
-export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: { items: InboxItem[]; plans: Plan[]; stats: ([string, string] | [string, string, string])[];
+export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true, onOpen }: { items: InboxItem[]; plans: Plan[]; stats: ([string, string] | [string, string, string])[]; onOpen?: (id: string) => void;
   theme?: "town" | "galaxy"; onTheme?: (t: "town" | "galaxy") => void; sky?: boolean }) {
   const [open, setOpen] = useState(false), [waits, setWaits] = useState(false);
   // time and weather sit in ≡ (the owner, 2026-12-20: "move weather and time button to top left hamburger button"); T and W still work
@@ -179,7 +181,7 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: 
             : <span className="muted">Nothing waits</span>}</div>
         </Popup>
       )}
-      {waits && <WaitsPanel items={items} plans={plans} onClose={() => setWaits(false)} />}
+      {waits && <WaitsPanel items={items} plans={plans} onOpen={onOpen} onClose={() => setWaits(false)} />}
     </div>
   );
 }
@@ -369,7 +371,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
       {panel?.kind === "ask" && w.at === "ship" && <AskSheet items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
       {panel?.kind === "uxask" && w.at === "ux" && <UxAskSheet projects={uxAskProjects ?? []} items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
-      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onClose={() => setWaitsOpen(false)} />
+      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onOpen={onOpenItem} onClose={() => setWaitsOpen(false)} />
         : <h3>Nothing waits for you <button className="oo-b oo-st" onClick={() => setWaitsOpen(false)}>Hide</button></h3>}</div>}
       <button className={"oo-b oo-st oo-hud" + (hud ? "" : " off")} aria-pressed={!hud} title={hud ? "Hide the HUD: only the town shows (H)" : "Show the HUD (H)"}
         onClick={() => setHud(!hud)}><span className="oo-wide">{hud ? "Hide HUD" : "Show HUD"}</span><span className="oo-narrow">{hud ? "HUD ▾" : "HUD ▴"}</span></button>
@@ -379,7 +381,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     return zoom(
       <div className="ow" data-office="town" data-theme="galaxy" data-hud={hud ? "on" : "off"}>
         <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
-          menu={<OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
+          menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
         {orch()}
       </div>
@@ -405,14 +407,14 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
         <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession}
           onAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
-          menu={<OfficeMenu items={open} plans={plans} theme="town" onTheme={setTheme}
+          menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
         {w.at === "building" && tower && <WarmFloors key={"w:" + tower.id} plans={tower.plans} />}
         {w.at === "building" && tower && landed === "street:" + tower.id && (
           <div className="ow-over ow-over-b" key={"b:" + tower.id}>
             <div className="ow-head ow-head-c">
-              <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
+              <OfficeMenu onOpen={onOpenItem} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
               <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
             </div>
@@ -425,7 +427,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
         {w.at === "ship" && landed === "ship:" && (
           <div className="ow-over ow-over-b ow-over-s" key="ship">
             <div className="ow-head ow-head-c">
-              <OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
+              <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
               <button className="ow-cm-t" title="Back to the town from the mothership" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
               <span className="ow-cm-t ow-tc-t" title="The hall of the Report mothership: one avatar per project, the Report leader on the dais. Tap a project's name to go to its house.">Report · hall</span>
             </div>
@@ -435,7 +437,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
         {w.at === "ux" && landed === "ux:" && (
           <div className="ow-over ow-over-b ow-over-s" key="ux">
             <div className="ow-head ow-head-c">
-              <OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
+              <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
               <button className="ow-cm-t" title="Back to the town from the UI/UX Hall" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
               <span className="ow-cm-t ow-tc-t" title="The gate hall of the UI/UX Hall: one gate per wall, one stand per scored rule. Each app with a UI stands at the gate of its worst wall, in the clear court with 0 wall fails, or on a waiting mat by the door when it has no measure yet.">UI/UX · hall</span>
             </div>
@@ -674,7 +676,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
     <div className={link ? "ow-over ow-over-f" : "ow"} data-office={link ? undefined : "floor"} data-plan={plan.id} data-view={view}>
       {/* the corner: ≡ and ‹ Back to its building; every back button says only "Back" (the owner, 2026-12-18: "the back button using the plan name is too long, just keep the text back is enough with all of this button in all the screens") */}
       <div className="ow-head ow-head-c">
-        <OfficeMenu items={waits} plans={[plan]} stats={game} />
+        <OfficeMenu onOpen={onOpenItem} items={waits} plans={[plan]} stats={game} />
         <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
