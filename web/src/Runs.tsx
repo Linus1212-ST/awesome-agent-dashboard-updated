@@ -16,7 +16,7 @@ import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
 import { Md } from "./Markdown";
 import { LiveText, PcText, RunPictures } from "./FileView";
-import { RunAgents } from "./RunAgents";
+import { RunAgents, RunMark, useAgentMarks } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
@@ -528,6 +528,10 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
   const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), paged && shown.length < all.length, count);
+  // the mark of each shown run's row: its agents by state, one read for the list (the owner, 2026-12-27: "I still
+  // don't see the subagent section"; 2026-12-28, on the preview: "yes I want it so do and push")
+  const marks = useAgentMarks(shown.filter((r) => r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new").map((r) => r.id),
+    shown.some((r) => r.status === "running"));
   return (
     <Section id={"runs.list." + title} title={title} extra={paged && all.length > PAGE ? `${shown.length} of ${all.length}` : all.length}>
       {shown.length === 0 && <p className="muted small">None yet.</p>}
@@ -543,6 +547,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
               <PersonalTag x={r} />
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
               {(r.headline || r.status === "running") && <Headline r={r} />}
+              <RunMark m={marks[r.id]} />
               {r.endGuard && <EndGuard g={r.endGuard} />}
               {r.stuckCall && <StuckCall s={r.stuckCall} />}
               {(r.besideOverlap?.length ?? 0) > 0 && (
@@ -574,11 +579,15 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
               {r.effort && <>{r.effort} · </>}
               {ago(r.startedAt ?? r.createdAt)}
               {r.costUsd != null && <> · {usd(r.costUsd)}</>}
-              {r.subagents ? <> · <span data-run-subagents={r.subagents}>{r.subagents} {r.subagents === 1 ? "subagent" : "subagents"}</span></> : null}
             </>
           }
         >
           <div {...quoteTarget(r)}>
+          {/* the agents board is the first part of an open run, above the Prompt (it sat 9 screens down, under it) */}
+          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
+            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"}
+              owner={{ machine: r.machine, sessionId: r.noSession ? undefined : r.sessionId, cwd: r.cwd ?? r.folder ?? "" }} />
+          )}
           <KbLine r={r} />
           <Section id="run.prompt" title="Prompt">
             <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
@@ -591,9 +600,6 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             </Section>
           )}
           {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
-          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
-            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
-          )}
           {(r.status === "done" || r.status === "lost") && (
             <Section id="run.result" title="Result">
               <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />

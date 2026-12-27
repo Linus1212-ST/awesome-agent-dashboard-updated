@@ -77,3 +77,74 @@ def test_reporter_rows_merge_the_keep_waiting_call():
 def test_no_agents_reads_nothing():
     out = _call("t1", "Bash", {"command": "ls"})
     assert agents_of(out) == [] and count(out) == 0 and live_rows(out) == []
+
+
+def test_marks_count_by_state_and_one_read_for_a_list(tmp_path):
+    from agent_bridge.subagents import marks_of
+    from agent_bridge.texts import Texts
+
+    out = "\n".join([
+        _l(type="system", subtype="init", session_id="s1", cwd="K:/x"),
+        _call("t1", "Agent", {"description": "A", "run_in_background": False}),
+        _res("t1", "ok"),
+        _call("t2", "Agent", {"description": "B"}),
+        _call("t3", "Agent", {"description": "C"}),
+        _l(type="system", subtype="task_started", task_id="a3", tool_use_id="t3"),
+        _l(type="system", subtype="task_notification", task_id="a3", tool_use_id="t3", status="failed", summary="x"),
+    ])
+    assert marks_of(agents_of(out)) == {"n": 3, "done": 1, "work": 1, "bad": 1}
+    t = Texts.__new__(Texts)
+    t.out_dir, t.logs, t.backup, t.store, t.on_named = tmp_path, tmp_path / "logs", None, None, None
+    (tmp_path / "aa11.out").write_text(out, encoding="utf-8")
+    (tmp_path / "bb22.out").write_text(_l(type="system", subtype="init", session_id="s2"), encoding="utf-8")
+    got = t.agent_marks(["aa11", "bb22", "cc33", "../x"])
+    assert got == {"marks": {"aa11": {"n": 3, "done": 1, "work": 1, "bad": 1}}}  # no agent, no record, bad id: left out
+    assert t.agent_marks(["aa11"]) == got  # the second ask is answered the same
+    assert t.answer({"agentMarks": ["aa11"]}) == got
+
+
+def test_quiet_log_without_an_end_reads_ended(tmp_path):
+    import os
+    import time
+
+    out = "\n".join([
+        _call("t1", "Agent", {"description": "Build"}),
+        _l(type="system", subtype="task_started", task_id="a7", tool_use_id="t1"),
+    ])
+    sub = tmp_path / "subagents"
+    sub.mkdir()
+    log = sub / "agent-a7.jsonl"
+    log.write_text(_l(type="assistant", timestamp="2026-12-27T10:00:00Z", message={"content": [{"type": "text", "text": "half way"}]}), encoding="utf-8")
+    assert agents_of(out, sub)[0]["state"] == "at work"  # the log is fresh: it may still work
+    old = time.time() - 3600
+    os.utime(log, (old, old))
+    [a] = agents_of(out, sub)
+    assert (a["state"], a["later"], a["report"]) == ("ended", True, "half way")
+
+
+def test_session_from_the_record_and_reporter_state_from_its_run(tmp_path):
+    from agent_bridge.texts import Texts
+
+    class Store:
+        def get(self, path):
+            return {"commands/aa11": {"sessionId": "s9"}, "commands/" + "c" * 20: {"status": "stopped"}}.get(path)
+
+    t = Texts.__new__(Texts)
+    t.out_dir, t.logs, t.backup, t.store, t.on_named = tmp_path, tmp_path / "logs", None, Store(), None
+    sub = tmp_path / "logs" / "proj" / "s9" / "subagents"
+    sub.mkdir(parents=True)
+    (tmp_path / "logs" / "proj" / "s9.jsonl").write_text("{}", encoding="utf-8")
+    (sub / "agent-a9.meta.json").write_text(json.dumps({"finished": True}), encoding="utf-8")
+    (sub / "agent-a9.jsonl").write_text(_l(type="assistant", timestamp="2026-12-27T10:00:00Z", message={"content": [
+        {"type": "tool_use", "id": "y", "name": "SubagentHandback", "input": {"message": "built"}}]}), encoding="utf-8")
+    out = "\n".join([  # no init line: a turn the live process started by itself
+        _call("t1", "Agent", {"description": "Build"}),
+        _l(type="system", subtype="task_started", task_id="a9", tool_use_id="t1"),
+        _call("r1", "mcp__agent-inbox__project_report", {"project": "kai", "question": "status"}),
+        _res("r1", json.dumps({"result": "Still going. Reporter " + "c" * 20})),
+    ])
+    (tmp_path / "aa11.out").write_text(out, encoding="utf-8")
+    rows = t.agents("aa11")["agents"]
+    assert [(a["kind"], a["state"]) for a in rows] == [("agent", "done"), ("reporter", "stopped")]
+    assert rows[0]["report"] == "built"
+    assert t.agent_marks(["aa11"]) == {"marks": {"aa11": {"n": 2, "done": 1, "work": 0, "bad": 1}}}

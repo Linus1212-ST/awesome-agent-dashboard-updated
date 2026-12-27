@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 
 AGENT_TOOLS = ("Agent", "Task")
 REPORT_TOOL = "project_report"  # an MCP tool's name ends with it (mcp__agent-inbox__project_report)
+QUIET_S = 1800  # an agent with no end mark whose own log has not grown for this long has ended (its process is gone)
 PROMPT_MAX = 20000
 REPORT_MAX = 40000
 _CALL = re.compile(r'"name":\s*"(?:Agent|Task)"')
@@ -83,8 +85,12 @@ def _from_log(sub_dir: Path, task_id: str) -> dict | None:
                     tools.append(str(b.get("name") or "?"))
             elif b.get("type") == "text" and str(b.get("text") or "").strip():
                 last = str(b["text"])
+    try:
+        quiet = time.time() - log.stat().st_mtime
+    except OSError:
+        quiet = 0.0
     return {"report": report or last, "handback": bool(report), "tools": tools, "ms": _ms(first, end) if first and end else None,
-            "finished": bool(meta.get("finished")), "error": error}
+            "finished": bool(meta.get("finished")), "error": error, "quiet": quiet}
 
 
 def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
@@ -194,6 +200,10 @@ def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
             if a["state"] == "at work" and (got["finished"] or got["handback"]):
                 a["state"], a["later"] = ("failed" if got["error"] and not got["handback"] else "done"), True
                 a["tokens"] = None  # the run's last count was taken while it still worked
+            elif a["state"] == "at work" and got["quiet"] > QUIET_S:
+                # no end mark and a log that stopped growing: its run was stopped or hit a limit and took it along
+                # (run 1ed7082d, 2026-12-27: "stopped at the usage limit", its agent read "at work" a day later)
+                a["state"], a["later"], a["tokens"] = "ended", True, None
             elif a["state"] == "failed" and got["handback"]:
                 a["state"] = "done"  # it was sent on (SendMessage) after a failed try and handed back
             if got["error"] and not a["report"]:
@@ -208,6 +218,16 @@ def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
 def count(out: str) -> int:
     """How many agents a run started (for the run's record at its end); 0 with no agent call."""
     return len(agents_of(out)) if has_agents(out) else 0
+
+
+def marks_of(rows: list[dict]) -> dict:
+    """A run's agents counted by state, for the mark on its row: {n, done, work, bad}. "work" is still at work, "bad"
+    is failed, stopped or ended with no report state; n is all of them (the owner, 2026-12-27, on the preview of the
+    run row's mark: "yes I want it so do and push")."""
+    m = {"n": len(rows), "done": 0, "work": 0, "bad": 0}
+    for a in rows:
+        m["done" if a["state"] == "done" else "work" if a["state"] == "at work" else "bad"] += 1
+    return m
 
 
 def live_rows(out: str) -> list[dict]:
