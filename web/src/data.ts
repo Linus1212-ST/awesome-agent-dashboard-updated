@@ -9,8 +9,7 @@ import type { Intent } from "./IntentBox";
 import type { MissedKind } from "./Missed";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { StepCommand } from "./runTree";
-import type { PersonalMark } from "./personal";
-import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, setDoc, startAfter, updateDoc, where, type QueryConstraint, type QueryDocumentSnapshot, isGone, useUpKey } from "./fs";
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, picked, query, setDoc, startAfter, updateDoc, where, type QueryConstraint, type QueryDocumentSnapshot, isGone, useUpKey } from "./fs";
 import { db } from "./firebase";
 import { useActive } from "./pageReads";
 
@@ -258,6 +257,7 @@ export type StepReport = {
 export type Decision = { id: string; title: string; choice: string; text: string };
 export type PlanVersion = {
   id: string; planId: string; n: number; text: string; note: string; createdAt: string; parent?: number; madeBy?: Decision[];
+  slim?: true; // only its display row is read so far (usePlanVersions first): number, note, date, phase, step ids and titles
   parts?: Parts; change?: { kind: PlanKind | "board"; message: string };
   phase?: Phase; phaseMove?: { from: Phase; to: Phase; order: string }; // phases.ts
   harness?: HarnessItem[]; // harness.ts: the list as it is in this version
@@ -339,7 +339,7 @@ export type Run = {
   engine?: string; firstTokenMs?: number | null; totalMs?: number | null; sources?: { title: string; url: string }[];
   pausedUntilAt?: string | null; // a run paused by the usage limit: the reset time the bridge read from claude's message
   autoContinue?: boolean; // continues by itself at the reset (bridge runs.py _pause, _auto_continue)
-  autoBy?: "last" | "owner" | null; // the run that paused last, or the owner's pick
+  autoBy?: "default" | "last" | "owner" | null; // every paused run by default ("last": a run paused before 2026-12-26), or the owner's pick
   continuedBy?: string; // the run that does this one's leftover work
   continueOf?: string; // the paused run this one continues
   moved?: { from: string; to: string }[]; // approve_generated: the approved files, where they went
@@ -374,6 +374,7 @@ export type Run = {
   permissionMode?: RunMode; // the setting the bridge read when this run went
   tel?: Tel; // the run's own numbers, written by the bridge when it ends (telemetry.ts; bridge runs.py run_tel)
   model?: string; effort?: string; // what the run went with: its own choice, else the setting in meta/runs (RunWith)
+  family?: Family; familyAsked?: { model?: string; effort?: string }; // the thread it keeps (bridge family.py)
   noSession?: boolean; // a one-off start: its session is never saved, so no messages can follow
   freshFrom?: string; contextTokens?: number; // the message went to a fresh session with a handoff from this one (handoff.py)
   // KB first (plan bf73af63 F1, bridge records.py gate_for_run): the records the run was given and the ones its report cited
@@ -401,6 +402,7 @@ export type Run = {
   endedAt?: string;
   result?: string;
   costUsd?: number;
+  subagents?: number; // the agents the run started (subagents, the leader's reporters), counted at its end (bridge subagents.py)
   error?: string;
 };
 
@@ -552,9 +554,45 @@ function useScoped<T>(name: string, field: string, value: string | undefined): T
 }
 
 // One plan's versions, read only while its page is open. Sorted here, so the query needs no composite index.
-export function usePlanVersions(planId: string | undefined): PlanVersion[] | null {
+// first (the plan page; the owner, 2026-12-24: "make it read the display rows first"): the version numbers the page shows
+// at once. Then the display rows of every version (the bridge's look_show: number, parent, note, date, phase, step ids
+// and titles; measured 6 ms and 130 KB for 63 versions against 12 MB whole) and the whole record of the first ones,
+// of the newest and of their parents are read at once, and the page opens on them; every other version is marked slim
+// until the whole read below arrives and replaces them all. A view that shows the body of a slim version shows
+// "Loading" for it, never an empty version. A bridge that does not know pick answers whole: the same page, no gain.
+const VERSION_ROW = ["id", "planId", "n", "parent", "note", "createdAt", "phase", "parts.steps.id", "parts.steps.title"];
+export async function versionsFirst(planId: string, first: number[]): Promise<PlanVersion[]> {
+  const got = await getDocs(picked(query(collection(db, "planVersions"), where("planId", "==", planId)), VERSION_ROW));
+  const rows = got.docs.map((d) => d.data() as PlanVersion);
+  if (rows.some((r) => typeof r.text === "string")) return rows.map(withFullParts).sort((a, b) => a.n - b.n); // whole already
+  const newest = rows.filter((r) => r.parts).sort((a, b) => b.n - a.n)[0]?.n;
+  const want = new Set<number>();
+  for (const n of [...first, newest]) {
+    const r = rows.find((x) => x.n === n);
+    if (!r) continue;
+    want.add(r.n);
+    const parent = r.parent ?? r.n - 1;
+    if (rows.some((x) => x.n === parent)) want.add(parent);
+  }
+  const whole = new Map<number, PlanVersion>();
+  await Promise.all([...want].map(async (n) => {
+    const s = await getDoc(doc(db, "planVersions", `${planId}_v${n}`));
+    if (s.exists()) whole.set(n, s.data() as PlanVersion);
+  }));
+  if ([...want].some((n) => !whole.has(n))) throw new Error("a version the page needs was not read"); // wait for the whole read
+  return rows.map((r) => withFullParts(whole.get(r.n) ?? { ...r, text: "", slim: true as const })).sort((a, b) => a.n - b.n);
+}
+export function usePlanVersions(planId: string | undefined, first?: (number | undefined)[]): PlanVersion[] | null {
   const [rows, setRows] = useState<PlanVersion[] | null>(null);
+  const [early, setEarly] = useState<{ plan: string; rows: PlanVersion[] } | null>(null);
   const active = useActive();
+  const firstKey = first ? first.filter((n) => n !== undefined).join(",") : null;
+  useEffect(() => {
+    if (!planId || !active || firstKey === null) return;
+    let gone = false;
+    versionsFirst(planId, firstKey.split(",").filter(Boolean).map(Number)).then((r) => { if (!gone) setEarly({ plan: planId, rows: r }); }, () => undefined);
+    return () => { gone = true; };
+  }, [planId, active, firstKey]);
   useEffect(() => {
     if (!planId) return setRows(null);
     if (!active) return;
@@ -562,20 +600,52 @@ export function usePlanVersions(planId: string | undefined): PlanVersion[] | nul
       (setRows(s.docs.map((d) => withFullParts(d.data() as PlanVersion)).sort((a, b) => a.n - b.n))),
     );
   }, [planId, active]);
-  return rows;
+  return rows ?? (early && early.plan === planId ? early.rows : null);
 }
 // The steps of a plan's current version only (the building view: one row per floor, its step titles), not every version.
-export function useVersionSteps(planId: string | undefined, n: number | undefined): { id: string; title: string }[] | null {
-  const [got, setGot] = useState<{ key: string; rows: { id: string; title: string }[] } | null>(null);
-  const active = useActive(), key = `${planId}:${n}`;
+// Read by the version's own id (planVersions/<plan>_v<n>, the id the bridge writes): the bridge finds one record by its
+// key, where a search by planId and n read every version of every plan (measured 2026-12-24: 402 versions, 27 MB,
+// 0.21 s a search, 4.2 s for the 22 floors of one house; by id the 22 take 0.08 s). Reads asked at the same moment go
+// as one call (fs.ts getFrom). What was read stays for the page's life, so a house opened again shows its floors at
+// once while the listener reads it again. The owner, 2026-12-24: "current reading floor is too long, check how it is
+// running now and optimize loading phase".
+// One listener per version however many parts of the screen show it (the floor's row, its group count, the Start sheet).
+type VersionSteps = { id: string; title: string }[];
+const STEP_PICK = ["parts.steps.id", "parts.steps.title"];
+const stepsRead = new Map<string, VersionSteps>();
+const stepsLive = new Map<string, { fns: Set<(rows: VersionSteps) => void>; off: () => void }>();
+function watchSteps(key: string, planId: string, n: number, fn: (rows: VersionSteps) => void): () => void {
+  let w = stepsLive.get(key);
+  if (!w) {
+    const fns = new Set<(rows: VersionSteps) => void>();
+    // only the step ids and titles are asked for (STEP_PICK): the rows need no more, a whole version is up to 289 KB
+    const off = onSnapshot(picked(doc(db, "planVersions", `${planId}_v${n}`), STEP_PICK), (s) => {
+      const v = s.data() as PlanVersion | undefined;
+      const rows = (v?.parts?.steps ?? []).map((x) => ({ id: x.id, title: x.title }));
+      stepsRead.set(key, rows);
+      fns.forEach((f) => f(rows));
+    });
+    stepsLive.set(key, (w = { fns, off }));
+  }
+  const mine = w;
+  mine.fns.add(fn);
+  return () => {
+    mine.fns.delete(fn);
+    if (!mine.fns.size && stepsLive.get(key) === mine) {
+      stepsLive.delete(key);
+      mine.off();
+    }
+  };
+}
+export function useVersionSteps(planId: string | undefined, n: number | undefined): VersionSteps | null {
+  const key = `${planId}:${n}`;
+  const [got, setGot] = useState<{ key: string; rows: VersionSteps } | null>(null);
+  const active = useActive();
   useEffect(() => {
     if (!planId || n === undefined || !active) return;
-    return onSnapshot(query(collection(db, "planVersions"), where("planId", "==", planId), where("n", "==", n)), (s) => {
-      const v = s.docs[0]?.data() as PlanVersion | undefined;
-      setGot({ key, rows: (v?.parts?.steps ?? []).map((x) => ({ id: x.id, title: x.title })) });
-    });
+    return watchSteps(key, planId, n, (rows) => setGot({ key, rows }));
   }, [planId, n, active]);
-  return got && got.key === key ? got.rows : null;
+  return got && got.key === key ? got.rows : stepsRead.get(key) ?? null;
 }
 // A version written with only some parts (the SIM office plans hold only steps, 2026-12-10) gets the missing lists and
 // texts as empty, so no part view reads an undefined list.
@@ -767,7 +837,10 @@ export const startRun = (machine: string, folder: string, prompt: string, w?: Ru
   }).then(() => id);
 };
 // Projects above plans (bridge projects.py, plan 54825b10): every project and the Settings default (settings/projects).
-export type Project = { id: string; name: string };
+// An app with a UI of a project: the unit of the UI/UX Hall (projects.py apps); walls is missing until its first measure
+export type UiApp = { name: string; kind: "url" | "file" | "build"; target: string; walls?: number; by?: Record<string, number>; taps?: number; checkedAt?: string; note?: string };
+// builtIn: made by the bridge at start and locked (never renamed, deleted or the default)
+export type Project = { id: string; name: string; builtIn?: boolean; apps?: UiApp[] };
 export const useProjects = () => useCollection<Project>("projects");
 export type ProjectSettings = { defaultProject?: string; costCap?: number; contextLimit?: number };
 export function useProjectSettings(): ProjectSettings | null | undefined {
@@ -832,6 +905,14 @@ export const localRun = async (machine: string, model: string, prompt: string, f
     ...(effort ? { effort } : {}), ...(personal ? { personal: true } : {}), status: "new", createdAt: new Date().toISOString() });
   return id;
 };
+/** One run by its id, live: undefined while it is read, null when the bridge has no such command yet. The hall's ask box
+ * reads the runs it started this way, however old they are (the run lists of the Office end at 24 hours). */
+export function useRunById(id: string): Run | null | undefined {
+  const [r, setR] = useState<Run | null | undefined>(undefined);
+  const active = useActive();
+  useEffect(() => { if (!id || !active) return; return onSnapshot(doc(db, "commands", id), (s) => setR((s.data() as Run | undefined) ?? null)); }, [id, active]);
+  return r;
+}
 // A work folder added on the page (step i4, the owner's choice, 2026-11-12: "Bridge checks"): the bridge on that
 // machine checks it (exists; not a drive root, the user folder, AppData or .ssh), then adds it with no restart.
 // onEnd gets the bridge's answer: done, or failed with why.
@@ -848,6 +929,31 @@ export const addRoot = (machine: string, name: string, folder: string, onEnd: (o
     });
   });
 };
+// A thread's family (bridge family.py; the owner, 2026-12-27: "the child session/run inherit from the parent so no
+// change model effort for a thread of work"): the box, runner, model, effort and folder of its first run. Every run of
+// the thread after it (messages, inbox answers, steps, forks, fresh sessions) runs with it, never the Runs tab setting.
+export type Family = { box: string; runner: string; model: string; effort: string; cwd: string; root: string };
+const EXACT = (m?: string) => !!m && /^claude-/.test(m);
+export const familyOf = (rows: Run[]): Family | null => {
+  const own = rows.filter((r) => r.action !== "local").sort((a, b) => String(a.startedAt ?? a.createdAt ?? "").localeCompare(String(b.startedAt ?? b.createdAt ?? "")));
+  const f = own.find((r) => r.family?.model)?.family;
+  if (f) return f;
+  const r = own.find((x) => EXACT(x.model) && x.effort);
+  return r ? { box: r.machine ?? "", runner: "claude", model: r.model!, effort: r.effort!, cwd: r.cwd ?? r.folder ?? "", root: r.id } : null;
+};
+// read once when the place opens (no live read): undefined while loading, null for a thread with no run yet
+export function useFamily(sessionId?: string): Family | null | undefined {
+  const [got, setGot] = useState<{ sid: string; f: Family | null } | null>(null);
+  useEffect(() => {
+    if (!sessionId) return;
+    let on = true;
+    getDocs(query(collection(db, "commands"), where("sessionId", "==", sessionId))).then((s) => {
+      if (on) setGot({ sid: sessionId, f: familyOf(s.docs.map((d) => d.data() as Run)) });
+    }).catch(() => on && setGot({ sid: sessionId, f: null }));
+    return () => { on = false; };
+  }, [sessionId]);
+  return !sessionId ? null : got?.sid === sessionId ? got.f : undefined;
+}
 // A message to an existing session: the bridge resumes it with the message once it is closed.
 // mark: s5 Personal's continue box ({personal: true}) and its Fork ({personal: true, forkSession: true}, bridge runs.py
 // _fork_session)
@@ -857,15 +963,6 @@ export const sendMessage = (machine: string, sessionId: string, cwd: string, pro
   return setDoc(doc(db, "commands", id), {
     id, action: "message", machine, sessionId, cwd, prompt, status: "new", createdAt: new Date().toISOString(), ...withRun(w), ...(mark ?? {}),
   }).then(() => id);
-};
-// s5 Personal: the personal tasks (bridge personal.py), their runs and their sessions; read only while Home is open
-export const usePersonalMarks = () => useCollection<PersonalMark>("personal@on", where("personal", "==", true), limit(100));
-export const usePersonalRuns = () => useCollection<Run>("commands@personal", where("personal", "==", true), orderBy("createdAt", "desc"), limit(200));
-export const usePersonalSessions = () => useCollection<Session>("sessions@personal", where("personal", "==", true), orderBy("lastAt", "desc"), limit(100));
-// The thread's Done (done) and Move to Agent (on: false clears the personal mark on the session, its runs and its plans)
-export const setPersonal = (machine: string, sessionId: string, change: { on?: boolean; done?: boolean }) => {
-  const id = newId();
-  return setDoc(doc(db, "commands", id), { id, action: "personal", machine, sessionId, ...change, status: "new", createdAt: new Date().toISOString() });
 };
 // A message or an answer that waits on a session last used in the app or a terminal: cancel it, or send it anyway
 // (the bridge resumes the session in a second process; the conversation splits). A running turn always waits.

@@ -94,7 +94,7 @@ function Drawn({ plan, first, reads, all, items }: { plan: Plan; first: string; 
   const asked = useMemo(() => items.filter((i) => i.planId === n.planId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)), [items, n.planId]);
   return (
     <>
-      <Section id="plan.graph.legend" title="Legend" extra="what each mark means"><Legend forks /></Section>
+      <Section id="plan.graph.legend" title="Legend" extra={<span className="guide">what each mark means</span>}><Legend forks /></Section>
       <Section id="plan.graph.radial" title="Radial" extra={`${goals.length} plans · ${runs.length} runs`}>
         <Drawing lay={lay} nodes={fam.nodes} start={start} picked={pick !== null} ready first="fit" whole="Whole family" label="the runs of this plan and its family"
           box={(x) => <Box n={x} on={fam.on.has(x.id)} here={fam.here.has(x.id)} mark={mark(x)} picked={n.id === x.id} open={x.planId === plan.id} title={`Plan ${x.letter}: ${of(x).plan.title}\n${goal(x)}`}

@@ -16,7 +16,8 @@ the tunnel. Two calls:
   The same one-file ticket serves a picture a run made (allow_made) and a text file a run named (allow_named).
 - POST /usage with the owner's token and {what: "claude" | "firestore"}: the Claude plan windows or the bridge's
   Firestore counts for today (usage.py), never stored (the owner's pick, 2026-11-09: "Both ... two separated button
-  for claude and firestore").
+  for claude and firestore"). {what: "report"}: the Report tab's rows (otel.py). {what: "filter", list}: every row of
+  a list, slim, for the page's list filter (filterrows.py).
 - POST /text with the owner's token and {session, turn} or {run}: the whole text of a session's turn or of a run's
   result, read from this PC (texts.py), never stored (the owner's choice, 2026-11-08: "do option 3, the dashboard
   only load the file stored on the PC").

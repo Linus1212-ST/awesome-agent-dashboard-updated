@@ -46,8 +46,11 @@ A run cut by the usage limit is "paused", not failed (the owner's words, 2026-11
 run tab and session tab to do the leftover work manually"; choice "Continue + auto at reset", note "auto only the last
 or the message I choose to auto restart when limit lifted"). "continue" (target) makes the leftover run: a plan from a
 session again (its finished pages are kept, _earlier_notes), or a message to the run's session that goes on from where
-it stopped. At the reset time the bridge continues by itself only the run that paused last, plus every paused run the
-owner marked with "auto_continue" (target, on).
+it stopped. At the reset time the bridge continues by itself every paused run whose reset time it read (the owner's
+words, 2026-12-26: "I want the auto continue feature is not a queue, every message will set default to on restart, then
+when it is continued the old session need to be stop instead of now I need to manually stop them"; before that day only
+the run that paused last did). The owner turns one off or on again with "auto_continue" (target, on). A paused run that
+is continued, by the button or by itself, ends as stopped (stoppedBy "continue"): its leftover run carries the work.
 """
 
 from __future__ import annotations
@@ -89,7 +92,6 @@ from .otel import Exporter
 from .stuck import Watchdog
 from .askrun import Asks
 from . import orders
-from . import personal
 from .evidence import Evidence
 from .glance import Glance
 from .boardformat import board_gaps, update_block
@@ -104,6 +106,7 @@ from .sends import Sends
 from .endguard import is_step_run
 from .redact import redact
 from .results import root_run
+from .family import Families, make as make_family
 from .search import NO_KEY, SearchRun, settings as search_settings
 from .localrun import NO_SERVER, Budgets, LocalModels, LocalRun, gather, server_url, settings as local_settings
 from .vllmrun import NO_VLLM, VllmBudgets, VllmRun, list_vllm, vllm_url
@@ -569,6 +572,9 @@ class Runs:
         # from a listen (prefs_feed, set by cli.py), read once only until the listen's first answer.
         self.sid_of: dict[str, str] = {}
         self.prefs_feed = None  # listen.QueryFeed on meta/runs; None = read the document
+        # family.py: the box, runner, model, effort and folder a thread keeps from its first run (the owner, 2026-12-27)
+        self.families = Families(store, MODELS, EFFORTS)
+        self.fam_fields: dict[str, dict] = {}  # run id -> its family fields, written with its "running" write
         # "new" commands already acted on: a listener snapshot can lag behind our own write, never act twice
         self.acted: set[str] = set()
         self.calm = None  # calm.Calm, set by cli.py watch: the lost-server retry waits for a calm box
@@ -781,17 +787,52 @@ class Runs:
         return "auto" if self.prefs().get("permissionMode") == "auto" else "manual"
 
     def run_with(self, c: dict) -> tuple[str, str]:
-        """(model, effort) for a run, always exact: the run's own choice, else this box's own setting (meta/runs
-        boxes.<machine>.claude; the owner, 2026-12-09, "Run setting: one or per bridge": "A: per bridge"), else the
-        older one setting for all (meta/runs model, effort), else claude-opus-5-5 and medium (the owner's picks,
-        2026-11-10: "Setting plus a choice on each message"; "I want exact option"). A name that is not one of MODELS, or
-        an effort not in EFFORTS, falls to the next in that order."""
+        """(model, effort) for a run, always exact. A run that continues a thread (a message, an inbox answer, an ask
+        back, a step, a fork, a fresh session, a check) takes its thread's family whole (family.py; the owner,
+        2026-12-27: "the child session/run inherit from the parent so no change model effort for a thread of work"); a
+        pick the run carries that differs is kept on the row as familyAsked, never used. A new thread (a Start): the
+        run's own choice, else this box's own setting (meta/runs boxes.<machine>.claude; the owner, 2026-12-09, "Run
+        setting: one or per bridge": "A: per bridge"), else the older one setting for all (meta/runs model, effort),
+        else claude-opus-5-5 and medium (the owner's picks, 2026-11-10: "Setting plus a choice on each message"; "I want
+        exact option"). A name that is not one of MODELS, or an effort not in EFFORTS, falls to the next in that order.
+        A step's own pick no longer wins (the owner, 2026-12-27, "Clash 1: per-step picks": "B. Family wins"). A run on
+        another box than the family's moves the family there: the box and folder follow, model and effort stay (the
+        owner, 2026-12-27, "Clash 2: box move": "A. Move allowed, family follows")."""
+        exact = lambda m: ALIASES.get(str(m or ""), str(m or ""))
+        fam = self.families.inherited(c)
+        own_m, own_e = exact(c.get("model")), c.get("effort")
+        if fam and fam.get("runner", "claude") == "claude" and fam.get("model") in MODELS and fam.get("effort") in EFFORTS:
+            model, effort = fam["model"], fam["effort"]
+            if fam.get("box") != self.machine:  # the owner moved the thread to this box: the family follows
+                fam = {**fam, "box": self.machine, "cwd": c.get("cwd") or c.get("folder") or fam.get("cwd") or ""}
+            self._write_family(c, fam, (own_m, own_e), (model, effort))
+            return model, effort
         prefs = self.prefs()
         mine = ((prefs.get("boxes") or {}).get(self.machine) or {}).get("claude") or {}
-        exact = lambda m: ALIASES.get(str(m or ""), str(m or ""))
-        model = next((m for m in (exact(c.get("model")), exact(mine.get("model")), exact(prefs.get("model"))) if m in MODELS), DEFAULT_MODEL)
-        effort = next((e for e in (c.get("effort"), mine.get("effort"), prefs.get("effort")) if e in EFFORTS), DEFAULT_EFFORT)
+        model = next((m for m in (own_m, exact(mine.get("model")), exact(prefs.get("model"))) if m in MODELS), DEFAULT_MODEL)
+        effort = next((e for e in (own_e, mine.get("effort"), prefs.get("effort")) if e in EFFORTS), DEFAULT_EFFORT)
+        cid = str(c.get("id") or "")
+        root = make_family(self.machine, "claude", model, effort, c.get("folder") or c.get("cwd") or "", cid)
+        self._write_family(c, root, (own_m, own_e), (model, effort))
         return model, effort
+
+    def _write_family(self, c: dict, fam: dict, asked: tuple, used: tuple) -> None:
+        """The family waits for the run's own "running" write (family_fields), so it costs no extra write; the runs after
+        it find it there (family.of_session). A pick the run carried that the family overrode is kept as familyAsked."""
+        cid = str(c.get("id") or "")
+        if not cid:
+            return
+        fields: dict = {"family": fam}
+        if any(a and a != u for a, u in zip(asked, used)):
+            fields["familyAsked"] = {k: a for k, a, u in zip(("model", "effort"), asked, used) if a and a != u}
+        if len(self.fam_fields) > 500:  # rows read for a look only (a fork check) never reach a running write
+            self.fam_fields.clear()
+        self.fam_fields[cid] = fields
+
+    def family_fields(self, c: dict) -> dict:
+        """The family fields run_with made for this run, for its "running" write; {} when none."""
+        self.families.drop(str(c.get("id") or ""))
+        return self.fam_fields.pop(str(c.get("id") or ""), {})
 
     def step(self, todo: list[dict] | None = None) -> list[str]:
         """Acts on the commands still to do. `todo` comes from the listener (listen.py); without it, ask Firestore."""
@@ -881,7 +922,6 @@ class Runs:
                     else self._search(c) if action == "search"
                     else self._local(c) if action == "local"
                     else self._continue(c) if action == "continue" else self._auto_continue(c) if action == "auto_continue"
-                    else self._personal(c) if action == "personal"
                     else self._unknown(c))
 
     def _after_commands(self, log: list[str]) -> list[str]:
@@ -928,29 +968,26 @@ class Runs:
                     if c.get("machine") == self.machine and c.get("autoContinue") and at and not c.get("continuedBy"):
                         try:
                             self.auto[c["id"]] = {"due": datetime.fromisoformat(at).timestamp() + LIMIT_MARGIN,
-                                                  "by": c.get("autoBy") or "last"}
+                                                  "by": c.get("autoBy") or "default"}
                         except ValueError:
                             pass
             return self.auto
 
     def _pause(self, cid: str, res: dict, stage: str | None = None, at: datetime | None = None) -> None:
-        """A run cut by the usage limit: paused, with the reset time. It becomes the one "last" auto continue; an
-        earlier "last" one stops being auto, the owner's own picks stay (the owner's note, 2026-11-09: "auto only the
-        last or the message I choose to auto restart when limit lifted")."""
+        """A run cut by the usage limit: paused, with the reset time. Every such run continues by itself at the reset,
+        with no pick among them (the owner's words, 2026-12-26: "I want the auto continue feature is not a queue, every
+        message will set default to on restart"); the owner can turn one off (_auto_continue)."""
         text = str(res.get("result") or "")
         at = at or reset_time(text, datetime.now(timezone.utc))
         auto = self._auto_runs()
         sets = {}  # event sourced (orders.py, the owner 2026-12-09: "Event sourced"): the pause is the order's change
         with self.auto_lock:
-            for k in [k for k, a in auto.items() if a["by"] == "last"]:
-                del auto[k]
-                sets[f"commands/{k}"] = {"autoContinue": False, "autoBy": None}
             if at is not None:
-                auto[cid] = {"due": at.timestamp() + LIMIT_MARGIN, "by": "last"}
+                auto[cid] = {"due": at.timestamp() + LIMIT_MARGIN, "by": "default"}
         fields = {"status": "paused", "endedAt": now_iso(), "error": redact(text, 300),
                   "pausedUntil": text.partition("resets ")[2].strip() or (at.astimezone().strftime("%H:%M") if at else "the usage limit resets"),
                   "pausedUntilAt": at.isoformat() if at else None,
-                  "autoContinue": at is not None, "autoBy": "last" if at else None}
+                  "autoContinue": at is not None, "autoBy": "default" if at else None}
         if stage:
             fields["stage"] = stage
         sets[f"commands/{cid}"] = fields
@@ -996,11 +1033,15 @@ class Runs:
                                           "phaseOrder", "chain", "forkPlan") if k in old}}
         self.store.put_many({f"commands/{nid}": {"id": nid, "machine": self.machine, "status": "new",
                                                  "createdAt": now_iso(), "continueOf": target, **new,
-                                                 **({"serverRetry": True, **{k: old[k] for k in ("model", "effort", "fresh", "mode", "askBackId", "runner")
+                                                 **({"serverRetry": True, **{k: old[k] for k in ("model", "effort", "fresh", "mode", "askBackId", "runner", "family")
                                                      if old.get(k)}} if lost_server else {})}})
         with self.auto_lock:
             (self.auto or {}).pop(target, None)
-        self.store.update(f"commands/{target}", {"continuedBy": nid, "autoContinue": False, "autoBy": None})
+        # a paused run that went on ends as stopped by itself (the owner's words, 2026-12-26: "when it is continued the
+        # old session need to be stop instead of now I need to manually stop them"). Its step is not sent back to
+        # next and its end time stays the pause: the leftover run carries the step. A failed run keeps its status.
+        self.store.update(f"commands/{target}", {"continuedBy": nid, "autoContinue": False, "autoBy": None,
+                                                  **({"status": "stopped", "stoppedBy": "continue"} if status == "paused" else {})})
         # the answers this run carried now ride on the leftover run: _answer_back only writes an item whose commandId
         # is the ending run, so items left on the paused run stayed "delivering" forever (s14, 2026-11-22)
         for i in new.get("inboxIds") or ([new["inboxId"]] if new.get("inboxId") else []):
@@ -1100,6 +1141,10 @@ class Runs:
         url = vllm_url(self.env_path) if vllm else server_url(self.env_path)
         effort = str(c.get("effort") or "").strip()  # s15: only one the model has; none picked stays as before
         base = {"engine": "vllm" if vllm else "ollama", "model": model, "workType": "local", **({"effort": effort} if effort else {})}
+        # family.py: a local run is the root of its own thread: its box, runner, model and effort go on its row, so a
+        # run that continues it later keeps them (the owner, 2026-12-27: "when I run with local model later then the
+        # box, model, effort, location is kept in the inheritance family of runs")
+        base["family"] = make_family(self.machine, base["engine"], model, effort, "", str(c.get("id") or ""))
 
         def refuse(why: str) -> str:
             self.store.update(path, {"status": "failed", "endedAt": now_iso(), "error": why, **base})
@@ -1274,7 +1319,7 @@ class Runs:
         self.sid_of[c["id"]] = sid
         (self.out_dir / f"{c['id']}.out").touch()
         self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": live.pid, "startedAt": now_iso(),
-                                                  "permissionMode": mode, "model": model, "effort": effort,
+                                                  "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c),
                                                   "liveIn": live.stream.stem, "streamFrom": start, "waitReason": None, **kb, **bu})
         self._answer_back(c, {"waitReason": None})
         return f"{c['id']}: sent into the live process of session {sid} (pid {live.pid})"
@@ -1342,7 +1387,7 @@ class Runs:
         cmd = message_command(self.claude, text, sid, mode, kind, step, model, effort) + ["--fork-session", "--session-id", new_sid]
         p = self._spawn_for(c["id"], cmd, cwd, new_sid, (model, effort, mode, kind, step))
         self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
-                                                  "permissionMode": mode, "model": model, "effort": effort, "sessionId": new_sid,
+                                                  "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c), "sessionId": new_sid,
                                                   "forkOf": sid, "waitReason": None, **kb, **bu})
         self._answer_back(c, {"waitReason": None})
         self.fork_checked.pop(c["id"], None)
@@ -1479,7 +1524,9 @@ class Runs:
             except Exception:  # noqa: BLE001
                 pass
             # a start from Present names its project (Present.tsx): with no plan, its records come from that project
-            rec.project = str(c.get("project") or "")
+            # a session the owner moved into a project reads that project (projects.session_project, 2026-12-24)
+            from . import projects
+            rec.project = str(c.get("project") or "") or projects.session_project(self.store, str(c.get("sessionId") or ""))
             got = rec.gate_for_run(text, str(c.get("planId") or ""), str(c.get("stepId") or ""))
         except Exception as e:  # noqa: BLE001: the run goes on, the row says why it got no records
             return text, {"kb": {"given": [], "error": f"{type(e).__name__}: {str(e)[:200]}", "at": now_iso()}}
@@ -1570,14 +1617,14 @@ class Runs:
         cmd = start_command(self.claude, prompt, sid, mode, model, effort, keep)
         if c.get("besideSettings"):  # a big job's part (bigjob.py): the write guard on the files of the parts beside it
             cmd += ["--settings", str(c["besideSettings"])]
+        if c.get("readOnly"):  # a reporter inside a project (projects.py start_report): it reads and answers, no edit tools
+            cmd += ["--disallowedTools", NO_EDITS]
         if c.get("forkPlan"):  # the fork's session: it drafts the plan and changes no file (forks.py)
             cmd += ["--disallowedTools", NO_EDITS]
             self.store.update(f"plans/{c['planId']}", {"sessionId": sid, "updatedAt": now_iso()})
         p = self._spawn_for(c["id"], cmd, c["folder"], sid, (model, effort, mode, "", ""))
         self.store.update(path, {"status": "running", "sessionId": sid, "workType": wt, "pid": p.pid,
-                                 "startedAt": now_iso(), "permissionMode": mode, "model": model, "effort": effort, **kb})
-        if c.get("personal") is True:  # s5: started from Personal, so its run, session and plans are personal
-            personal.mark(self.store, c, sid)
+                                 "startedAt": now_iso(), "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c), **kb})
         return f"{c['id']}: started {'one-off (not kept) ' if not keep else ''}session {sid} in {c['folder']}"
 
     def wait_reason(self, session_id: str, force: bool = False) -> str | None:
@@ -1661,10 +1708,6 @@ class Runs:
         if to != sid:  # o8 route (the owner, 2026-12-03: "Route to the new session"): no second handoff of one session
             self.store.update(path, {"sessionId": to, "routedFrom": sid})
             c, sid = {**c, "sessionId": to, "routedFrom": sid}, to
-        if c.get("status") == "new" and personal.wants(self.store, {**c, "sessionId": sid}):
-            # s5: sent from Personal, or a continue of a personal session: it stays personal (marked once, when new)
-            personal.mark(self.store, c, sid)
-            c = {**c, "personal": True}
         cwd = self.copies.standing(cwd)  # a copy that is gone: its plan's folder
         wt = work_type_of(cwd, self.roots)
         if wt == "other" or not os.path.isdir(cwd):
@@ -1769,7 +1812,7 @@ class Runs:
         p = self._spawn_for(c["id"], message_command(self.claude, text, sid, mode, kind, step, model, effort), cwd, sid,
                             (model, effort, mode, kind, step))
         self.store.update(path, {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
-                                 "permissionMode": mode, "model": model, "effort": effort, **kb})
+                                 "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c), **kb})
         self._answer_back(c, {"waitReason": None})
         if self.archiver.of(c["id"]) == "archived":
             self.archiver.ask_unarchive(c["id"])
@@ -1779,30 +1822,16 @@ class Runs:
     def _fork_session(self, c: dict, sid: str, cwd: str, text: str, wt: str) -> str:
         """s5: the Personal thread's Fork. The message runs in a new session that starts from a copy of this one's talk
         (--resume <sid> --fork-session --session-id <new>), the same flags as B's warm fork (_fork_turn); the session it
-        came from is left as it was, so it never waits for that session's turn. A personal session's fork is personal."""
+        came from is left as it was, so it never waits for that session's turn."""
         new_sid = str(uuid.uuid4())
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         cmd = message_command(self.claude, text, sid, mode, kind, "", model, effort) + ["--fork-session", "--session-id", new_sid]
         p = self._spawn_for(c["id"], cmd, cwd, new_sid, (model, effort, mode, kind, ""))
         self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
-                                                  "permissionMode": mode, "model": model, "effort": effort,
+                                                  "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c),
                                                   "sessionId": new_sid, "forkOf": sid, "waitReason": None})
-        if c.get("personal") is True:
-            personal.mark(self.store, c, new_sid)
         return f"{c['id']}: forked session {sid} to {new_sid}"
-
-    def _personal(self, c: dict) -> str:
-        """s5: the thread's Move to Agent (on: false clears the personal mark) and Done (done: true or false)."""
-        sid = str(c.get("sessionId") or "")
-        on = c.get("on") if isinstance(c.get("on"), bool) else None
-        done = c.get("done") if isinstance(c.get("done"), bool) else None
-        if not sid or (on is None and done is None):
-            self.store.update(f"commands/{c['id']}", {"status": "failed", "error": "A personal change needs a session and on or done."})
-            return f"{c['id']}: refused, empty personal change"
-        personal.set_state(self.store, sid, on, done)
-        self.store.update(f"commands/{c['id']}", {"status": "done", "endedAt": now_iso()})
-        return f"{c['id']}: session {sid} " + ("moved to Agent" if on is False else "personal" if on else "") +             (" done" if done else " open again" if done is False else "")
 
     def _beside(self, c: dict, sid: str, cwd: str, text: str, wt: str):
         """beside.py: an Action or Q&A with its tick on. Held while the step runs it waited for go (waitReason "steps");
@@ -1943,7 +1972,7 @@ class Runs:
         cmd = start_command(self.claude, prompt, new_sid, mode, model, effort, kind=kind, step=step)
         p = self._spawn_for(c["id"], cmd, cwd, new_sid, (model, effort, mode, kind, step))
         self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
-                                                  "permissionMode": mode, "model": model, "effort": effort,
+                                                  "permissionMode": mode, "model": model, "effort": effort, **self.family_fields(c),
                                                   "sessionId": new_sid, "freshFrom": sid, "contextTokens": context, "waitReason": None, **kb})
         self._answer_back(c, {"waitReason": None})
         # a step run beside others (chain.py, async) works in its own session; the plan keeps its session
@@ -2205,13 +2234,13 @@ class Runs:
 
     def _projects(self, c: dict) -> str:
         """The owner's buttons on the Projects page and the Settings group "Projects and jobs" (projects.owner; plan
-        54825b10): make, rename, set default, delete, move a plan, set the cost cap. Bridge work only, no Claude run.
+        54825b10): make, rename, set default, delete, move a plan, set the cost cap, move a session. Bridge work only, no Claude run.
         Done, the command goes; refused, it stays failed with why, for the page to show."""
         from . import projects
         path = f"commands/{c['id']}"
         try:
             said = projects.owner(self.store, str(c.get("op") or ""), str(c.get("project") or ""), str(c.get("name") or ""),
-                                  str(c.get("planId") or ""), c.get("value"))
+                                  str(c.get("planId") or ""), c.get("value"), str(c.get("session") or ""))
         except ValueError as e:
             self.store.update(path, {"status": "failed", "endedAt": now_iso(), "error": str(e)})
             return f"{c['id']}: projects refused, {e}"
@@ -2568,6 +2597,13 @@ class Runs:
         r = parse_result(out)
         done_at = datetime.fromtimestamp((self.out_dir / f"{cid}.out").stat().st_mtime, timezone.utc).isoformat()
         fields.update(run_cost(self.logs, r, self.store.get(f"commands/{cid}") or {}, fields["endedAt"], done_at))
+        try:  # the run's agent count on its record (subagents.py), for the run's head; 0 is not written
+            from .subagents import count as agent_count
+            n = agent_count(out)
+            if n:
+                fields["subagents"] = n
+        except Exception:  # noqa: BLE001: the count never stops a run's end from being written
+            pass
         first_chunk = self.chunks.take(cid)
         if first_chunk is not None:
             fields["tel"] = {**(fields.get("tel") or {}), "firstChunkMs": first_chunk}
@@ -2645,11 +2681,6 @@ class Runs:
         self.procs.pop(cid, None)
         self.sid_of.pop(cid, None)
         c = self.store.get(f"commands/{cid}") or {}
-        if c.get("personal") is True and c.get("sessionId"):
-            try:  # s5: the session it ended in (a fork or a fresh handoff has its own) and the plans it opened
-                personal.mark(self.store, c, c["sessionId"])
-            except Exception as e:  # noqa: BLE001: the mark never stops a run's end from being written
-                print(f"personal mark not saved for run {cid}: {redact(str(e), 200)}", flush=True)
         if fields["status"] == "done" and c.get("action") == "plan" and self.budget is not None:
             self.budget.wrote(fields.get("costUsd"))  # step i5: the plan write's measured cost for the next guard
         orphans = None
@@ -2689,6 +2720,11 @@ class Runs:
             results.run_ended(self.store, c)
         except Exception as e:  # the minutes never stop a run's end from being written
             print(f"minutes not saved for run {cid}: {redact(str(e), 200)}", flush=True)
+        try:   # the project's report: a reporter's text is kept; a project's last run sends one (projects.run_ended)
+            from . import projects as _projects
+            _projects.run_ended(self.store, c, str(r.get("result") or "") if fields["status"] == "done" else "")
+        except Exception as e:
+            print(f"project report not kept after run {cid}: {redact(str(e), 200)}", flush=True)
         try:
             self.copies.ended(c)
         except Exception as e:  # nor the hash of the real folders

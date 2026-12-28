@@ -17,6 +17,7 @@
 import { BGFS, PFS, QVS } from "./galaxyShaders";
 import { PH as PHS, PHI, PICKS, PICK_WHY, phenomenaGL } from "./phenomena";
 import { farStarsGL } from "./farStars";
+import { keyWords } from "./model";
 
 export type GAgent = { t: string; runs: number; live: boolean; m: number };
 export type GPlan = { id: string; t: string; proj: string; projId: string; state: string; open: boolean; v: string; m: number; n: number;
@@ -108,7 +109,7 @@ const HTML = `
 <div class="gx-hud gx-l" hidden>
  <details open class="gx-pan gx-grow"><summary><h3>Tag manager<span class="gx-tcount"></span></h3></summary>
   <div class="gx-seg"><button data-m="all">All</button><button data-m="alerts">Alerts</button><button data-m="off">Off</button></div>
-  <input class="gx-q" type="search" placeholder="Search plans, agents, projects" aria-label="Search the galaxy"><div class="gx-mlist"></div></details>
+  <input class="gx-q" type="search" placeholder="Search plans, agents, projects" aria-label="Search the galaxy"><div class="gx-filter"></div><div class="gx-mlist"></div></details>
  <details class="gx-pan"><summary><h3>Far phenomena<span>31</span></h3></summary><div class="gx-far"></div></details>
  <details class="gx-pan"><summary><h3>Your office in space<span>open</span></h3></summary><table class="gx-map"></table></details>
 </div>
@@ -194,7 +195,6 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     const a = systems[sh.hops[k] % n].pos, b = systems[sh.hops[(k + 1) % 3] % n].pos, lift = 18 + (sh.hops[k] % 5) * 4, m: V3 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + lift, (a[2] + b[2]) / 2];
     const w = f * f * (3 - 2 * f), q = 1 - w; return [q * q * a[0] + 2 * q * w * m[0] + w * w * b[0], q * q * a[1] + 2 * q * w * m[1] + w * w * b[1], q * q * a[2] + 2 * q * w * m[2] + w * w * b[2]]; }
   const freeSign = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();
-  const freeWords = (t: string) => t.replace(/^(Continue|Answered|Asked back):\s*/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
   const agoM = (m: number) => (m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`);
   function freeCard(fr: Fr) {
     focus = null; sel = null; held = false; card.hidden = false;
@@ -291,10 +291,11 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
       const c = document.createElement("button"); c.style.setProperty("--pc", PC(p.pi)); c.dataset.id = p.id;
       c.innerHTML = `<b>${p.cs}</b> ${p.state.toUpperCase()}${p.held.length ? ' <span class="al">HOLD ' + p.held.length + "</span>" : ""}<br>${esc(p.sh)}`; c.onclick = () => select(p); chips.appendChild(c);
     }
+    // Ship tags take the town walkers' 3 key words (the owner, 2026-12-27: "A. 3 key words of the title", then "do the galaxy change and push it"); the full title stays in the aria label and the card.
     for (const sh of ships.values()) { const t = tag(); t.fr = sh.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#6dffa6");
-      b.innerHTML = `<span class="h"><span class="cs">${freeSign(sh.f.id)}</span><span class="ps">no plan</span><span class="lv">LIVE</span></span><span class="tt">${esc(freeWords(sh.f.t))}</span>`;
+      b.innerHTML = `<span class="h"><span class="cs">${freeSign(sh.f.id)}</span><span class="ps">no plan</span><span class="lv">LIVE</span></span><span class="tt">${esc(keyWords(sh.f.t))}</span>`;
       b.setAttribute("aria-label", `Ship ${freeSign(sh.f.id)}, a session with no plan at work: ${sh.f.t}`); b.onclick = () => freeCard(sh.fr); labels.appendChild(b); tags.push(t);
-      const c = document.createElement("button"); c.style.setProperty("--pc", "#6dffa6"); c.dataset.free = sh.f.id; c.innerHTML = `<b>${freeSign(sh.f.id)}</b> SHIP <span class="lv">LIVE</span><br>${esc(freeWords(sh.f.t))}`; c.onclick = () => freeCard(sh.fr); chips.appendChild(c); }
+      const c = document.createElement("button"); c.style.setProperty("--pc", "#6dffa6"); c.dataset.free = sh.f.id; c.innerHTML = `<b>${freeSign(sh.f.id)}</b> SHIP <span class="lv">LIVE</span><br>${esc(keyWords(sh.f.t))}`; c.onclick = () => freeCard(sh.fr); chips.appendChild(c); }
     { const t = tag(); t.fr = cloud.fr; const b = t.el; b.className = "gx-tag"; b.style.setProperty("--pc", "#ffd34d");
       b.innerHTML = `<span class="h"><span class="cs" style="color:#ffd34d">FREE WORK</span><span class="ps">comet cloud</span><span class="vv">${comets.length}</span></span><span class="tt">${comets.length} ended in 24 h</span>`;
       b.setAttribute("aria-label", `Free work cloud, ${comets.length} sessions with no plan ended in the last 24 hours`); b.onclick = () => freeCard(cloud.fr); labels.appendChild(b); tags.push(t);
@@ -305,7 +306,10 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     measure();
   }
   function measure() { for (const t of tags) { t.el.classList.remove("s", "off"); t.hf = t.el.offsetHeight; t.el.classList.add("s"); t.hc = t.el.offsetHeight; t.el.classList.remove("s"); } }
-  const match = (p: P) => !query || (p.t + " " + p.cs + " " + p.proj + " " + p.state + " " + p.agents.map((a) => a.t).join(" ")).toLowerCase().includes(query);
+  // the list filter (ListFilter.tsx, drawn into .gx-filter by OfficeGalaxy.tsx; the owner, 2026-12-28): a plan the
+  // filter leaves out has no row and no tag, as one the search leaves out
+  let passes: (p: GPlan) => boolean = () => true, typed: ((text: string) => string) | null = null;
+  const match = (p: P) => passes(p) && (!query || (p.t + " " + p.cs + " " + p.proj + " " + p.state + " " + p.agents.map((a) => a.t).join(" ")).toLowerCase().includes(query));
   const prio = (t: { plan?: P; sys?: Sys; far?: unknown; fr?: Fr }) => { if (t.far) return 10; if (t.fr) return t.fr.kind === "cloud" ? 9e6 : 5e6; const p = t.plan; if (!p) return 1e7 + (t.sys!.held ? 1e4 : 0) + t.sys!.list.length;
     return (p === sel ? 1e6 : 0) + (pinned.has(p.id) ? 1e5 : 0) + (p.held.length ? 1e4 : 0) + (p.live ? 1e3 : 0) + (p.open ? 100 : 0) - Math.min(99, p.m / 1440); };
   const wanted = (t: Tag) => { if (t.far) return farOn && !focus && !sel && mode === "all" && !query; if (t.fr) return !sel && mode !== "off" && (!query || (t.fr.kind === "ship" ? (ships.get(t.fr.id)?.f.t ?? "") : "free work cloud").toLowerCase().includes(query)); if (t.sys) return !focus && mode !== "off"; const p = t.plan!; if (!focus) return p === sel || pinned.has(p.id); if (p.sys !== focus) return p === sel;
@@ -328,7 +332,11 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     btn("status").setAttribute("aria-pressed", String(view === "status")); btn("project").setAttribute("aria-pressed", String(view === "project"));
   }
   root.querySelectorAll<HTMLButtonElement>(".gx-seg button").forEach((b) => (b.onclick = () => setMode(b.dataset.m as typeof mode)));
-  q<HTMLInputElement>(".gx-q").oninput = (e) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); refresh(); };
+  q<HTMLInputElement>(".gx-q").oninput = (e) => {
+    const box = e.target as HTMLInputElement, rest = typed ? typed(box.value) : box.value; // a finished field word (project:name ) becomes a pick
+    if (rest !== box.value) box.value = rest;
+    query = rest.trim().toLowerCase(); refresh();
+  };
   let shown = 0, shortN = 0;
   function placeColumn(list: Tag[], x0: number, top: number, bot: number) {
     list.sort((a, b) => a.y - b.y); const gap = 6; const need = list.reduce((s, t) => s + t.h + gap, 0);
@@ -642,6 +650,8 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   resize(); setCam(); load(data0); flyTo([0, 0, 0], 470); setMode("all");
   raf = requestAnimationFrame(frame);
   return {
+    filterBox: () => q<HTMLElement>(".gx-filter"),
+    setFilter: (pass: (p: GPlan) => boolean, take: ((text: string) => string) | null) => { passes = pass; typed = take; refresh(); },
     set: (d: GData) => load(d),
     stop: () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("keydown", kd); document.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       for (const g of [bgl, pgl, PG.gl, cardGL?.gl]) g?.getExtension("WEBGL_lose_context")?.loseContext(); root.innerHTML = ""; },

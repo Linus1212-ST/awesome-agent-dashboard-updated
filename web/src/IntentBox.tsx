@@ -42,7 +42,7 @@ export default function IntentBox({ id, value, set, skip = [] }: {
   const filled = fields.filter(([k]) => (value[k] ?? "").trim()).length;
   return (
     <Section id={`${id}.intent`} title="Intent (optional)" extra={`${filled} of ${fields.length} filled`} open={false}>
-      <p className="muted small">Goal, why, limits and what done means: the form that scored best in the prompt test. Empty fields are left out.</p>
+      <p className="muted small guide">Goal, why, limits and what done means: the form that scored best in the prompt test. Empty fields are left out.</p>
       <div className="intent-box" data-intent={filled}>
         {fields.map(([k, label, hint]) => (
           <label key={k} className="intent-field">

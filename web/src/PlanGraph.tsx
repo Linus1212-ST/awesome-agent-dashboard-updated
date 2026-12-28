@@ -239,7 +239,7 @@ export function Drawing<N extends TreeNode>({ lay, nodes, start, picked, ready, 
         <button data-zoom="out" className="chip" aria-label="Zoom out" disabled={clampZoom(z * 0.99, fit) >= z} onClick={() => step(-1)}>−</button>
         <span data-zoom-now className="small" aria-live="polite">{Math.round(z * 100)}%</span>
         <button data-zoom="in" className="chip" aria-label="Zoom in" disabled={clampZoom(z * 1.01, fit) <= z} onClick={() => step(1)}>+</button>
-        <span className="muted small">Drag to move. Zoom: Ctrl + wheel, or two fingers</span>
+        <span className="muted small guide">Drag to move. Zoom: Ctrl + wheel, or two fingers</span>
       </div>
       <div className="tree-wrap rt-wrap" ref={setWrap} style={{ height: `min(75vh, ${Math.ceil(lay.h) + 20}px)` }}>
         <svg className="rt" data-tree viewBox={`0 0 ${lay.w} ${lay.h}`} width={lay.w * z} height={lay.h * z} role="img" aria-label={label}>
@@ -313,7 +313,7 @@ export function PlanGraph({ plan, versions, asked }: { plan: Plan; versions: Pla
   const runs = tree.nodes.filter((x) => x.kind !== "goal").sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return (
     <>
-      <Section id="plan.graph.legend" title="Legend" extra="what each mark means"><Legend /></Section>
+      <Section id="plan.graph.legend" title="Legend" extra={<span className="guide">what each mark means</span>}><Legend /></Section>
       <Section id="plan.graph.tree" title="Tree" extra={`${runs.length} runs`}>
         <Drawing lay={lay} nodes={tree.nodes} start={tree.here ?? GOAL} picked={pick !== null} ready first={1} whole="Whole tree" label="the runs of this plan"
           box={(x) => <Box n={x} on={tree.on.has(x.id)} here={tree.here === x.id} mark={fileMark(x, copies)} picked={n.id === x.id} title={plan.title} head={["Plan", `${runs.length} runs`]} onPick={() => setPick(x.id)} />} />

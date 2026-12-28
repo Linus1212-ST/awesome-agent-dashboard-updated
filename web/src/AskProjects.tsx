@@ -21,7 +21,7 @@ export function AskProjects({ projects, picked, onChange }: { projects: { id: st
             );
           })}
         </div>
-        <p className="muted small">The session stays free: it reads these projects' knowledge bases, read-only.</p>
+        <p className="muted small guide">The session stays free: it reads these projects' knowledge bases, read-only.</p>
       </Section>
     </div>
   );

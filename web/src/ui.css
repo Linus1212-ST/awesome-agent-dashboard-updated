@@ -585,8 +585,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 /* D1 "One + Start button": the Start popup and the Ctrl+K actions under the tabs */
 .start-dialog { padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: inherit; width: min(36rem, 92vw); max-height: 88vh; }
 .start-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
-/* the owner, 2026-12-23, C: a tick box in the Start popup is at least 24 px (it was 13 px, under the 24 px tap floor) */
-.start-dialog input[type="checkbox"] { width: max(24px, 1.1em); height: max(24px, 1.1em); vertical-align: middle; }
+/* the owner, 2026-12-23, C: a tick box in the Start popup and in a confirm or picks popup is at least 24 px (it was 13 px, under the 24 px tap floor) */
+.start-dialog input[type="checkbox"], .modal input[type="checkbox"] { width: max(24px, 1.1em); height: max(24px, 1.1em); vertical-align: middle; }
 .start-dialog-body { padding: 1rem 1.25rem; }
 .start-dialog-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; }
 .start-dialog-head h2 { margin: 0; font-size: 1.25rem; flex: 1 1 auto; }
@@ -633,10 +633,6 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .top.folded { padding: 0.25rem 1rem; gap: 0.75rem; }
 .top.folded .pr { margin-left: auto; } /* Sign out is folded away: the right toggle keeps the right end */
 .fold-top { padding: 0 0.5rem; font-size: 1rem; line-height: 1.2; }
-/* two views (plan 320158045dcd43998eaf part V, dec:732 "A: header switch"): Personal | Agent governor */
-.view-switch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.view-switch button { border: none; border-radius: 999px; padding: 0.0625rem 0.625rem; font-size: 0.8125rem; background: transparent; color: var(--fg); }
-.view-switch button.on { background: var(--accent-bg); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
 /* dec:738 "Found and marked": the chip naming the other view of a row found by search; the switch row's key */
 .view-mark { margin-left: 0.5rem; padding: 0 0.5rem; border: 1px solid var(--accent); border-radius: 999px; color: var(--fg); background: var(--accent-bg); font-size: 0.8125rem; }
 .tab-menu-chord { color: var(--muted); }
@@ -719,10 +715,15 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .top .start-btn { margin-left: auto; }
 .top.folded .top-more { margin-left: auto; }
 .top.folded .pr { margin-left: 0; }
+/* a bar too narrow for its items (topFit.ts; the owner, 2026-12-26): the menu button, ⋯ and the right panel button on one
+   row; the middle is in the ⋯ menu */
+.top.tight .top-more { margin-left: auto; }
+.top.tight .pr { margin-left: 0; }
+.top.tight .menu-btn { min-width: 0; flex: 0 1 auto; }
 .top-more { position: relative; flex: none; }
 .top-more-btn { position: relative; font-weight: 700; }
 .top-alert { position: absolute; top: -0.125rem; right: -0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--wait-fg); }
-.top-more-menu { position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 55; width: max-content; min-width: 12rem; max-width: min(22rem, 92vw); max-height: 75vh; overflow: auto;
+.top-more-menu { position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 55; width: max-content; min-width: min(12rem, calc(100vw - 16px)); max-width: min(22rem, calc(100vw - 16px)); max-height: 75vh; overflow: auto; overscroll-behavior: contain;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
 .top-more-lines { display: grid; gap: 0.25rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
 .top-more-menu [role=menuitem] { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.375rem 0.75rem; border: none; border-radius: 0;
@@ -733,3 +734,46 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
   .top { gap: 0.5rem; padding: 0.375rem 0.75rem; }
   .top-more-menu [role=menuitem] { min-height: 44px; } /* a finger's size */
 }
+
+/* The list filter (ListFilter.tsx; the owner, 2026-12-28, his pick "A + C. Filter button and typed"): one Filter button,
+   a panel of fields that fold, the picks as chips. Nothing under 0.8125rem; the panel stays inside its column. */
+.lf { margin: 0.375rem 0; min-width: 0; }
+.side .lf { padding: 0 0.75rem; }
+.lf-bar { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
+.lf-q { flex: 1 1 10rem; min-width: 0; padding: 0.3125rem 0.625rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
+button.lf-btn { flex: 0 0 auto; border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+button.lf-btn.on { border-color: var(--wait-fg); background: var(--wait); color: var(--wait-fg); }
+.lf-hints, .lf-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; margin: 0.375rem 0 0; }
+.lf-chips .chip, .lf-hints .chip { border-width: 2px; border-style: solid; overflow-wrap: anywhere; text-align: left; }
+button.chip.lf-out { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }
+button.chip.lf-plain { border-style: dashed; background: none; }
+button.chip.lf-view { border-color: var(--wait-fg); background: var(--wait); color: var(--wait-fg); }
+.lf-save, .lf-viewrow { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.lf-save input { font-size: 0.8125rem; padding: 0.125rem 0.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; width: 12rem; max-width: 100%; }
+.lf-panel { border: 2px solid var(--accent); border-radius: 10px; background: var(--card); padding: 0.375rem 0.625rem; margin: 0.375rem 0 0; }
+.lf-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 0 0.75rem; }
+.lf-field { border-bottom: 1px solid var(--line); padding: 0.1875rem 0; min-width: 0; }
+.lf-field > summary { cursor: pointer; font-weight: 600; display: flex; gap: 0.5rem; align-items: baseline; list-style: none; }
+.lf-field > summary::-webkit-details-marker { display: none; }
+.lf-field > summary::before { content: "▸"; color: var(--muted); flex: 0 0 auto; }
+.lf-field[open] > summary::before { content: "▾"; }
+.lf-size { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.lf-picked { margin-left: auto; color: var(--wait-fg); font-size: 0.8125rem; }
+.lf-find { width: 100%; font-size: 0.8125rem; margin: 0.125rem 0; padding: 0.125rem 0.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.lf-vals { max-height: 14rem; overflow: auto; margin: 0.125rem 0 0.25rem; }
+.lf-vrow { display: flex; align-items: center; gap: 0.375rem; }
+button.lf-val { flex: 1 1 auto; min-width: 0; display: flex; gap: 0.5rem; align-items: baseline; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--fg); font-weight: 400; padding: 0.125rem 0.375rem; box-shadow: none; }
+button.lf-val:hover { background: var(--accent-bg); }
+.lf-tick { flex: 0 0 auto; width: 1.1em; text-align: center; border: 2px solid var(--muted); border-radius: 4px; line-height: 1; font-weight: 700; color: transparent; }
+.lf-val.inc .lf-tick { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.lf-val.exc .lf-tick { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }
+.lf-val.exc .lf-name { text-decoration: line-through; color: var(--bad); }
+.lf-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lf-n { flex: 0 0 auto; color: var(--muted); font-size: 0.8125rem; }
+.lf-val.zero .lf-name { color: var(--muted); }
+button.lf-not { flex: 0 0 auto; font-size: 0.8125rem; padding: 0 0.5rem; border-color: var(--bad); background: none; color: var(--bad); font-weight: 400; }
+button.lf-not.on { background: var(--danger-bg); font-weight: 700; }
+.lf-help { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
+.lf-count { margin: 0.25rem 0 0; }
+.lf-count b { color: var(--live); }
+button.lf-more { display: block; margin: 0.5rem auto; }

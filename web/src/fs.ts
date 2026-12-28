@@ -23,8 +23,8 @@ export type QueryConstraint =
   | { t: "limit"; n: number }
   | { t: "startAfter"; snap: QueryDocumentSnapshot };
 type CollRef = { kind: "coll"; name: string };
-type DocRef = { kind: "doc"; coll: string; id: string; path: string };
-type Query = { kind: "query"; name: string; cons: QueryConstraint[] };
+type DocRef = { kind: "doc"; coll: string; id: string; path: string; pick?: string[] };
+type Query = { kind: "query"; name: string; cons: QueryConstraint[]; pick?: string[] };
 type Data = Record<string, unknown>;
 
 export type QueryDocumentSnapshot = { id: string; data: () => Data; exists: () => true; ref: DocRef };
@@ -39,6 +39,13 @@ export function doc(_db: unknown, a: string, b?: string): DocRef {
   const [coll, id] = b === undefined ? a.split("/") : [a, b];
   return { kind: "doc", coll, id, path: `${coll}/${id}` };
 }
+// A record read with only the named fields (the bridge's "pick": a slim answer). A name that crosses a list takes the
+// field from every item: "parts.steps.title". The owner, 2026-12-24: "Fix all" on "The answer still carries whole plan
+// versions (142 KB sent, about 10 KB needed)". A bridge that does not know pick answers the whole record, which reads the same.
+// On a search every found record comes with only the named fields (a one-shot read, getDocs).
+export function picked(ref: DocRef, fields: string[]): DocRef;
+export function picked(ref: Query, fields: string[]): Query;
+export function picked(ref: DocRef | Query, fields: string[]): DocRef | Query { return { ...ref, pick: fields }; }
 export const where = (field: string, op: string, value: unknown): QueryConstraint => ({ t: "where", f: [field, op, value] });
 export const orderBy = (field: string, dir: "asc" | "desc" = "asc"): QueryConstraint => ({ t: "orderBy", field, desc: dir === "desc" });
 export const limit = (n: number): QueryConstraint => ({ t: "limit", n });
@@ -142,7 +149,7 @@ const OFF = "Every bridge is off: nothing was read or saved. Try again when a br
 const NONE = "No bridge is plugged in: plug one in under Bridge health.";
 const offText = () => (sourceNow() === "none" ? NONE : OFF);
 
-const ASKS = new Set(["get", "find", "count", "seq", "changes"]); // safe to ask again; a write never is
+const ASKS = new Set(["get", "find", "count", "seq", "changes", "many", "projectStatus"]); // safe to ask again; a write never is (many: gets only)
 const ASK_TRIES = 4;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // One probe at a time decides whether a box is off, however many calls failed together: after a bridge comes back, every
@@ -203,6 +210,7 @@ function findBody(q: Query) {
     op: "find", coll: q.name, filters: q.cons.filter((c) => c.t === "where").map((c) => (c as { f: Filter }).f),
     order: order?.field ?? "", desc: order?.desc ?? false, limit: n,
     ...(after && order ? { after: [fieldOf(after.snap.data(), order.field), after.snap.id] } : {}),
+    ...(q.pick ? { pick: q.pick } : {}),
   };
 }
 
@@ -251,6 +259,40 @@ async function findAll(q: Query, kept?: Kept): Promise<Row[] | null> {
   const { order, limit: n } = shape(q);
   return mergeRows(parts, order?.field ?? "", order?.desc ?? false, n, q.name);
 }
+// Records asked by id at the same moment go to a box as one call (the bridge's "many": several reads in one round trip).
+// The owner, 2026-12-24: "in the office view, current reading floor is too long, check how it is running now and optimize
+// loading phase": a house asked one call per floor; now its floors' plan versions are one call, each read by its id.
+// One record asked alone is a plain "get", as before.
+type Wait = { path: string; pick?: string[]; ok: (d: Data | null) => void; no: (e: unknown) => void };
+const waits = new Map<Live, Wait[]>();
+const MANY = 40; // the bridge answers at most 40 reads in one "many"
+function getFrom(b: Live, path: string, pick?: string[]): Promise<Data | null> {
+  return new Promise((ok, no) => {
+    let q = waits.get(b);
+    if (!q) {
+      waits.set(b, (q = []));
+      queueMicrotask(() => sendGets(b));
+    }
+    q.push({ path, pick, ok, no });
+  });
+}
+const getCall = (w: Wait) => (w.pick ? { op: "get", path: w.path, pick: w.pick } : { op: "get", path: w.path });
+function sendGets(b: Live) {
+  const q = waits.get(b) ?? [];
+  waits.delete(b);
+  for (let i = 0; i < q.length; i += MANY) {
+    const part = q.slice(i, i + MANY);
+    if (part.length === 1) {
+      callBox<{ doc: Data | null }>(b, getCall(part[0])).then((r) => part[0].ok(r.doc), part[0].no);
+      continue;
+    }
+    callBox<{ results: { doc: Data | null }[] }>(b, { op: "many", calls: part.map(getCall) }).then((r) => {
+      // an answer with fewer results than asked is no answer: never read as "no such record"
+      if (!Array.isArray(r.results) || r.results.length !== part.length) return part.forEach((w) => w.no(new Error("The bridge answered a part of the reads only.")));
+      part.forEach((w, k) => w.ok(r.results[k].doc ?? null));
+    }, (e) => part.forEach((w) => w.no(e)));
+  }
+}
 async function getAll(ref: DocRef): Promise<{ doc: Data | null } | null> {
   const list = await ups();
   if (!list.length) return null;
@@ -260,7 +302,7 @@ async function getAll(ref: DocRef): Promise<{ doc: Data | null } | null> {
   let stuck: Error | null = null;
   for (const b of ordered) {
     try {
-      const d = (await callBox<{ doc: Data | null }>(b, { op: "get", path: ref.path })).doc;
+      const d = await getFrom(b, ref.path, ref.pick);
       answered = true;
       if (d) {
         owners.set(ref.path, b.url);
@@ -285,6 +327,26 @@ export async function getDocs(q: Query | CollRef): Promise<QuerySnapshot> {
   const rows = await findAll(qq);
   if (!rows) throw new BridgeDown(offText());
   return querySnap(qq.name, rows);
+}
+// Every record of one project, counted by collection, summed over the boxes that answer (the bridge's project key,
+// lookup.py; the owner, 2026-12-24: "the project key display page is project page"). null: no box could count it.
+export async function projectCounts(project: string): Promise<Record<string, number> | null> {
+  const list = await ups();
+  const got = await Promise.allSettled(list.map((b) => callBox<{ by?: Record<string, number> | null }>(b, { op: "count", project })));
+  const ok = got.flatMap((g) => (g.status === "fulfilled" && g.value.by ? [g.value.by] : []));
+  if (!ok.length) return null;
+  const out: Record<string, number> = {};
+  for (const by of ok) for (const [k, n] of Object.entries(by)) out[k] = (out[k] ?? 0) + n;
+  return out;
+}
+// A project's report panel, its live part in one slim answer (the bridge's projects.status; the owner, 2026-12-27:
+// "I want the project avatar has their report with latest status display without need to ask"). The box that knows the
+// project answers; with several, the answer with the most plans wins. null: no box could answer.
+export async function projectStatus<T extends { plans: unknown[] }>(project: string): Promise<T | null> {
+  const list = await ups();
+  const got = await Promise.allSettled(list.map((b) => callBox<{ status?: T }>(b, { op: "projectStatus", project })));
+  const ok = got.flatMap((g) => (g.status === "fulfilled" && g.value.status ? [g.value.status] : []));
+  return ok.sort((a, b) => b.plans.length - a.plans.length)[0] ?? null;
 }
 export async function getCountFromServer(c: CollRef) {
   const list = await ups();

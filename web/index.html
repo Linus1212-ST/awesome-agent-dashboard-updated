@@ -31,7 +31,8 @@
           var cls = { hc: s.contrast === "high", rm: !!s.reduceMotion, tnum: !!s.tabular,
             "d-compact": s.density === "compact", "d-roomy": s.density === "roomy",
             "p-compact": s.phoneDensity === "compact", "p-roomy": s.phoneDensity === "roomy",
-            "w-wide": s.width === "wide", "w-narrow": s.width === "narrow" };
+            "w-wide": s.width === "wide", "w-narrow": s.width === "narrow",
+            "no-guides": s.guides === false };
           for (var k in cls) c.toggle(k, cls[k]);
         };
         try { window.aadApplySettings(JSON.parse(localStorage.getItem("aad.settings") || "{}")); } catch (e) {}

@@ -8,7 +8,7 @@
 // (Project, Plan, Bridge, Model, Effort) over the work side only, so the Office stays in view. The first message starts
 // a session on the picked bridge; the next ones go to that session; a new bridge, project or plan starts a new one.
 import { useEffect, useRef, useState } from "react";
-import { sendMessage, startRun, useOpenPlans, useProjects, useProjectSettings, useRunDoc, type Plan } from "./data";
+import { sendMessage, startRun, useOpenPlans, useProjects, useProjectSettings, useFamily, useRunDoc, type Plan } from "./data";
 import { LiveText, PcText } from "./FileView";
 import { otherPopupOpen } from "./keyNav";
 import { Popup } from "./Popup";
@@ -68,11 +68,16 @@ export function PresentWork() {
   const end = useRef<HTMLDivElement>(null);
 
   const why = t.why || (!folder ? `no work folder on ${t.box}: add one under Runs, or set WORK_ROOTS in its bridge's .env` : "");
-  const shown = [projects?.find((p) => p.id === project)?.name ?? project, plan ? plan.title : "no plan", t.box, shortModel(t.model), t.effort, folder]
+  // a message to the thread runs with the thread's family (bridge family.py, the owner, 2026-12-27): shown as it runs
+  const going = thread && sameThread(thread, t.box, project, plan?.id ?? "") ? thread.sessionId : undefined;
+  const fam = useFamily(going);
+  const shown = [projects?.find((p) => p.id === project)?.name ?? project, plan ? plan.title : "no plan", t.box,
+    fam ? `${shortModel(fam.model)} · ${fam.effort} (kept from the first run)` : shortModel(t.model), fam ? "" : t.effort, folder]
     .filter(Boolean).join(" · ");
 
   const openSheet = () => { if (!otherPopupOpen(document, sheet.current)) setOpen(true); };
-  const closeSheet = () => { setOpen(false); requestAnimationFrame(() => gear.current?.focus()); };
+  // the focus goes back to the gear by Popup.tsx, only when the sheet closes with the focus inside it
+  const closeSheet = () => setOpen(false);
 
   async function send() {
     const said = text.trim();
@@ -128,7 +133,7 @@ export function PresentWork() {
       </div>
 
       {open && (
-        <Popup boxRef={sheet} className="pw-sheet" back="pw-pop" modal labelledBy="pw-sheet-title" leave="control" onClose={closeSheet}>
+        <Popup boxRef={sheet} className="pw-sheet" back="pw-pop" modal labelledBy="pw-sheet-title" leave outside="press" within={gear} returnTo={gear} onClose={closeSheet}>
             <div className="pw-sheet-head">
               <h3 id="pw-sheet-title">Session settings</h3>
               <button className="pw-x" aria-label="Close (Escape)" onClick={closeSheet}>✕</button>
@@ -169,7 +174,7 @@ export function PresentWork() {
               <button className="pw-new" disabled={!thread} title="The next message starts a new session"
                 onClick={() => { setThread(null); setText(""); closeSheet(); }}>New session</button>
             </div>
-            <p className="pw-hint">Kept for the next time. A new bridge, project or plan starts a new session. Escape or a click outside closes.</p>
+            <p className="pw-hint guide">Kept for the next time. A new bridge, project or plan starts a new session. Escape or a click outside closes.</p>
         </Popup>
       )}
     </section>

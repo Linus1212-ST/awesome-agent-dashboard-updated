@@ -105,10 +105,20 @@ export function freeOf(sessions: Session[], plans: Plan[], runs: Run[], beats: B
   for (const b of beats) { const t = secs(b.beatAt); const k = b.sessionId ?? b.id; if (t !== null && t > (beat.get(k) ?? 0)) beat.set(k, t); }
   const since = now - FREE_HOURS * 3600;
   return sessions.filter((s) => !inPlan.has(s.id))
-    .map((s) => ({ id: s.id, t: (s.title || s.firstPrompt || s.id).split("\n")[0], live: now - (beat.get(s.id) ?? 0) < BEAT_LIVE_SEC, lastAt: s.lastAt }))
+    .map((s) => ({ id: s.id, t: (s.title || s.firstPrompt || s.id).split("\n")[0], live: now - (beat.get(s.id) ?? 0) < BEAT_LIVE_SEC, lastAt: s.lastAt, models: Object.keys(s.models ?? {}), cost: s.tokens?.costUsd }))
     .filter((s) => s.live || (secs(s.lastAt) ?? 0) >= since)
     .sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
 }
 /** a free session's tag words (the tag rule: a callsign and at most 4 title words; the full title is in its card) */
 export const freeWords = (t: string) => t.replace(/^(Continue|Answered|Asked back):\s*/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+// Short tag names (the owner, 2026-12-27: "the tags and run/project/plan name display is too narrow and hard to read, shorten
+// it and show better tag"; walker pick "A. 3 key words of the title"). The full name stays in the tag's title and card.
+const FILL = new Set(["the", "a", "an", "of", "and", "or", "to", "in", "on", "for", "with", "what", "does", "is", "are", "my", "this", "that", "last", "run", "please",
+  "check", "it", "at", "by", "from", "now", "need", "i", "we", "you", "when", "because", "why", "how", "which", "there", "still", "not", "can", "will", "be", "have",
+  "has", "got", "so", "then", "also", "only", "see", "make", "do", "about", "into", "if", "but", "was", "were"]);
+/** a walker's tag: 3 key words of its session title, filler words off, no id ("the tags and run/project/plan name" -> "Tags project plan") */
+export const keyWords = (t: string) => { const w = t.replace(/^((Continue|Answered|Asked back):\s*)+/i, "").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean);
+  const k = w.filter((x) => !FILL.has(x.toLowerCase())); return (k.length ? k : w).slice(0, 3).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1))).join(" "); };
+/** a house's tag: bracket text off, at most 3 words ("hayaku (desktop avatar)" -> "hayaku") */
+export const shortName = (t: string) => t.replace(/\s*\(.*?\)\s*/g, " ").trim().split(/\s+/).slice(0, 3).join(" ") || t;
 export const freeSign = (id: string) => id.replace(/[^a-z0-9]/gi, "").slice(0, 4).toUpperCase();

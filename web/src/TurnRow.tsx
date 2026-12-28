@@ -1,9 +1,9 @@
 // One line of what waits for you, with its buttons (kept from the pixel Office, 2026-12-08: "Answer and Approve buttons,
 // and XP ... I'll need this next"). They write what the Inbox tab writes (saveDraft for a question, so a batch still goes
-// together; answerItem "Approve" for a result, which the bridge reads as verdict done). Nothing here starts a run.
+// together; a result shows the Inbox card itself, office mode, whose buttons write what the Inbox writes). Nothing here starts a run.
 import { useState } from "react";
 import { answerItem, batchOf, saveDraft, type InboxItem, type Plan } from "./data";
-import { ApproveLists, generatedApproval } from "./Inbox";
+import { ApproveLists, InboxView } from "./Inbox";
 import { Md } from "./Markdown";
 import { dur, type OAsk } from "./office";
 
@@ -16,7 +16,6 @@ export const ACTS: TurnActs = { answer: (q, batch, choice) => saveDraft(q, batch
 export function TurnRow({ x, T, turn }: { x: OAsk; T: number; turn: Turn }) {
   const item = turn.items.find((i) => i.id === x.id);
   const [pick, setPick] = useState("");
-  const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const head = x.kind === "result" ? <><span className="of-dot review" />Review{x.step ? " of " + x.step : ""}: {x.title} · waits {dur(T - x.a)}</>
@@ -33,18 +32,15 @@ export function TurnRow({ x, T, turn }: { x: OAsk; T: number; turn: Turn }) {
     {turn.onDetails && <button disabled={busy} data-act="details" onClick={() => turn.onDetails!(item.id)}>Details</button>}
     {turn.onOpen && <button disabled={busy} onClick={() => turn.onOpen!(item.id)}>Open in Inbox</button>}
   </>;
+  // a result shows what to review, the Inbox's own card (work, report, files, its questions), with Approve, Reject, the
+  // note and Open in Inbox at the end of it (the owner, 2026-12-27: "In the office view when need review but no show the
+  // body or what need to review, add the body with the approve/reject/functional buttons at the end of the scroll")
   if (x.kind === "result") {
-    const inInbox = !!generatedApproval(item, turn.plan); // that approval also keeps the generated files: the Inbox card does it
     return (
-      <div className="of-row" data-turn={x.id}>
+      <div className="of-row of-review" data-turn={x.id}>
         {head}
-        <div className="of-acts">
-          {!inInbox && <button className="primary" disabled={busy} data-act="approve" onClick={() => (armed ? run(() => turn.acts.approve(item)) : setArmed(true))}>{armed ? "Press again to approve" : "Approve"}</button>}
-          {armed && <button disabled={busy} onClick={() => setArmed(false)}>Not yet</button>}
-          {open}
-        </div>
-        {inInbox && <p className="muted small">This result holds generated files: approve it in the Inbox, where the files to keep are listed.</p>}
-        {error && <p className="bad small">{error}</p>}
+        {turn.onDetails && <div className="of-acts"><button data-act="details" onClick={() => turn.onDetails!(item.id)}>Details</button></div>}
+        <InboxView item={item} plan={turn.plan} items={turn.items} office={{ onOpen: turn.onOpen ? () => turn.onOpen!(item.id) : undefined }} />
       </div>
     );
   }

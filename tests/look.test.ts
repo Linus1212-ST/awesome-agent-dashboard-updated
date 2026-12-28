@@ -44,3 +44,19 @@ describe("Office line: Details", () => {
     expect(renderToStaticMarkup(createElement(TurnRow, { x, T: 1, turn: { items: [item], acts } }))).not.toContain('data-act="details"');
   });
 });
+
+// the owner, 2026-12-27: "In the office view when need review but no show the body or what need to review, add the body
+// with the approve/reject/functional buttons at the end of the scroll"
+describe("Office line: a review shows its body, buttons at the end", () => {
+  const item = { id: "r2", kind: "result", title: "Built the floor", text: "## What was done\n\n- the floor rows load in 40 ms", files: ["K:/x/a.ts"],
+    cwd: "", status: "open", createdAt: "2026-12-27T00:00:00Z", options: [] } as unknown as InboxItem;
+  const x = { id: "r2", kind: "result" as const, s: "abc", title: "Built the floor", a: 0 } as never;
+  const acts = { answer: async () => undefined, approve: async () => undefined };
+  it("the work, then Approve, Reject, Mark reviewed and Open in Inbox after it", () => {
+    const html = renderToStaticMarkup(createElement(TurnRow, { x, T: 1, turn: { items: [item], onOpen: () => undefined, acts } }));
+    const body = html.indexOf("the floor rows load in 40 ms"), file = html.indexOf("a.ts");
+    const at = ['data-act="approve"', 'data-act="reject"', 'data-act="reviewed"', "Open in Inbox"].map((k) => html.indexOf(k));
+    expect(body).toBeGreaterThan(-1); expect(file).toBeGreaterThan(-1);
+    for (const k of at) expect(k).toBeGreaterThan(Math.max(body, file));
+  });
+});

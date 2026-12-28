@@ -7,8 +7,8 @@ import { useEffect, useState } from "react";
 
 export const SETTINGS_KEY = "aad.settings";
 
-export type TabId = "home" | "inbox" | "plans" | "sessions" | "runs" | "report" | "projects" | "records" | "office" | "money" | "rates" | "storage" | "settings";
-export const HIDEABLE: TabId[] = ["money", "rates", "storage"];
+export type TabId = "inbox" | "plans" | "sessions" | "runs" | "report" | "projects" | "records" | "office" | "storage" | "settings";
+export const HIDEABLE: TabId[] = ["storage"];
 
 export type Settings = {
   font: "system" | "tahoma" | "verdana" | "georgia" | "custom";
@@ -28,6 +28,10 @@ export type Settings = {
   hiddenTabs: TabId[];
   reduceMotion: boolean;
   foldDefault: boolean; // sections start folded unless this browser remembers them open
+  // false: every guideline text (class "guide": what a part is for, how to use it) is hidden; states, errors, warnings,
+  // counts and setup steps of a broken state stay (the owner, 2026-12-28: "in the setting need to have a toggle to hide
+  // all the guideline texts and check which text can hide and existing user can still use the dashboard and work")
+  guides: boolean;
   clock: "system" | "24h" | "12h";
   ago: "relative" | "exact";
   numbers: "system" | "en" | "vi"; // money stays Vietnamese always
@@ -42,7 +46,7 @@ export type Settings = {
 export const DEFAULTS: Settings = {
   font: "system", fontCustom: "", size: 32, lineHeight: 1.5, mono: "default", monoCustom: "", codeScale: 1,
   tabular: false, theme: "system", accent: "", contrast: "normal", density: "normal", width: "full",
-  startTab: "inbox", hiddenTabs: [], reduceMotion: false, foldDefault: false, clock: "system", ago: "relative",
+  startTab: "inbox", hiddenTabs: [], reduceMotion: false, foldDefault: false, guides: true, clock: "system", ago: "relative",
   numbers: "system", phoneSize: 19, phoneDensity: "normal", lazyImages: false, phoneGraph: true,
 };
 
@@ -51,7 +55,7 @@ export const LIMITS = { size: [12, 40], lineHeight: [1.2, 2], codeScale: [0.8, 1
 const ONE_OF: { [K in keyof Settings]?: readonly string[] } = {
   font: ["system", "tahoma", "verdana", "georgia", "custom"], mono: ["default", "consolas", "cascadia", "custom"],
   theme: ["system", "light", "dark"], contrast: ["normal", "high"], density: ["compact", "normal", "roomy"],
-  width: ["full", "wide", "narrow"], startTab: ["home", "inbox", "plans", "sessions", "runs", "office", "money", "rates", "storage", "settings"],
+  width: ["full", "wide", "narrow"], startTab: ["inbox", "plans", "sessions", "runs", "office", "storage", "settings"],
   clock: ["system", "24h", "12h"], ago: ["relative", "exact"], numbers: ["system", "en", "vi"],
   phoneDensity: ["compact", "normal", "roomy"],
 };

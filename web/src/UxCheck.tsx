@@ -45,7 +45,7 @@ export function UxCheck() {
         {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
       </select>
       {path && <p className="muted small pick-full">{path}</p>}
-      <p className="small muted">Measures all 10 tabs, desktop and phone, against the 4 readability walls. Posts one review card; builds no fix. Pick the bridge that holds the signed-in profile (K:\tmp\uxlab-profile).</p>
+      <p className="small muted guide">Measures all 10 tabs, desktop and phone, against the 4 readability walls. Posts one review card; builds no fix. Pick the bridge that holds the signed-in profile (K:\tmp\uxlab-profile).</p>
       <button className="primary" disabled={busy || !!t.why} title={t.why} onClick={start}>Run UX check</button>
       {msg && <p className="small">{msg}</p>}
     </div>

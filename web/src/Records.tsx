@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes } from "./filter";
+import { namesOf, recordFields } from "./filterFields";
+import { useAllPlans, useProjects } from "./data";
+import { useEndLoad } from "./endLoad";
 import { boxes } from "./bridge";
 import { byId as once, fuse, silent, type FromBox } from "./eachBox";
 import { bridgePostEach } from "./FileView";
 import { ownerOf } from "./fs";
-import { collection, getDocs, limit, onSnapshot, orderBy, query, isGone, startAfter, useUpKey, where, type QueryDocumentSnapshot } from "./fs";
+import { collection, doc, getDocs, limit, onSnapshot, orderBy, query, isGone, startAfter, updateDoc, useUpKey, where, type QueryDocumentSnapshot } from "./fs";
 import { db } from "./firebase";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
-import { dd } from "./fmt";
+import { cutAt, dd, mday } from "./fmt";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
 // best"). The knowledge base for the owner: type filters, search (meaning + words, Ollama on the PC), each record's
@@ -16,6 +21,7 @@ import { dd } from "./fmt";
 export type Rec = {
   id: string; type: RecType; n: number; text: string; title: string; words?: string; why?: string; source?: string; area?: string;
   plan?: string; project?: string; step?: string; files?: string[]; status?: string; cited?: number; createdAt: string; updatedAt: string; kind?: string;
+  important?: boolean; importantAt?: string; importantWords?: string; importantBy?: string;
   versions?: { v: number; text: string; words?: string; at: string; by?: string; note?: string }[];
   links?: { supersedes?: string[]; supersededBy?: string[]; duplicateOf?: string; duplicates?: string[]; retryOf?: string; newReason?: string };
 };
@@ -60,6 +66,7 @@ async function loadOlder(type: string, after: QueryDocumentSnapshot): Promise<Re
 export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; picked?: string; onPick: (id: string) => void }) {
   const [type, setType] = useState<RecType | "all">("all");
   const [area, setArea] = useState("all");
+  const [imp, setImp] = useState(false); // only the records the owner marked important
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<{ ids: string[]; how: string } | string | null>(null);
   const [off, setOff] = useState<string[]>([]);
@@ -88,10 +95,16 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
     setBusy(false);
   }
   const byId = new Map((rows ?? []).map((r) => [r.id, r]));
-  const base = (rows ?? []).filter((r) => (type === "all" || r.type === type) && (area === "all" || (r.area ?? "general") === area));
+  // the list filter (the owner, 2026-12-28): many values of many fields; it works on the rows the chips above leave
+  const lf = useListFilter("records");
+  const lfProjects = useProjects(), lfPlans = useAllPlans();
+  const lfFields = useMemo(() => recordFields(namesOf(lfProjects, lfPlans)), [lfProjects, lfPlans]);
+  const chipped = useMemo(() => (rows ?? []).filter((r) => (type === "all" || r.type === type) && (area === "all" || (r.area ?? "general") === area) && (!imp || r.important === true)), [rows, type, area, imp]);
+  const base = lf.active ? chipped.filter((r) => passes(r, lfFields, lf.picks)) : chipped;
   const shown = hits && typeof hits !== "string"
     ? hits.ids.map((id) => byId.get(id)).filter((r): r is Rec => !!r && base.includes(r))
-    : [...base].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    : [...base].sort((a, b) => Number(b.important === true) - Number(a.important === true) || b.updatedAt.localeCompare(a.updatedAt)); // important first
+  const end = useEndLoad<HTMLLIElement>(() => setN((x) => x + 60), shown.length > n, n);
   return (
     <div className="records-side" data-records-side>
       <div className="pad">
@@ -101,17 +114,21 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
               {t.id} <span className="muted">{(rows ?? []).filter((r) => t.id === "all" || r.type === t.id).length}</span>
             </button>
           ))}
+          <button className={imp ? "chip on" : "chip"} onClick={() => setImp(!imp)} data-records-important title="Records marked important: every run of their project gets them first">
+            important <span className="muted">{(rows ?? []).filter((r) => r.important === true).length}</span>
+          </button>
         </div>
         <select value={area} onChange={(e) => setArea(e.target.value)} title="Area">
           <option value="all">every area</option>
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
         <div className="local-search">
-          <input value={q} placeholder="Search records (meaning and words, on every plugged box)" onChange={(e) => setQ(e.target.value)}
+          <input value={q} placeholder="Search records (meaning and words, on every plugged box)" onChange={(e) => setQ(typedInto(lf, lfFields, chipped)(e.target.value))}
             onKeyDown={(e) => e.key === "Enter" && go()} />
           <button disabled={busy} onClick={go}>{busy ? "Searching" : "Search"}</button>
           {(hits || off.length > 0) && <button onClick={() => (setQ(""), setHits(null), setOff([]))}>Clear</button>}
         </div>
+        <ListFilter f={lf} fields={lfFields} rows={rows ? chipped : null} what="records" q={q} onQ={setQ} />
         {typeof hits === "string" && <p className="bad small">{hits}</p>}
         {off.length > 0 && <p className="bad small" data-records-off>Not searched: {off.join(" · ")}</p>}
         {hits && typeof hits !== "string" && <p className="muted small">{shown.length} found · {hits.how}</p>}
@@ -122,15 +139,16 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
           <li key={r.id} className={r.id === picked ? "row on" : "row"} onClick={() => onPick(r.id)} data-record={r.id}>
             <span className="rec-id" style={{ borderColor: color(r.type) }}>{r.id}</span>
             <div className="grow">
-              <div className="title">{r.title.slice(0, 140)}</div>
-              <div className="muted small">
-                v{r.versions?.length ?? 1}{r.type === "att" ? ` · ${r.status}` : r.status && r.status !== "active" ? ` · ${r.status}` : ""} · {r.area} · {dd(r.updatedAt)}
+              <div className="title">{r.important === true && <ImportantTag />}{cutAt(r.title, 100)}</div>
+              {/* the short line: the version only above 1, the area once (the mark already says important), a short date (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
+              <div className="muted small" title={`v${r.versions?.length ?? 1} · ${r.area} · ${dd(r.updatedAt)}`}>
+                {(r.versions?.length ?? 1) > 1 ? `v${r.versions!.length} · ` : ""}{r.type === "att" ? `${r.status} · ` : r.status && r.status !== "active" ? `${r.status} · ` : ""}{String(r.area ?? "").replace(/^IMPORTANT:\s*/, "")} · {mday(r.updatedAt)}
                 {r.cited ? ` · cited ${r.cited}x` : ""}
               </div>
             </div>
           </li>
         ))}
-        {shown.length > n && <li className="row muted" onClick={() => setN(n + 60)}>Show more ({shown.length - n} left)</li>}
+        {shown.length > n && <li ref={end} className="row muted" onClick={() => setN(n + 60)}>Show more ({shown.length - n} left)</li>}
         {rows !== null && shown.length === 0 && <li className="muted">No record.</li>}
       </ul>
     </div>
@@ -148,22 +166,34 @@ export function RecordsView({ rows, picked, onPick }: { rows: Rec[] | null; pick
   );
 }
 
+// The important mark (the owner, 2026-12-24: "I want important for this knowledge"; "A. A real mark: shown first in every
+// run and on the Knowledge page"): the bridge gives every run of the record's project its important records first
+// (records.py gate_for_run). The owner's own press sets it or takes it off; an agent needs the owner's words.
+const IMPORTANT = { border: "1px solid var(--wait-fg)", color: "var(--wait-fg)", borderRadius: 4, padding: "0 0.35rem", marginRight: "0.4rem", fontSize: "0.8125rem", fontWeight: 700, whiteSpace: "nowrap" } as const;
+const ImportantTag = () => <span style={IMPORTANT} data-important>important</span>;
+const setImportant = (r: Rec, on: boolean) =>
+  updateDoc(doc(db, "records", r.id), { important: on, importantAt: new Date().toISOString(), importantBy: "owner", importantWords: on ? "marked on the Knowledge page" : "mark taken off on the Knowledge page" });
+
 function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: string) => void }) {
   const L = r.links ?? {};
   const link = (id: string) => <button key={id} className="linkish" onClick={() => onPick(id)}>{id}</button>;
   const list = (ids?: string[]) => (ids ?? []).length ? (ids ?? []).map((id, i) => <span key={id}>{i ? ", " : ""}{link(id)}</span>) : <span className="muted">none</span>;
   return (
     <div className="record" data-record-card={r.id}>
-      <h2><span className="rec-id" style={{ borderColor: color(r.type) }}>{r.id}</span> {r.title.slice(0, 160)}</h2>
+      <h2><span className="rec-id" style={{ borderColor: color(r.type) }}>{r.id}</span> {r.important === true && <ImportantTag />}{r.title.slice(0, 160)}</h2>
       <p className="muted small">
         {REC_TYPES.find((t) => t.id === r.type)?.name.replace(/s$/, "")} · v{r.versions?.length ?? 1} · {r.status} · area {r.area}
         {r.kind ? ` · logged as ${r.kind}` : ""} · cited {r.cited ?? 0}x · made {dd(r.createdAt)}
+      </p>
+      <p className="small">
+        <button className="chip" onClick={() => void setImportant(r, r.important !== true)} data-important-toggle>{r.important === true ? "Take the important mark off" : "Mark important"}</button>
+        {" "}<span className="muted">{r.important === true ? `Important since ${dd(r.importantAt ?? r.updatedAt)}: every run of this project gets it first.` : <span className="guide">An important record goes first into every run of its project.</span>}</span>
       </p>
       <Md text={r.text} cwd="" />
       {r.words && <p className="small"><b>The owner's words:</b> {r.words}</p>}
       {r.why && <p className="small"><b>Why:</b> <Md line text={r.why} /></p>}
       {r.source && <p className="muted small">source: {r.source}</p>}
-      <Section id="records.versions" title={`Versions (${r.versions?.length ?? 1})`} extra="the owner's words per version" open>
+      <Section id="records.versions" title={`Versions (${r.versions?.length ?? 1})`} extra={<span className="guide">the owner&apos;s words per version</span>} open>
         <ol className="rec-versions" data-rec-versions>
           {(r.versions ?? []).map((v) => (
             <li key={v.v}>
@@ -183,7 +213,7 @@ function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: str
             {(r.files ?? []).length > 0 && <> · files {r.files!.join(", ")}</>}</li>
         </ul>
       </Section>
-      <Section id="records.graph" title="Graph" extra="this record and what links to it" open>
+      <Section id="records.graph" title="Graph" extra={<span className="guide">this record and what links to it</span>} open>
         <RecordGraph r={r} rows={rows} onPick={onPick} />
       </Section>
     </div>
@@ -248,7 +278,7 @@ function RecordGraph({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: st
         {kinds.map((k) => <span key={k} style={{ color: EDGE[k], marginRight: 12 }}>━ {k} ({edges.filter((e) => e.kind === k).length})</span>)}
         {REC_TYPES.map((t) => <span key={t.id} style={{ color: t.color, marginRight: 10 }}>○ {t.id} {t.name}</span>)}
       </p>
-      <p className="muted small">Lines: how a record links to this one. Rings: the record's type. Click a ring to open it.</p>
+      <p className="muted small guide">Lines: how a record links to this one. Rings: the record's type. Click a ring to open it.</p>
     </div>
   );
 }
@@ -293,7 +323,7 @@ function TopicPage({ rows }: { rows: Rec[] }) {
   };
   const n = Array.isArray(all) ? all.filter((a) => a.got).length : 0;
   return (
-    <Section id="records.topic" title={`Page per việc (${n})`} extra="every record about one việc: decided, rejected, replaced, open" open={false}>
+    <Section id="records.topic" title={`Page per việc (${n})`} extra={<span className="guide">every record about one việc: decided, rejected, replaced, open</span>} open={false}>
       <div className="local-search">
         <input value={about} placeholder="A việc in a few words" onChange={(e) => setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
         <select value={area} onChange={(e) => setArea(e.target.value)} title="Area">

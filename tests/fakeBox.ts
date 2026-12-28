@@ -1,5 +1,5 @@
 // A bridge's data API in memory (bridge/agent_bridge/dataapi.py), for the page's tests: find, get, set, update, delete,
-// batch, count, seq, changes. off = it does not answer.
+// batch, many (gets), count, seq, changes. off = it does not answer.
 export type Docs = Map<string, Record<string, unknown>>;
 
 const at = (d: Record<string, unknown>, path: string) => path.split(".").reduce<unknown>((c, k) => (c as Record<string, unknown> | undefined)?.[k], d);
@@ -9,6 +9,21 @@ const merge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<s
   return out;
 };
 
+// the bridge's pick (dataapi.py picked): only the named fields; a name that crosses a list takes the field from every item
+function take(src: any, parts: string[], dst: any) {
+  const k = parts[0];
+  if (!src || typeof src !== "object" || Array.isArray(src) || !(k in src)) return;
+  const v = src[k];
+  if (parts.length === 1) dst[k] = v;
+  else if (Array.isArray(v)) { dst[k] ??= v.map(() => ({})); v.forEach((x, i) => take(x, parts.slice(1), dst[k][i])); }
+  else if (v && typeof v === "object") take(v, parts.slice(1), (dst[k] ??= {}));
+}
+function slim(d: Record<string, unknown> | null, pick?: string[]) {
+  if (!d || !pick) return d;
+  const out = {};
+  for (const p of pick) take(d, p.split("."), out);
+  return out;
+}
 export class FakeBox {
   docs: Docs = new Map();
   log: { path: string; coll: string }[] = [];
@@ -41,7 +56,8 @@ export class FakeBox {
   async answer(b: Record<string, any>): Promise<unknown> {
     this.calls.push({ op: b.op });
     if (b.op === "batch") return b.writes.forEach((w: Record<string, unknown>) => this.one(w)), { ok: true };
-    if (b.op === "get") return { doc: this.docs.get(b.path) ?? null };
+    if (b.op === "get") return { doc: slim(this.docs.get(b.path) ?? null, b.pick) };
+    if (b.op === "many") return { results: b.calls.slice(0, 40).map((c: Record<string, any>) => ({ doc: slim(this.docs.get(c.path) ?? null, c.pick) })) };
     if (b.op === "count") return { count: [...this.docs.keys()].filter((p) => p.startsWith(b.coll + "/")).length };
     if (b.op === "seq") return { seq: this.log.length };
     if (b.op === "changes") {
@@ -60,7 +76,7 @@ export class FakeBox {
         rows.sort((x, y) => String(at(x.data, b.order)).localeCompare(String(at(y.data, b.order))) * (b.desc ? -1 : 1));
       }
       if (b.after) rows = rows.filter((r) => (b.desc ? String(at(r.data, b.order)) < String(b.after[0]) : String(at(r.data, b.order)) > String(b.after[0])));
-      return { docs: b.limit ? rows.slice(0, b.limit) : rows };
+      return { docs: (b.limit ? rows.slice(0, b.limit) : rows).map((r) => ({ id: r.id, data: slim(r.data, b.pick) })) };
     }
     return this.one(b);
   }

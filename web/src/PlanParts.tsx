@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEndLoad } from "./endLoad";
 import { useKept } from "./kept";
 import { Popup } from "./Popup";
 import { useSource } from "./fs";
@@ -145,9 +146,9 @@ function PlanMessage({ plan }: { plan: Plan }) {
             : "waits for the plan's session, as any message"}</span>
         </label>
       ) : (
-        <p className="muted small">It goes to the plan's session with the same wait rule as any message.</p>
+        <p className="muted small guide">It goes to the plan's session with the same wait rule as any message.</p>
       )}
-      <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh />{" "}
+      <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} />{" "}
       <button className="primary" disabled={busy} onClick={send} title={sendKeyHint()}>Send as {KIND_NAME[kind]}</button>
     </Section>
   );
@@ -204,6 +205,7 @@ function OnMessages({ runs, plan, where }: { runs: Run[]; plan: Plan; where: On 
   // the newest 10, the rest behind Show more (the owner's words, 2026-11-14: "newest and top 10, the rest show in show more")
   const [count, setCount] = useState(PAGE);
   const list = all.slice(0, count);
+  const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), list.length < all.length, count);
   if (all.length === 0) return null;
   return (
     <div className="on-msgs">
@@ -221,7 +223,7 @@ function OnMessages({ runs, plan, where }: { runs: Run[]; plan: Plan; where: On 
         </Section>
       ))}
       {list.length < all.length && (
-        <button className="link small" onClick={() => setCount(count + PAGE)}>
+        <button ref={end} className="link small" onClick={() => setCount(count + PAGE)}>
           Show more ({Math.min(PAGE, all.length - list.length)} older of {all.length - list.length} left)
         </button>
       )}
@@ -409,7 +411,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
   const ideaGroups = igOk ? ig.map((g) => { const from = at; at += g.count; return { head: g.head, idx: b!.idea.map((_, i) => i).slice(from, at) }; }) : [];
   if (only === "now") return (
     <Section id="plan.now" main stale={stale} title="Now" extra={b ? `${count("built") + count("open")} of ${feats.length} features built${noSrc ? ` · ${noSrc} lines without source` : ""}${v.boardCheck?.fail ? ` · rules: ${v.boardCheck.fail} fail` : ""}${nChanged ? ` · ${nChanged} changed since your last look` : ""}` : "no board yet"}>
-      {!b && <p className="small muted">This plan has no board yet: its session adds What for, Idea and the product list with the next plan version.</p>}
+      {!b && <p className="small muted">This plan has no board yet<span className="guide">: its session adds What for, Idea and the product list with the next plan version.</span></p>}
       {b && (
         <>
           <div className="board-box glance-strip" data-strip>
@@ -441,7 +443,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
             {/* who runs what now (the owner, 2026-12-03: "nothing now check what session or thread running what?") */}
             <div data-strip-line="running">{running.length
               ? <Chunks head="Running now" state="doing" items={running.map((r) => (
-                  <p key={r.runId} className="src-bullet" data-running={r.runId}><b>{r.stepId || "message"}</b> {r.status} on {r.box} · session {r.session || "not started"} · run {r.runId.slice(0, 8)}{r.since ? ` · since ${when(r.since)}` : ""}</p>))} />
+                  <p key={r.runId} className="src-bullet" data-running={r.runId}><b>{r.stepId || "message"}</b> <span title={`session ${r.session || "not started"} · run ${r.runId.slice(0, 8)}`}>{r.status} on {r.box}</span>{r.since ? ` · since ${when(r.since)}` : ""}</p>))} />
               : <p><b data-state="next">Running now</b> nothing</p>}</div>
             <SrcLine ids={waitN ? [...failed.map((st) => st.id), ...(openTotal ? ["leftover"] : [])] : ["leftover"]} ctx={ctx}
               own={waiting[0] ? { label: "inbox", open: () => onOpenItem(waiting[0].id) } : undefined}>
@@ -541,7 +543,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
         <div className="board-box"><p className="board-lab"><Term parts={v.parts} name="Rules and glance">Rules and glance</Term></p>
           <RulesBox check={v.boardCheck} ctx={ctx} />
           {/* s8, the owner's pick "Fold it under the board": the board shows the answers; the test sits folded here */}
-          <Section id="plan.board.glance" title="Glance test" open={false} extra="folded: the board above shows the answers">
+          <Section id="plan.board.glance" title="Glance test" open={false} extra={<span className="guide">folded: the board above shows the answers</span>}>
             <GlanceTest plan={plan} version={v.n} />
           </Section>
         </div>
@@ -819,7 +821,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       <label className="small" title="On: the bridge ticks the check command each session proposes, so a done report runs it with no question. Off (default): you tick each one, or answer the inbox question">
         <input type="checkbox" checked={!!picks?.autoTick} onChange={(e) => setAutoTick(plan.id, e.target.checked).catch(fail)} /> Auto-tick checks
       </label>
-      {w && <span className="small muted">{id}: Claude · {w.model} · {w.effort} · handoff {w.fresh}</span>}
+      {w && <span className="small muted">{id}: Claude · handoff {w.fresh}</span>}
       {chain && (on || ended) && (
         <span className={"status " + (on ? "running" : ended!.bad ? "failed" : "done")}>
           {on ? `${chain.failing ? `a step failed${chain.held?.length ? `, held: ${chain.held.join(", ")}` : ""}; running` : "running"} ${Object.keys(chain.running ?? {}).join(", ") || chain.stepId || ""}${chain.left ? ` · ${chain.left} left` : ""}` : ended!.text}
@@ -909,7 +911,7 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
   const saved = rows.filter((r) => picks?.steps?.[r.id]).length;
   const needs = needsOf(rows, picks?.steps);
   return (
-    <Section id="plan.steps.picks" title="Per-step picks" extra={`runner, model, effort, handoff, together, heavy, needs, optional · ${saved} of ${rows.length} set, the rest follow the Runs tab`} open={false}>
+    <Section id="plan.steps.picks" title="Per-step picks" extra={`runner, handoff, together, heavy, needs, optional · ${saved} of ${rows.length} set · model and effort are kept from the plan's first run`} open={false}>
       {/* P10 C (the owner, 2026-12-13: "I want to see only the title, the rest move to a "..." button when clicked then show
           a popup to config"): each step shows its whole title; its picks open in a popup from the … button */}
       <ul className="picks-list">
@@ -918,8 +920,8 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
           const own = !!picks?.steps?.[r.id];
           return (
             <li key={r.id} data-step={r.id}>
-              <span className="picks-title"><b>{r.id}</b> {r.title}{own ? "" : <span className="small muted"> · Runs tab</span>}</span>
-              <button type="button" className="picks-more" aria-label={`${r.id} picks`} title="Runner, model, effort, handoff, together, heavy, needs, optional"
+              <span className="picks-title"><b>{r.id}</b> {r.title}{own ? "" : <span className="small muted"> · not set</span>}</span>
+              <button type="button" className="picks-more" aria-label={`${r.id} picks`} title="Runner, handoff, together, heavy, needs, optional"
                 onClick={() => setOpen(r.id)}>…</button>
               {open === r.id && (
                 <Popup className="modal picks-pop" back="modal-back" quiet label={`${r.id} picks`} leave onClose={() => setOpen("")}>
@@ -929,17 +931,6 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
                         <select autoFocus value="claude" aria-label={`${r.id} runner`} onChange={() => undefined}>
                           <option value="claude">Claude</option>
                           <option value="local" disabled>local model (needs agent stage)</option>
-                        </select>
-                      </label>
-                      <label>Model
-                        <select value={w.model} aria-label={`${r.id} model`} onChange={(e) => set(r.id, { model: e.target.value })}>
-                          {!claude.some((m) => m.name === w.model) && <option value={w.model}>{w.model} (not on {plan.machine})</option>}
-                          {claude.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-                        </select>
-                      </label>
-                      <label>Effort
-                        <select value={w.effort} aria-label={`${r.id} effort`} onChange={(e) => set(r.id, { effort: e.target.value })}>
-                          {(claude.find((m) => m.name === w.model)?.efforts ?? [w.effort]).map((k) => <option key={k} value={k}>{k}</option>)}
                         </select>
                       </label>
                       <label>Handoff
@@ -1033,7 +1024,7 @@ function RoundBudget({ plan }: { plan: Plan }) {
   const last = r?.reports?.[r.reports.length - 1];
   return (
     <Section id="plan.round" title="Round budget" extra={on ? `round ${r!.round} · ${r!.state === "over" ? "over" : "open"} · ${r!.hoursUsed.toFixed(2)} of ${r!.budgetHours} h · ${r!.windowPct.toFixed(1)} of ${r!.budgetWindowPct}%` : "off"}>
-      {!on && <p className="muted small">Off for this plan. On: one round is 6 agent-hours and 30% of the 5-hour window.</p>}
+      {!on && <p className="muted small">Off for this plan.<span className="guide"> On: one round is 6 agent-hours and 30% of the 5-hour window.</span></p>}
       {on && (
         <div data-round={r!.state}>
           <p className="small">Hours <progress max={r!.budgetHours} value={Math.min(r!.hoursUsed, r!.budgetHours)} /> {r!.hoursUsed.toFixed(2)} of {r!.budgetHours} h</p>
@@ -1090,6 +1081,8 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   if (reading.length) return <PlanReading what={reading} stuck={source.stuck} />;
   if (!v?.parts) return <p className="muted">The plan's first version is still being written.</p>;
   const parent = withParts.find((x) => x.n === (v.parent ?? v.n - 1));
+  // a version whose whole record is not read yet (usePlanVersions reads display rows first) is never shown as empty
+  if (v.slim || (diff && parent?.slim)) return <PlanReading what={[`version v${v.slim ? v.n : parent!.n}`]} stuck={source.stuck} />;
   const before = diff ? parent?.parts : undefined;
   const asked = items.filter((i) => i.planId === plan.id);
   const msgs = runs.filter((r) => r.planId === plan.id || (r.action === "plan" && r.id === plan.source?.commandId));
@@ -1154,7 +1147,7 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
                   <span className={isWaiting(q) ? "wait-fg" : "muted"}>{isWaiting(q) ? "waiting for you" : q.answer?.choice ?? q.status}</span>
                 </p>
               ))}
-              <Section id={`plan.steptext.${plan.id}.${st.id}`} title="Step text and check" extra="as the session reads it" open={false}>
+              <Section id={`plan.steptext.${plan.id}.${st.id}`} title="Step text and check" extra={<span className="guide">as the session reads it</span>} open={false}>
                 <Md text={linkEntries(`${st.does}\n\n**Check:** ${st.check}`, plan)} cwd={plan.cwd} />
               </Section>
               </div>
@@ -1174,7 +1167,11 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   const harnessSec = <HarnessSection key="harness" plan={plan} v={v} parent={parent} stale={staleMark(stale, "harness")} main={on.harness} />;
   const ledgerSec = <LedgerSection key="ledger" plan={plan} v={v} main={on.ledger} />;
   const leftoverSec = <LeftoverSection key="leftover" plan={plan} v={v} steps={steps} main={on.leftover} />;
-  const decisionsSec = <DecisionsSection key="decisions" plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} main={on.decisions} />;
+  // which version a decision was made in is in the whole versions only: while some are still display rows (usePlanVersions
+  // reads those first) the list waits with a loading line, never a list with part of its lines (the owner, 2026-12-24: "fix it")
+  const decisionsSec = versions.some((x) => x.slim)
+    ? <Section key="decisions" id="plan.part.decisions" main={on.decisions} title="9. Decisions" extra="loading the older versions"><p className="muted" aria-busy="true" data-older-reading>Loading the older versions</p></Section>
+    : <DecisionsSection key="decisions" plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} main={on.decisions} />;
   // Files (the owner's pick: "join into Files"): Generate and check, the approved Generated files and the board's Materials
   const filesSec = (
     <Section key="files" id="plan.files" main={on.files} title="Files" extra="generate, generated, materials" stale={staleMark(stale, "generated")}>
@@ -1270,7 +1267,7 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
 
       {(v.parts.cite || before?.cite) && (
         // the owner's words, 2026-11-05: "move what the plan read ... out into the cite section like generated section"
-        <Section id="plan.part.cite" title="Cite" extra="your words this plan reads" open={false}
+        <Section id="plan.part.cite" title="Cite" extra={<span className="guide">your words this plan reads</span>} open={false}
           tools={<PartActions k="cite" name="Cite" lines={partLines(v.parts!, "cite")} />}>
           <div data-part="cite">
             <Part k="cite" parts={v.parts} before={before} plan={plan} />
@@ -1367,7 +1364,7 @@ function RevisesSection({ plan, revises, due }: { plan: Plan; revises: PlanRevis
     <Section id={`plan.steps.revises.${plan.id}`} title="Revises after each step"
       extra={`${revises.length} posted · ${revises.filter((r) => r.change === "steps").length} changed steps${due.length ? ` · due: ${due.join(", ")}` : ""}`} open={false}>
       {due.length > 0 && <p className="small wait-fg">Revise due after {due.join(", ")}: the next step starts after the session posts it.</p>}
-      {!revises.length && <p className="small muted">No revise yet. Each done or failed step gets one.</p>}
+      {!revises.length && <p className="small muted">No revise yet.<span className="guide"> Each done or failed step gets one.</span></p>}
       <ul className="small">
         {[...revises].reverse().map((r) => (
           <li key={r.id}><b>after {r.after}</b> round {r.round} ({r.result}, step v{r.stepV}) · {reviseLine(r)} · {r.why} <span className="muted">{dt(r.at)}</span></li>

@@ -8,6 +8,9 @@
 // floor (office3d/floorSim.ts). What waits for you opens with big Answer / Approve on every level ("least complex on
 // the screen"). XP only from results you approved (office.ts).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { passes, wordsOf } from "./filter";
+import { freeFields } from "./filterFields";
 import { Popup } from "./Popup";
 import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
@@ -20,16 +23,17 @@ import { needsOf } from "./needs";
 import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
-import { FREE_HOURS, freeOf, freeSign, freeWords } from "./office3d/model";
+import { FREE_HOURS, freeOf, freeSign, keyWords, shortName } from "./office3d/model";
 import type { FreeSess } from "./office3d/freeWalk";
 import { useBeatsSince, useRunsSince, useSessions } from "./data";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, streak, tapsOf, towersOf, working, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
-import { onTod, onWx, setTod, setWx, styleOf, todNow, wxNow, type Tod, type Wx } from "./office3d/styles";
+import { onSky, onTod, onWx, setTod, setWx, skyPlace, startSky, styleOf, todMode, todNow, wxMode, wxNow, type Tod, type Wx } from "./office3d/styles";
 import type { RoleNow } from "./office3d/floorSim";
-import { FloorRows, type Anchors } from "./OfficeFloorRows";
+import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
-import { NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
+import { AskSheet, UxAskSheet, NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
+import { ProjectReport } from "./ProjectReport";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -46,12 +50,14 @@ const viewOf = (sc: HTMLElement | null) => (sc ? sc.getBoundingClientRect() : { 
 const scrollBy = (sc: HTMLElement | null, dy: number) => { if (!dy) return; if (sc) sc.scrollTop += dy; else window.scrollBy(0, dy); };
 import "./office-warm.css";
 
-type Where = { at: "town" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
+// "ship": the hall inside the Report mothership (the owner, 2026-12-25: "The hall inside the ship, the Report tag, tap and fly-in on the ship" / "do it")
+// "ux": the gate hall inside the UI/UX Hall watchtower (the owner, 2026-12-25: "the UI/UX tower and hall is not here, apply it", "B. Build and push straight")
+type Where = { at: "town" } | { at: "ship" } | { at: "ux" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
 /** The live town under every level (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"):
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
 type WorldLink = { setBots?: (b: Bots) => void; setLanded?: (at: string) => void; anchors?: Anchors; canvas?: () => HTMLCanvasElement | null };
-type Level = { kind: "town" | "street" | "cut"; id: string; n?: number; N?: number };
+type Level = { kind: "town" | "street" | "cut" | "ship" | "ux"; id: string; n?: number; N?: number };
 const KEY = "aad.office.where";
 // the Office theme (the owner, 2026-12-17: "create this theme into my office to use as galaxy theme"): town or galaxy
 const THEME = "aad.office.theme";
@@ -117,24 +123,44 @@ function EngineView({ run, label, children, onTap, fill = false }: { run: (st: S
 }
 
 /** Wait for you: every open item, with big Answer / Approve. */
-function WaitsPanel({ items, plans, onClose }: { items: InboxItem[]; plans: Plan[]; onClose: () => void }) {
+// onOpen: Open in Inbox at the end of each card, in every place the list opens (the owner, 2026-12-27: "do all and push",
+// on "the ≡ menu panel has no Open in Inbox")
+function WaitsPanel({ items, plans, onClose, onOpen }: { items: InboxItem[]; plans: Plan[]; onClose: () => void; onOpen?: (id: string) => void }) {
+  // a review carries its whole card, so the list is long and its buttons sit at the end: the panel stops above the
+  // dock and inside the scene's right edge, so the end of its scroll is always on screen (the owner, 2026-12-27: "add the
+  // body with the approve/reject/functional buttons at the end of the scroll")
+  const box = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const p = box.current, world = p?.closest(".ow-world, .gx-wrap") as HTMLElement | null;
+    if (!p || !world) return;
+    const fit = () => {
+      const w = world.getBoundingClientRect(), r = p.getBoundingClientRect(), d = world.querySelector(".oo-dock")?.getBoundingClientRect();
+      const under = d && d.height > 0 && d.left < r.right && d.right > r.left ? d.top : w.bottom;
+      p.style.maxHeight = Math.max(160, Math.floor(under - 8 - r.top)) + "px";
+      p.style.width = Math.max(240, Math.floor(Math.min(640, w.right - 8 - r.left))) + "px";
+    };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(world); return () => ro.disconnect();
+  }, []);
   return (
-    <Popup className="ow-panel" label="What waits for you" onClose={onClose}>
+    <Popup className="ow-panel" label="What waits for you" onClose={onClose} boxRef={box}>
       <div className="ow-panel-head"><b>What waits for you</b><button onClick={onClose}>Close</button></div>
       {items.map((x) => <div key={x.id} className="ow-wait-row"><div className="muted small">{plans.find((p) => p.id === x.planId)?.title ?? "No plan"}</div>
-        <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), acts: ACTS }} /></div>)}
+        <TurnRow x={oask(x)} T={nowSec()} turn={{ items, plan: plans.find((p) => p.id === x.planId), onOpen, acts: ACTS }} /></div>)}
     </Popup>
   );
 }
 
 /** The bare corner (the owner's pick C, 2026-12-17: "Bare: title + ≡ menu", note "do the same with building screen"): only ≡
  * and the title show; ≡ opens the theme switch, the counts and what waits for you; a dot on ≡ counts what waits. */
-export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: { items: InboxItem[]; plans: Plan[]; stats: ([string, string] | [string, string, string])[];
+export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true, onOpen }: { items: InboxItem[]; plans: Plan[]; stats: ([string, string] | [string, string, string])[]; onOpen?: (id: string) => void;
   theme?: "town" | "galaxy"; onTheme?: (t: "town" | "galaxy") => void; sky?: boolean }) {
   const [open, setOpen] = useState(false), [waits, setWaits] = useState(false);
   // time and weather sit in ≡ (the owner, 2026-12-20: "move weather and time button to top left hamburger button"); T and W still work
-  const [tod, setT] = useState<Tod>(todNow), [wx, setW] = useState<Wx>(wxNow);
-  useEffect(() => onTod(setT), []); useEffect(() => onWx(setW), []);
+  // each row has Auto (the owner, 2026-12-27: "still keep the manual to override it", "A. Until you press Auto"): Auto shows what it reads now
+  const [, redraw] = useState(0);
+  useEffect(() => onSky(() => redraw((x) => x + 1)), []);
+  const tod = todNow(), wx = wxNow(), tm = todMode(), wm = wxMode(), pl = skyPlace();
+  const wxWord = (x: Wx) => (x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow");
   const box = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const n = items.length;
   return (
@@ -145,22 +171,27 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true }: 
         <Popup className="ow-cm-p" role="menu" label="Office menu" leave outside="pointer" within={box} returnTo={menuBtn} escape="capture" onClose={() => setOpen(false)}>
           {onTheme && <div className="ow-cm-r"><span>Theme</span><span className="ow-cm-seg">{(["town", "galaxy"] as const).map((t) =>
             <button key={t} aria-pressed={theme === t} onClick={() => { setOpen(false); onTheme(t); }}>{t === "town" ? "Town" : "Galaxy"}</button>)}</span></div>}
-          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Time</span><span className="ow-cm-seg">{(["noon", "night"] as const).map((t) =>
-            <button key={t} aria-pressed={tod === t} title="T" onClick={() => setTod(t)}>{t === "noon" ? "☀ Noon" : "☾ Night"}</button>)}</span></div>}
-          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Weather</span><span className="ow-cm-seg">{(["clear", "rain", "snow"] as const).map((x) =>
-            <button key={x} aria-pressed={wx === x} title="W" onClick={() => setWx(x)}>{x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow"}</button>)}</span></div>}
+          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Time</span><span className="ow-cm-seg">
+            <button aria-pressed={tm === "auto"} title={pl === "ok" ? "By the sun where you are" : "By the clock (6 to 18 is noon)"} onClick={() => setTod("auto")}>Auto{tm === "auto" ? (tod === "noon" ? " ☀" : " ☾") : ""}</button>
+            {(["noon", "night"] as const).map((t) =>
+            <button key={t} aria-pressed={tm === t} title="T" onClick={() => setTod(t)}>{t === "noon" ? "☀ Noon" : "☾ Night"}</button>)}</span></div>}
+          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Weather</span><span className="ow-cm-seg">
+            <button aria-pressed={wm === "auto"} title={pl === "ok" ? "The real weather where you are, read each 30 min" : pl === "no" ? "No place: the browser did not give it, so Clear" : pl === "err" ? "The weather service did not answer, so Clear" : "Asks the browser for your place"}
+              onClick={() => setWx("auto")}>Auto{wm === "auto" ? " · " + (pl === "ok" ? wxWord(wx) : "no place") : ""}</button>
+            {(["clear", "rain", "snow"] as const).map((x) =>
+            <button key={x} aria-pressed={wm === x} title="W" onClick={() => setWx(x)}>{wxWord(x)}</button>)}</span></div>}
           {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
           <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">HOLD {n}</span> waiting for you</span><button onClick={() => { setOpen(false); setWaits(true); }}>Open</button></>
             : <span className="muted">Nothing waits</span>}</div>
         </Popup>
       )}
-      {waits && <WaitsPanel items={items} plans={plans} onClose={() => setWaits(false)} />}
+      {waits && <WaitsPanel items={items} plans={plans} onOpen={onOpen} onClose={() => setWaits(false)} />}
     </div>
   );
 }
 
 function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan[]; go: (w: Where) => void }) {
-  const t = w.at !== "town" ? towers.find((x) => x.id === w.project) : undefined;
+  const t = w.at !== "town" && w.at !== "ship" && w.at !== "ux" ? towers.find((x) => x.id === w.project) : undefined;
   const p = w.at === "floor" ? plans.find((x) => x.id === w.plan) : undefined;
   return (
     <nav className="ow-path" aria-label="Where you are">
@@ -186,7 +217,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   // animation like current"): one camera move, never a fade to blank and a new start. In: the level you are on stays and
   // grows around the tapped tower or floor while the inside grows out of that same spot to fill the view. Out: the inside
   // shrinks back into the spot it came from while the outside comes back around it. Both levels are on screen the whole move.
-  const depthOf = (x: Where) => (x.at === "town" ? 0 : x.at === "building" ? 1 : 2);
+  const depthOf = (x: Where) => (x.at === "town" ? 0 : x.at === "building" || x.at === "ship" || x.at === "ux" ? 1 : 2);
   const inWorld = (x: Where) => !(x.at === "town" && theme === "galaxy");
   const link = useRef<WorldLink>({});
   // where the camera has landed ("street:<project>"): the building's front and floor list show only then
@@ -272,7 +303,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
   }, [!!projects && !!all]);
   const zoom = (node: React.ReactNode) => {
-    const key = depth + ":" + (w.at !== "town" ? w.project : "") + ":" + (w.at === "floor" ? w.plan : "");
+    const key = depth + ":" + (w.at !== "town" && w.at !== "ship" && w.at !== "ux" ? w.project : w.at) + ":" + (w.at === "floor" ? w.plan : "");
     if (!trans) last.current = { key, node };
     return (
       <div ref={wrapRef} className="ow-zoomwrap" data-zoom={trans?.dir ?? "none"} style={fitH ? { height: fitH } : undefined} onClickCapture={(e) => {
@@ -316,6 +347,10 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
       if (e.key.toLowerCase() === "h") { e.preventDefault(); setHudNow((on) => { const v = !on; try { localStorage.setItem("aad.office.hud", v ? "on" : "off"); } catch { /* no storage */ } return v; }); } };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, []);
+  // the Report leader's ask box lives in the mothership's hall only: leaving the hall closes it
+  useEffect(() => { if (w.at !== "ship") setPanel((p) => (p?.kind === "ask" || p?.kind === "report" ? null : p)); if (w.at !== "ux") setPanel((p) => (p?.kind === "uxask" ? null : p)); }, [w.at]);
+  // check builds only: sessionStorage aad.office.uxprojects = the projects forced as JSON (the ask box's rows)
+  const uxAskReal = useProjects(), uxAskProjects = useMemo(() => { try { const f = sessionStorage.getItem("aad.office.uxprojects"); if (f) return JSON.parse(f) as typeof uxAskReal; } catch { /* no storage */ } return uxAskReal; }, [uxAskReal]);
   const sessionNames = useMemo(() => new Map((sessions ?? []).map((x) => [x.id, x.title])), [sessions]);
   const liveRuns = useMemo(() => (live ?? []).filter((r) => r.action !== "stop" && r.action !== "job_stop"), [live]);
   // live = at work now; paused and waiting runs go to their own "held" list (the owner, 2026-12-20)
@@ -327,7 +362,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
   const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back</button></div>;
-  if (w.at !== "town" && !towers.some((t) => t.id === w.project)) return gap("the project");
+  if (w.at !== "town" && w.at !== "ship" && w.at !== "ux" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
   // the orchestration parts, the same in the town and the galaxy (the owner, 2026-12-20: "yes the dock in galaxy theme")
@@ -338,7 +373,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
       {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={workRuns} free={freeLive} held={heldRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
-      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onClose={() => setWaitsOpen(false)} />
+      {panel?.kind === "ask" && w.at === "ship" && <AskSheet items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
+      {panel?.kind === "report" && w.at === "ship" && <ProjectReport project={panel.project} onClose={() => setPanel(null)} onOpenItem={onOpenItem}
+        onWalk={(id) => { setPanel(null); go({ at: "building", project: id }); }} />}
+      {panel?.kind === "uxask" && w.at === "ux" && <UxAskSheet projects={uxAskProjects ?? []} items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
+      {waitsOpen && <div className="oo-panel oo-now oo-waits">{open.length ? <WaitsPanel items={open} plans={plans} onOpen={onOpenItem} onClose={() => setWaitsOpen(false)} />
         : <h3>Nothing waits for you <button className="oo-b oo-st" onClick={() => setWaitsOpen(false)}>Hide</button></h3>}</div>}
       <button className={"oo-b oo-st oo-hud" + (hud ? "" : " off")} aria-pressed={!hud} title={hud ? "Hide the HUD: only the town shows (H)" : "Show the HUD (H)"}
         onClick={() => setHud(!hud)}><span className="oo-wide">{hud ? "Hide HUD" : "Show HUD"}</span><span className="oo-narrow">{hud ? "HUD ▾" : "HUD ▴"}</span></button>
@@ -348,7 +387,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     return zoom(
       <div className="ow" data-office="town" data-theme="galaxy" data-hud={hud ? "on" : "off"}>
         <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
-          menu={<OfficeMenu items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
+          menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
         {orch()}
       </div>
@@ -357,12 +396,12 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   // town, building and floor are one live 3D town (the owner, 2026-12-18): the camera flies between them; the building's
   // approved front stands over the street ("B. Approved front, live town behind"), the floor is the house cut open
   // ("B. Near walls low"), so nothing on screen swaps
-  const tower = w.at !== "town" ? towers.find((t) => t.id === w.project)! : undefined;
+  const tower = w.at !== "town" && w.at !== "ship" && w.at !== "ux" ? towers.find((t) => t.id === w.project)! : undefined;
   const plan = w.at === "floor" ? plans.find((p) => p.id === w.plan) : undefined;
   if (w.at === "floor" && !plan) return gap("the plan");
   // the floor opens at its own storey: floor n of N, as the floor rows number it (1 = ground, the newest plan on top)
   const fi = tower && plan ? tower.plans.findIndex((p) => p.id === plan.id) : -1;
-  const lv: Level = w.at === "town" ? { kind: "town", id: "" } : w.at === "building" ? { kind: "street", id: w.project }
+  const lv: Level = w.at === "town" ? { kind: "town", id: "" } : w.at === "ship" ? { kind: "ship", id: "" } : w.at === "ux" ? { kind: "ux", id: "" } : w.at === "building" ? { kind: "street", id: w.project }
     : { kind: "cut", id: w.project, ...(tower && fi >= 0 ? { n: tower.plans.length - fi, N: tower.plans.length } : {}) };
   const total = sumXp(plans);
   const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
@@ -372,20 +411,43 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
       <div className="ow" data-office={w.at} data-project={tower?.id} data-plan={plan?.id}>
         {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
-        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} free={free} onOpenSession={onOpenSession}
-          menu={<OfficeMenu items={open} plans={plans} theme="town" onTheme={setTheme}
+        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession}
+          onAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
+          onReport={(id) => { setWaitsOpen(false); setPanel(panel?.kind === "report" && panel.project === id ? null : { kind: "report", project: id }); }}
+          menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
+        {w.at === "building" && tower && <WarmFloors key={"w:" + tower.id} plans={tower.plans} />}
         {w.at === "building" && tower && landed === "street:" + tower.id && (
           <div className="ow-over ow-over-b" key={"b:" + tower.id}>
             <div className="ow-head ow-head-c">
-              <OfficeMenu items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
+              <OfficeMenu onOpen={onOpenItem} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
               <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
               floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
               onPick={(f) => go({ at: "floor", project: tower.id, plan: f.plan.id, view: "office" })} />
+          </div>
+        )}
+        {/* the hall inside the mothership: the corner only (≡, Back, the place), once the camera has landed */}
+        {w.at === "ship" && landed === "ship:" && (
+          <div className="ow-over ow-over-b ow-over-s" key="ship">
+            <div className="ow-head ow-head-c">
+              <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
+              <button className="ow-cm-t" title="Back to the town from the mothership" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <span className="ow-cm-t ow-tc-t" title="The hall of the Report mothership: one avatar per project, the Report leader on the dais. Tap a project's name to go to its house.">Report · hall</span>
+            </div>
+          </div>
+        )}
+        {/* the gate hall inside the UI/UX Hall tower: the corner only (≡, Back, the place), once the camera has landed */}
+        {w.at === "ux" && landed === "ux:" && (
+          <div className="ow-over ow-over-b ow-over-s" key="ux">
+            <div className="ow-head ow-head-c">
+              <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
+              <button className="ow-cm-t" title="Back to the town from the UI/UX Hall" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <span className="ow-cm-t ow-tc-t" title="The gate hall of the UI/UX Hall: one gate per wall, one stand per scored rule. Each app with a UI stands at the gate of its worst wall, in the clear court with 0 wall fails, or on a waiting mat by the door when it has no measure yet.">UI/UX · hall</span>
+            </div>
           </div>
         )}
         {w.at === "floor" && plan && <Floor key={"f:" + plan.id} plan={plan} w={w} go={go} xp={xp?.[plan.id]} now={now} onOpenItem={onOpenItem} link={link} />}
@@ -396,7 +458,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   );
 }
 
-function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void;
+function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
   menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
@@ -410,20 +472,44 @@ function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link
   // the door on screen (the owner, 2026-12-16: "zoom inside the door of the building to get into the list of floors")
   const doorOf = (id: string) => { const d = scene.current?.door(id), cv = box.current?.querySelector("canvas"); if (!d || !cv) return undefined; const r = cv.getBoundingClientRect(), kx = r.width / VIEW_W, ky = r.height / VIEW_H; return new DOMRect(r.left + d.x * kx, r.top + d.y * ky, d.w * kx, d.h * ky); };
   const pick = (id: string) => { if (!dragged.current) onPick(id, doorOf(id)); };
+  const pickRef = useRef(pick); pickRef.current = pick; const towersRef = useRef(towers); towersRef.current = towers;
   const tags = useRef<Record<string, HTMLElement | null>>({});
+  // on a phone a house tag is a state dot (town3d.ts marks it data-dot); a tap on the dot shows the name, a tap on the
+  // name walks in, a tap on the open ground closes it (the owner, 2026-12-25: "C. Dots on the phone, names on tap")
+  const [openTag, setOpenTag] = useState("");
+  useEffect(() => { if (!atTown) setOpenTag(""); }, [atTown]);
   // sessions with no plan: a tag per walker (live), one on the hall; a tap opens the session's card or the hall's list
   const freeTags = useRef<Record<string, HTMLElement | null>>({}), hallTag = useRef<HTMLButtonElement | null>(null);
   const [freeCard, setFreeCard] = useState<{ kind: "walker"; id: string } | { kind: "hall" } | null>(null);
+  // the mothership: its "Report" tag in the town (a tap on it or on the ship flies into its hall), the leader's tag in the hall
+  const shipTag = useRef<HTMLButtonElement | null>(null), leaderTag = useRef<HTMLButtonElement | null>(null);
   const freeRef = useRef(free); freeRef.current = free;
   const freeKey = free.map((x) => x.id + (x.live ? 1 : 0)).join(",");
   useEffect(() => { scene.current?.free(free, freeTags.current, hallTag.current); }, [freeKey]);
+  // the UI/UX Hall tower's beam stops on the house of every project that has an app with a UI (the owner, 2026-12-24: "the
+  // UI/UX Hall working unit is the individual app/project which has UI UX"): the project's first app by name (+ how many
+  // more), its wall fails added up over the measured apps; no measure yet = null (shown grey, "not measured")
+  const uxProjects = useProjects();
+  const uxApps = useMemo(() => { const m: Record<string, { app: string; fails: number | null }> = {};
+    for (const p of uxProjects ?? []) { const a = p.apps ?? []; if (!a.length) continue; const got = a.filter((x) => x.walls !== undefined);
+      m[p.id] = { app: a[0].name + (a.length > 1 ? " +" + (a.length - 1) : ""), fails: got.length ? got.reduce((n, x) => n + (x.walls ?? 0), 0) : null }; }
+    return m; }, [uxProjects]);
+  const uxRef = useRef(uxApps); uxRef.current = uxApps; const uxKey = JSON.stringify(uxApps);
+  useEffect(() => { scene.current?.ux(uxApps); }, [uxKey]);
+  // the gate hall inside the tower: every app of every project (its wall fails, the count per wall when the check gave
+  // it, its small tap targets); null = no measure yet, it waits on a mat by the door ("A. Waiting mats by the door")
+  const uxList = useMemo(() => (uxProjects ?? []).flatMap((p) => (p.apps ?? []).map((a) => ({ pid: p.id, app: a.name, walls: a.walls ?? null, by: a.by, taps: a.taps ?? null }))), [uxProjects]);
+  const uxListRef = useRef(uxList); uxListRef.current = uxList; const uxListKey = JSON.stringify(uxList);
+  useEffect(() => { scene.current?.uxHall(uxList); }, [uxListKey]);
+  const onUxRef = useRef(onUx); onUxRef.current = onUx; const onUxAskRef = useRef(onUxAsk); onUxAskRef.current = onUxAsk;
   const scene = useRef<Awaited<ReturnType<typeof import("./office3d/town3d").runTown3d>> | null>(null);
   const shape = towers.map((t) => t.id).join(",");
   const [side, setSide] = useState("North");
   const [tod, setTodHere] = useState<Tod>(todNow); // the same hour in the town and in the houses (office3d/styles.ts)
   useEffect(() => onTod((t) => { setTodHere(t); scene.current?.time(t); }), []);
-  const [, setWxHere] = useState<Wx>(wxNow);
+  const [wx, setWxHere] = useState<Wx>(wxNow);
   useEffect(() => onWx((x) => { setWxHere(x); scene.current?.weather(x); }), []);
+  useEffect(() => startSky(), []);   // auto time and weather while the town is open (office3d/styles.ts)
   const run = useMemo(() => async (st: Stage) => {
     // the town in real 3D (the owner, 2026-12-17: "B: Full 3D town in our engine"; city v3 "Build as shown")
     const { runTown3d } = await import("./office3d/town3d");
@@ -433,6 +519,11 @@ function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link
     if (lvRef.current.kind !== "town") scene.current.focus(lvRef.current.kind, lvRef.current.id, lvRef.current.n, lvRef.current.N);
     scene.current.roles(botsRef.current?.roles ?? [], botTags.current);
     scene.current.free(freeRef.current, freeTags.current, hallTag.current);
+    scene.current.ux(uxRef.current);
+    scene.current.uxHall(uxListRef.current);
+    // the leader's tag opens her ask box; an app's name walks to its project's house when the town has one
+    scene.current.uxTap(() => { if (!dragged.current) onUxRef.current?.(); }, () => { if (!dragged.current) onUxAskRef.current?.(); }, (pid) => { if (!dragged.current && towersRef.current.some((x) => x.id === pid)) pickRef.current(pid); });
+    scene.current.shipTags(shipTag.current, leaderTag.current);
     (window as unknown as { __town?: unknown }).__town = scene.current; // read by the Office checks, as the galaxy's __galaxy
     scene.current.land((k, id) => link?.current.setLanded?.(k + ":" + id));
     if (link) { link.current.anchors = (id, n, mx) => scene.current?.anchors(id, n, mx) ?? null; link.current.canvas = () => box.current?.querySelector("canvas") ?? null; }
@@ -486,7 +577,7 @@ function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, []);
   return (
-    <div ref={box} className="ow-fill ow-town" data-tod={tod} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       {menu && atTown && (
         <div className="ow-head-c ow-tc">
           {menu}
@@ -494,27 +585,41 @@ function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link
         </div>
       )}
       {/* the turn chips, Whole town, time and weather left the scene (the owner, 2026-12-20: "remove the turn button and the whole town button, move weather and time button to top left hamburger button"); Q / E turn, T time, W weather */}
-      <EngineView run={run} fill label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id === "__hall") setFreeCard({ kind: "hall" }); else if (id) pick(id); }}>
+      <EngineView run={run} fill label="Town: one house per project" onTap={(x, y) => { if (dragged.current) return; const id = scene.current?.hit(x, y); if (id === "__hall") setFreeCard({ kind: "hall" }); else if (id === "__ship") onShip?.(); else if (id === "__ux") onUx?.(); else if (id) pick(id); else setOpenTag(""); }}>
       {towers.map((t) => {
         const waits = t.floors.reduce((a, f) => a + f.waits, 0), at = t.floors.reduce((a, f) => a + f.working, 0);
         return (
-          <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} onClick={(e) => { e.stopPropagation(); pick(t.id); }}>
+          <button key={t.id} ref={(e) => { tags.current[t.id] = e; }} className="ow-label ow-tower-tag" data-tower={t.id} data-state={waits > 0 ? "wait" : at > 0 ? "work" : "idle"} data-open={openTag === t.id ? "1" : undefined}
+            aria-label={t.name + (waits > 0 ? ", needs you" : at > 0 ? ", at work" : "")}
+            onClick={(e) => { e.stopPropagation(); if (e.currentTarget.dataset.dot === "1" && openTag !== t.id) { if (!dragged.current) setOpenTag(t.id); }
+              // in the Report hall a project's name opens its report, no ask (the owner, 2026-12-27: "I want the project avatar has
+              // their report with latest status display without need to ask"); Walk in on the report goes to the house
+              else if (lv.kind === "ship" && onReport) { if (!dragged.current) onReport(t.id); } else pick(t.id); }}>
             {/* a ! when the house needs the owner (a question or a result to review), no floor count (the owner, 2026-12-20: "The town view will need to have the ! mark when need review or need user attention, no need the floor count in the tags") */}
-            {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} />{t.name}
-            {at > 0 && <u className="n">{at} at work</u>}{waits > 0 && <u className="w">{waits} wait{waits === 1 ? "s" : ""}</u>}
+            {waits > 0 && <b className="ow-alert" title="Needs you: a question or a result to review">!</b>}<i style={{ background: t.colour }} /><span title={t.name}>{shortName(t.name)}</span>
+            {at > 0 && <u className="n" title={`${at} at work`}>▶ {at}</u>}{waits > 0 && <u className="w" title={`${waits} wait${waits === 1 ? "s" : ""} for you`}>{waits} wait</u>}
           </button>
         );
       })}
       {free.filter((x) => x.live).map((x) => (
         <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
           onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
-          <i className="ow-free-dot" />{freeSign(x.id)} · {freeWords(x.t)}
+          <i className="ow-free-dot" /><span>{keyWords(x.t)}</span>
         </button>
       ))}
       {<button ref={hallTag} className="ow-label ow-tower-tag ow-free-tag" data-free="hall" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "hall" }); }}
         title="Sessions with no plan that ended in the last 24 hours">
         <i className="ow-hall-dot" />Free work hall{free.filter((x) => !x.live).length > 0 && <u className="h">{free.filter((x) => !x.live).length} ended</u>}
       </button>}
+      <button ref={shipTag} className="ow-label ow-tower-tag ow-free-tag" data-ship="tag" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); if (!dragged.current) onShip?.(); }}
+        title="The Report mothership: tap to fly into its hall">
+        <i className="ow-ship-dot" />Report
+      </button>
+      {/* the leader's tag opens his ask box (the owner, 2026-12-25: "build the ask box") */}
+      <button ref={leaderTag} className="ow-label ow-tower-tag ow-free-tag ow-leader-tag" data-ship="leader" style={{ visibility: "hidden" }} onClick={(e) => { e.stopPropagation(); if (!dragged.current) onAsk?.(); }}
+        title="The Report leader: tap to ask him for a report from your projects">
+        <i className="ow-ship-dot" />Report · Leader<b className="ow-ask">Ask</b>
+      </button>
       {bots && bots.roles.map((r) => (
         <button key={r.role} ref={(e) => { botTags.current[r.role] = e; }} className="ow-label ow-robot-tag" data-robot={r.role} style={{ visibility: "hidden" }}
           onClick={(e) => { e.stopPropagation(); bots.onRole(r.role); }} title={`${ROLE_NAME[r.role]}: open its runs`}>
@@ -528,10 +633,13 @@ function Town({ towers, onPick, menu, level: lv = { kind: "town", id: "" }, link
   );
 }
 
+const freeText = (f: { t: string }) => f.t;
 const agoWords = (iso: string) => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; };
 /** a free session's card (a walker), or the hall's list of the free sessions that ended in the last 24 hours */
 export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind: "walker"; id: string } | { kind: "hall" }; free: FreeSess[]; onOpenSession?: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
+  const lf = useListFilter("freehall"); // the list filter (the owner, 2026-12-28) on the hall's ended sessions
+  const fields = useMemo(freeFields, []);
   const open = (id: string) => (onOpenSession ? <button onClick={() => { onOpenSession(id); onClose(); }}>Open session</button> : null);
   if (card.kind === "walker") {
     const x = free.find((f) => f.id === card.id);
@@ -542,13 +650,15 @@ export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind:
       </Popup>
     );
   }
-  const ended = free.filter((f) => !f.live && (!q || f.t.toLowerCase().includes(q.toLowerCase())));
-  const n = free.filter((f) => !f.live).length;
+  const all = free.filter((f) => !f.live), words = wordsOf(q, fields);
+  const ended = all.filter((f) => passes(f, fields, lf.picks) && words.every((w) => f.t.toLowerCase().includes(w)));
+  const n = all.length;
   return (
     <Popup key="hall" className="ow-free-card" label="Free work hall" focus="box" onClose={onClose} data-card="hall">
       <div className="ow-panel-head"><b>Free work hall · {n} ended</b><button onClick={onClose}>Close</button></div>
-      <p className="muted small">Sessions with no plan that ended in the last 24 hours, newest first. {free.filter((f) => f.live).length} at work now walk the streets.</p>
-      {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the ended sessions" />}
+      <p className="muted small"><span className="guide">Sessions with no plan that ended in the last 24 hours, newest first. </span>{free.filter((f) => f.live).length} at work now walk the streets.</p>
+      {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(typedInto(lf, fields, all)(e.target.value))} aria-label="Search the ended sessions" />}
+      {n > 0 && <ListFilter f={lf} fields={fields} rows={all} what="ended sessions" q={q} onQ={setQ} text={freeText} />}
       <ul className="ow-free-list">
         {ended.map((f) => <li key={f.id}><button onClick={() => { onOpenSession?.(f.id); onClose(); }} title={f.t}><b>{freeSign(f.id)}</b> {f.t}<em>{agoWords(f.lastAt)}</em></button></li>)}
         {ended.length === 0 && <li className="muted">{n ? "No match." : "None ended in the last 24 hours."}</li>}
@@ -581,7 +691,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
     <div className={link ? "ow-over ow-over-f" : "ow"} data-office={link ? undefined : "floor"} data-plan={plan.id} data-view={view}>
       {/* the corner: ≡ and ‹ Back to its building; every back button says only "Back" (the owner, 2026-12-18: "the back button using the plan name is too long, just keep the text back is enough with all of this button in all the screens") */}
       <div className="ow-head ow-head-c">
-        <OfficeMenu items={waits} plans={[plan]} stats={game} />
+        <OfficeMenu onOpen={onOpenItem} items={waits} plans={[plan]} stats={game} />
         <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
@@ -672,7 +782,7 @@ function SessionActs({ plan, run }: { plan: Plan; run: Run }) {
       </div>
       {askId && <p className="small" data-ask={ask?.answer ? "answered" : "waiting"}>{ask?.answer ? (ask.answer.text || ask.answer.error) : "Asking. A copy of the session reads the question and answers here; the run goes on."}</p>}
       <textarea rows={2} value={text} placeholder={`A message to this session (${sendKeyHint()})`} onChange={(e) => setText(e.target.value)} onKeyDown={onSendKey(msg, !text.trim())} />
-      <RunWithPicker box={run.machine} value={rw} onChange={setRw} compact />
+      <RunWithPicker box={run.machine} value={rw} onChange={setRw} compact session={run.sessionId} />
       <div className="of-acts"><button data-act="msg" disabled={!text.trim()} onClick={msg} title={sendKeyHint()}>Send a message</button></div>
       {note && <p className="muted small">{note}</p>}
     </div>

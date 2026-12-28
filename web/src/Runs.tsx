@@ -2,23 +2,25 @@ import { BoxTag, useLooks } from "./boxLook";
 import { PersonalTag } from "./ViewSwitch";
 import { lookFor } from "./look";
 import { useEffect, useRef, useState } from "react";
+import { useEndLoad } from "./endLoad";
 import { useKept } from "./kept";
 import { forSession, QUOTE_EVENT, takeQuote } from "./quote";
 import {
-  addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, setRunMode, startRun, stopRun, clearJob, stopJob, useRunMode,
-  FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
+  addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, startRun, stopRun, clearJob, stopJob,
+  useRunPrefs, type Fresh, type RunWith,
   type LocalModel, type Machine, type Run, type Session, type Job } from "./data";
 import { keepFolder } from "./codes";
-import { BridgeSettings, ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, useBridges, useRunTarget } from "./runTarget";
+import { ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, shortModel, useBridges, useRunTarget } from "./runTarget";
 import { postTo, registry } from "./bridge";
 import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
 import { Md } from "./Markdown";
 import { LiveText, PcText, RunPictures } from "./FileView";
+import { RunAgents, RunMark, useAgentMarks } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
-import { useProjects, useProjectSettings } from "./data";
+import { useFamily, useProjects, useProjectSettings } from "./data";
 import { defaultOf } from "./projectData";
 import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
@@ -45,11 +47,17 @@ the owner agrees. Only the owner closes a plan, on the page. Keep the whole plan
 // Claude session": "A: Claude only there"): the bridge is the session's, the provider Claude, the models that bridge's
 // own list. Untouched, it shows that bridge's run setting (the owner's pick, 2026-11-10: "Setting plus a choice on each
 // message"; exact names only, 2026-11-10: "I want exact option").
-export function RunWithPicker({ box, value, onChange, compact = false, fresh = false }: { box: string; value: RunWith; onChange: (w: RunWith) => void; compact?: boolean; fresh?: boolean }) {
+// A place on a thread that has run before (session: its session id) shows the thread's family instead (bridge family.py;
+// the owner, 2026-12-27: "the child session/run inherit from the parent so no change model effort for a thread of
+// work"): the bridge runs every message, answer and step of the thread with it, so the place offers no other pick.
+export function RunWithPicker({ box, value, onChange, compact = false, fresh = false, session }: { box: string; value: RunWith; onChange: (w: RunWith) => void; compact?: boolean; fresh?: boolean; session?: string }) {
   const prefs = useRunPrefs();
+  const fam = useFamily(session);
   return (
-    <span className={"run-with" + (compact ? " compact" : "")} title="Model and effort for this run, from this bridge's own list; starts on its run setting">
-      <ClaudePicker box={box} value={value} onChange={onChange} compact={compact} />
+    <span className={"run-with" + (compact ? " compact" : "")} title={fam ? "This thread keeps the model and effort of its first run" : "Model and effort for this run, from this bridge's own list; starts on its run setting"}>
+      {fam === undefined ? <span className="muted small">loading the thread's model</span>
+        : fam ? <span className="family-kept small" data-family={fam.root}><BoxTag name={fam.box || box} /> {[fam.runner === "claude" ? "Claude" : fam.runner, shortModel(fam.model), fam.effort].join(" · ")} · kept from the first run</span>
+        : <ClaudePicker box={box} value={value} onChange={onChange} compact={compact} />}
       {fresh && (
         <select value={value.fresh ?? "auto"} onChange={(e) => onChange({ ...value, fresh: e.target.value as Fresh })} aria-label="fresh session with a handoff"
           title="A fresh session with a handoff keeps turns fast; auto follows the size rule on the Runs tab">
@@ -71,14 +79,17 @@ export const scoreText = (x: LocalModel) =>
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
 // personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
-export function StartForm({ plan = false, personal = false, project: preset = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string }) {
+// text: opened by Check on an app row (ProjectApps.tsx): the check is written in the box; it has its own kept draft, so
+// the owner's own unsent text of a plain start is never replaced
+export function StartForm({ plan = false, personal = false, project: preset = "", text = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string; text?: string }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
   const [files, setFiles] = useState<string[]>([]);
   const [folder, setFolder] = useState("");
   const [keep, setKeep] = useState(true);
-  const [prompt, setPrompt] = useKept(plan ? "start.plan" : personal ? "start.personal" : "start.session");
+  const [prompt, setPrompt] = useKept(text ? "start.check" : plan ? "start.plan" : personal ? "start.personal" : "start.session");
+  useEffect(() => { if (text) setPrompt(text); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
@@ -90,10 +101,13 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [pickedProject, setPickedProject] = useState(preset);
   const fallbackProject = defaultOf(projectSettings, projects ?? []);
   const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
+  // a session's own project (the owner, 2026-12-24: "A. Stays "no project" ...", note "with the option C where no
+  // project is default"): the pick is always shown, "No project" is its first choice and is picked until he changes it
+  const sessionProject = !plan && !local && projects?.some((p) => p.id === pickedProject) ? pickedProject : "";
   // way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r", "this default collapsed"): the projects
   // a free session asks; the row is folded on every open and shows only on a free start (no plan, no Start here)
   const [ask, setAsk] = useState<string[]>([]);
-  const canAsk = !plan && !local && !preset && !!projects?.length;
+  const canAsk = !plan && !local && !sessionProject && !!projects?.length;
   const asked = canAsk ? ask.filter((id) => projects!.some((p) => p.id === id)) : [];
 
   async function start() {
@@ -104,7 +118,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
-        (plan || preset) && projects?.length ? { project } : asked.length ? { askProjects: asked } : undefined);
+        plan && projects?.length ? { project } : sessionProject ? { project: sessionProject } : asked.length ? { askProjects: asked } : undefined);
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
       setAsk([]);
@@ -129,10 +143,11 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
       {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
-      {(plan || (!!preset && !local)) && !!projects?.length && (
+      {(plan || !local) && !!projects?.length && (
         <label className="small start-project" data-mark="project">Project{" "}
-          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === fallbackProject ? " (default)" : ""}</option>)}
+          <select value={plan ? project : sessionProject} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
+            {!plan && <option value="">No project</option>}
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{plan && p.id === fallbackProject ? " (default)" : ""}</option>)}
           </select>
         </label>
       )}
@@ -141,7 +156,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       {!plan && !local && (
         <label className="small keep-session">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> keep the session
-          <span className="muted"> (untick for a one-off job: nothing is saved, no session on the list, no message after)</span>
+          <span className="muted guide"> (untick for a one-off job: nothing is saved, no session on the list, no message after)</span>
         </label>
       )}
       <textarea
@@ -155,7 +170,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         }}
       />
       {error && <p className="bad small">{error}</p>}
-      <p className="muted small">
+      <p className="muted small guide">
         {plan
           ? "Starts one session on that bridge that plans with you: its questions come to the inbox, its versions show here."
           : local
@@ -249,7 +264,7 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
       </div>
       {name && <p className="muted small pick-full">{name} {bridges.find((b) => b.name === name)?.online ? "online" : "offline"}</p>}
       {error && <p className="bad small">{error}</p>}
-      <p className="muted small">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
+      <p className="muted small guide">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
       {mine && !r && <p className="muted small">sent</p>}
       {r && (
         <div className="search-answer">
@@ -308,7 +323,7 @@ function AddFolder({ machines }: { machines: Machine[] }) {
       <input value={name} placeholder="name, such as labs" onChange={(e) => (setName(e.target.value), setNote(null))} />
       <input value={folder} placeholder="whole path, such as K:\Projects\new" onChange={(e) => (setFolder(e.target.value), setNote(null))} />
       {note && <p className={(note.ok ? "muted" : "bad") + " small"}>{note.text}</p>}
-      <p className="muted small">The bridge refuses a drive root, your user folder, AppData and .ssh.</p>
+      <p className="muted small guide">The bridge refuses a drive root, your user folder, AppData and .ssh.</p>
       <button disabled={busy} onClick={add}>Add</button>
     </div>
   );
@@ -404,7 +419,7 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
           setError("");
         }}
       />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh />
+      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh session={s.id} />
       {error && <p className="bad small">{error}</p>}
       <p className="small">
         <StatusLine check={check} />{" "}
@@ -417,11 +432,11 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
           <a href={remoteUrl(s.remoteId)} target="_blank" rel="noreferrer">
             Open this session in Remote Control
           </a>
-          : what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
-          that window.
+          <span className="guide">: what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
+          that window.</span>
         </p>
       )}
-      <p className="muted small">
+      <p className="muted small guide">
         Send here runs in the background and the reply shows on this page. The message waits while the session is in a
         turn, and goes when the turn ends. A session last used in the app or a terminal may still be open there, so a
         message to it waits: use Remote Control above instead.
@@ -431,43 +446,6 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
       </button>
       {mine.length > 0 && <RunList runs={mine} title="Messages to this session" />}
     </Section>
-  );
-}
-
-// One switch for every run the dashboard sends: starts, plans, messages and late answers.
-export function ModeSwitch() {
-  const mode = useRunMode();
-  const prefs = useRunPrefs();
-  if (!mode) return null;
-  return (
-    <div className="mode-switch">
-      <span className="label">Approvals</span>
-      <button className={mode === "manual" ? "tab on" : "tab"} onClick={() => setRunMode("manual")}>Manual</button>
-      <button className={mode === "auto" ? "tab on" : "tab"} onClick={() => setRunMode("auto")}>Auto</button>
-      <span className="label">Auto delete</span>
-      <button className={prefs?.autoDelete ? "tab on" : "tab"} onClick={() => setRunPrefs({ autoDelete: true })}
-        title="On: in Auto, a delete runs without asking you; Claude's own auto check decides it. Money still asks.">On</button>
-      <button className={prefs?.autoDelete ? "tab" : "tab on"} onClick={() => setRunPrefs({ autoDelete: false })}
-        title="Off: every delete asks you in the inbox, Auto or Manual">Off</button>
-      <span className="label">Fresh with a handoff over</span>
-      <select value={prefs?.freshOver ?? 300000} onChange={(e) => setRunPrefs({ freshOver: Number(e.target.value) })} aria-label="fresh session over"
-        title="A message to a session whose context is over this size goes to a fresh session with a handoff: faster turns, less of your 5-hour window">
-        {FRESH_OVER.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-      </select>
-      <span className="label">Stuck call after</span>
-      <select value={prefs?.stuckMinutes ?? 5} onChange={(e) => setRunPrefs({ stuckMinutes: Number(e.target.value) })} aria-label="stuck call limit"
-        title="A tool call open longer than this is flagged on its run and pushed to your phone">
-        {STUCK_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
-      </select>
-      <span className="label">Each bridge</span>
-      <BridgeSettings />
-      <span className="muted small">Each bridge's picks apply to its runs unless a message picks its own. Over the size, a message starts fresh with a handoff.</span>
-      <span className="muted small">
-        {mode === "auto"
-          ? "Auto: Claude Code approves most steps, the inbox gets the rest."
-          : "Manual: every approval comes to the inbox."}
-      </span>
-    </div>
   );
 }
 
@@ -482,7 +460,7 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
   const going = mine.some((r) => r.status === "new" || r.status === "running");
   return (
     <Section id="session.plan" title="Plan from this session" extra={mine.length ? `${mine.length} made` : ""} open={false}>
-      <p className="muted small">
+      <p className="muted small guide">
         Reads this session's whole record on your PC: your prompts, the replies, every tool call and output, and each
         subagent's final report. It writes notes per page, then a new session writes the plan: goal, summary, rules,
         lessons and where they were applied, leftover, and steps. Nothing is changed.
@@ -490,7 +468,7 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
       <textarea rows={3} value={goal} placeholder="Goal for the new plan (optional). The session's record is read as data and the plan focuses on this goal."
         onChange={(e) => (setGoal(e.target.value), setError(""))} />
       <IntentBox id={`planfrom.${s.id}`} value={intent} set={setIntent} skip={["goal"]} />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} />
+      <RunWithPicker box={s.machine} value={w} onChange={setW} session={s.id} />
       {error && <p className="bad small">{error}</p>}
       <button className="primary" disabled={going} onClick={() => planFromSession(s, goal, filledIntent(intent), w).then(() => (setGoal(""), clearIntent())).catch((e) => setError(String(e?.code ?? e)))}>
         {going ? "Reading" : "Plan from this session"}
@@ -503,7 +481,9 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
 const KIND_NAME = Object.fromEntries(PLAN_KINDS) as Record<string, string>;
 
 // Continue on a paused run, or a failed plan from a session (bridge runs.py continue_run): the leftover work only. The
-// run that paused last continues by itself at the reset; any other paused run does when the owner turns Auto on.
+// Every paused run continues by itself at the reset unless the owner turns its Auto off, and a continued run ends as
+// stopped by itself (the owner, 2026-12-26: "every message will set default to on restart, then when it is continued the
+// old session need to be stop instead of now I need to manually stop them").
 function ContinueBar({ r }: { r: Run }) {
   const [sent, setSent] = useState<"" | "continue" | "auto">("");
   const [error, setError] = useState("");
@@ -517,7 +497,7 @@ function ContinueBar({ r }: { r: Run }) {
       {paused && (
         <p className="small">
           {!at ? "Reset time unknown: press Continue after the limit lifts."
-            : r.autoContinue ? `Continues by itself at ${at}${r.autoBy === "owner" ? " (your pick)" : " (the last paused run)"}.`
+            : r.autoContinue ? `Continues by itself at ${at}${r.autoBy === "owner" ? " (your pick)" : ""}.`
             : `Waits for Continue (the limit resets ${at}).`}
         </p>
       )}
@@ -542,11 +522,21 @@ const quoteTarget = (r: Run): Record<string, string> =>
 
 // paged: the newest PAGE rows, the rest behind Show more, PAGE more a click (the owner's words, 2026-11-14: "I want to
 // see the messages newest and top 10, the rest show in show more"). The rows are already read, so Show more reads nothing.
-export function RunList({ runs, title = "Runs from the dashboard", paged = false }: { runs: Run[]; title?: string; paged?: boolean }) {
+// the kinds of run the Runs lists draw; the list filter counts the same ones, so its count is the list's
+export const RUN_SHOWN = new Set(["start", "message", "plan", "search", "local"]);
+// projectOf: a run's project id, "" for none, undefined while the links are not read (no tag then: never a wrong one);
+// given on the Runs tab only (the owner, 2026-12-28: "item in run section got no project tag display")
+export function RunList({ runs, title = "Runs from the dashboard", paged = false, projectOf, onOpenProject }: { runs: Run[]; title?: string; paged?: boolean;
+  projectOf?: (r: Run) => { id: string; name: string } | null | undefined; onOpenProject?: (id: string) => void }) {
   // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
   const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
+  const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), paged && shown.length < all.length, count);
+  // the mark of each shown run's row: its agents by state, one read for the list (the owner, 2026-12-27: "I still
+  // don't see the subagent section"; 2026-12-28, on the preview: "yes I want it so do and push")
+  const marks = useAgentMarks(shown.filter((r) => r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new").map((r) => r.id),
+    shown.some((r) => r.status === "running"));
   return (
     <Section id={"runs.list." + title} title={title} extra={paged && all.length > PAGE ? `${shown.length} of ${all.length}` : all.length}>
       {shown.length === 0 && <p className="muted small">None yet.</p>}
@@ -560,8 +550,13 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             <span className="run-head">
               <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
               <PersonalTag x={r} />
+              {((pj) => pj === undefined ? null : pj
+                ? <button type="button" className="pj-tag sp-in" data-run-project={pj.id} title={`This run belongs to project ${pj.name}. Press to open the project.`}
+                    onClick={(e) => { e.stopPropagation(); onOpenProject?.(pj.id); }}>{pj.name}</button>
+                : <span className="pj-tag pj-none run-pj-none" data-run-project="">no project</span>)(projectOf?.(r))}
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
               {(r.headline || r.status === "running") && <Headline r={r} />}
+              <RunMark m={marks[r.id]} />
               {r.endGuard && <EndGuard g={r.endGuard} />}
               {r.stuckCall && <StuckCall s={r.stuckCall} />}
               {(r.besideOverlap?.length ?? 0) > 0 && (
@@ -575,30 +570,26 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             </span>
           }
           extra={
-            <>
-              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
-                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
-                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
-                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
-                : "new session"}
-              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
-              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
-              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
-              {r.permissionMode === "auto" && <>auto · </>}
-              {r.noSession && <>one-off · </>}
-              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
-              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
-              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
-              {r.model && <>{r.model} · </>}
-              {r.effort && <>{r.effort} · </>}
-              {ago(r.startedAt ?? r.createdAt)}
+            // the row line keeps the box, the model, the time and the cost; the rest of the line is the first line of the
+            // run's Prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+            <span data-run-line>
+              {r.action === "plan" && r.status === "running" && r.stage ? <>{r.stage} · </> : null}
+              <BoxTag name={r.machine} />{r.model && <> · {shortModel(r.model)}</>} · {ago(r.startedAt ?? r.createdAt)}
               {r.costUsd != null && <> · {usd(r.costUsd)}</>}
-            </>
+            </span>
           }
         >
           <div {...quoteTarget(r)}>
+          {/* the agents board is the first part of an open run, above the Prompt (it sat 9 screens down, under it) */}
+          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
+            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"}
+              owner={{ machine: r.machine, sessionId: r.noSession ? undefined : r.sessionId, cwd: r.cwd ?? r.folder ?? "" }} />
+          )}
           <KbLine r={r} />
-          <Section id="run.prompt" title="Prompt">
+          {/* the Prompt starts folded on every load; its first lines are the whole row line and the whole KB line */}
+          <Section id="run.prompt" title="Prompt" shut>
+            <p className="small muted" data-run-detail>{detailOf(r)}</p>
+            <KbLine r={r} full />
             <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
           </Section>
           {r.action === "local" && (r.context ?? []).length > 0 && (
@@ -644,7 +635,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
         </Section>
       ))}
       {shown.length < all.length && (
-        <button className="link small" onClick={() => setCount(count + PAGE)}>
+        <button ref={end} className="link small" onClick={() => setCount(count + PAGE)}>
           Show more ({Math.min(PAGE, all.length - shown.length)} older of {all.length - shown.length} left)
         </button>
       )}
@@ -676,16 +667,51 @@ function EndGuard({ g }: { g: NonNullable<Run["endGuard"]> }) {
 }
 
 
+// the whole line of a run (kind, work type, box, mode, handoff, model, effort, time, cost): the first line of its Prompt fold
+function detailOf(r: Run) {
+  return (
+            <>
+              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
+                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
+                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
+                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
+                : "new session"}
+              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
+              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
+              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
+              {r.permissionMode === "auto" && <>auto · </>}
+              {r.noSession && <>one-off · </>}
+              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
+              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
+              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
+              {r.model && <>{r.model} · </>}
+              {r.effort && <>{r.effort} · </>}
+              {ago(r.startedAt ?? r.createdAt)}
+              {r.costUsd != null && <> · {usd(r.costUsd)}</>}
+            </>
+  );
+}
+
 // KB first on each run (plan bf73af63 F1): the records the bridge gave the run, which its report cited, and the rule
 // versions it ran under (F3). A rule above v1 is named with its version, so an edited rule shows on the next run.
-function KbLine({ r }: { r: Run }) {
+function KbLine({ r, full }: { r: Run; full?: boolean }) {
   if (!r.kb && !r.rulesAt) return null;
   const given = r.kb?.given ?? [];
   const cited = new Set(r.kb?.cited ?? []);
   const rules = Object.entries(r.rulesAt ?? {});
   const moved = rules.filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]);
-  return (
+  // the short line: two counts; a failed read and a new rule version stay whole (states are never cut). The whole line
+  // (every record id, every rule version) is in the run's Prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+  if (!full) return (
     <p className="small kb-line" data-kb-line>
+      <b>KB</b>{" "}
+      {r.kb?.error ? <span className="bad">records failed: {r.kb.error}</span> : <>{given.length}{r.kb?.cited ? ` (${cited.size} cited)` : ""}</>}
+      {rules.length > 0 && <>{" · "}<b>rules</b> {rules.length}
+        {(r.rulesChanged ?? []).length > 0 && <span className="warn"> · new version: {r.rulesChanged!.join(", ")}</span>}</>}
+    </p>
+  );
+  return (
+    <p className="small kb-line" data-kb-line-full>
       <b>KB</b>{" "}
       {r.kb?.error ? <span className="bad">records failed: {r.kb.error}</span>
         : given.length === 0 ? <span className="muted">no record matched</span>
@@ -717,7 +743,7 @@ function Headline({ r }: { r: Run }) {
   return (
     <span className={stale ? "headline stale" : "headline"} data-headline={stale ? "stale" : "fresh"}>
       <b>Now</b> {h.now}{h.next && <> · <b>Next</b> {h.next}</>}
-      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
+      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
       <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>
@@ -733,7 +759,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
   const going = jobs.filter((j) => j.state === "running" || j.state === "starting").length;
   return (
     <Section id="runs.jobs" title="Detached jobs" extra={going ? `${going} going, ${jobs.length} shown` : jobs.length}>
-      {jobs.length === 0 && <p className="muted small">None yet. A session starts one with job_start (any job over about 20 min).</p>}
+      {jobs.length === 0 && <p className="muted small">None yet.<span className="guide"> A session starts one with job_start (any job over about 20 min).</span></p>}
       {jobs.map((j) => {
         const r = j.report;
         const pct = r?.pct ?? null;

@@ -31,7 +31,7 @@ export function BigJobsBody({ jobs, limit = CONTEXT_LIMIT, press, error }: {
   const going = rows.filter((j) => j.state === "on").length, asking = rows.filter((j) => j.state === "asks").length;
   return (
     <Section id="runs.bigjobs" title="Big jobs" extra={jobs === null ? "loading" : going || asking ? `${going} going, ${asking} ask you, ${rows.length} shown` : rows.length}>
-      {jobs !== null && rows.length === 0 && <p className="muted small">None yet. A manager session starts one with job_plan: parts in fresh sessions, a handoff after each, under the cost cap from Settings.</p>}
+      {jobs !== null && rows.length === 0 && <p className="muted small">None yet.<span className="guide"> A manager session starts one with job_plan: parts in fresh sessions, a handoff after each, under the cost cap from Settings.</span></p>}
       {error && <p className="bad small" role="alert" data-refused>{error}</p>}
       {rows.map((j) => <JobCard key={j.id} j={j} limit={limit} press={press} />)}
     </Section>
@@ -73,7 +73,7 @@ function JobCard({ j, limit, press }: { j: BigJob; limit: number; press: (j: Big
             <button className="chip pj-del" onClick={() => press(j, "stop", null)}>Stop</button>
           </div>
         )}
-        {j.state === "on" && <div className="pj-bar"><button className="chip pj-del" onClick={() => press(j, "stop", null)}>Stop</button><span className="muted small">at the cap the job stops and asks you: Go on (new cap) or Stop</span></div>}
+        {j.state === "on" && <div className="pj-bar"><button className="chip pj-del" onClick={() => press(j, "stop", null)}>Stop</button><span className="muted small guide">at the cap the job stops and asks you: Go on (new cap) or Stop</span></div>}
       </div>
     </Section>
   );

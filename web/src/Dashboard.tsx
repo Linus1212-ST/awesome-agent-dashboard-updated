@@ -1,7 +1,8 @@
 import { keyName } from "./keyMap";
 import { SHORTCUTS_EVENT, ShortcutPopup } from "./ShortcutMap";
 import { BoxTag } from "./boxLook";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEndLoad } from "./endLoad";
 import { SelectAsk } from "./SelectAsk";
 import { QUOTE_EVENT, type QuoteAsk } from "./quote";
 import { DEFAULT_LAYOUT, fit, gridColumns, loadLayout, maxWidth, MIN_PANEL, saveLayout, type Layout } from "./layout";
@@ -11,11 +12,16 @@ import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
-import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
+import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
+import { BoxChips, JobList, MessageBox, PlanFromSession, RUN_SHOWN, RunList, SearchBox } from "./Runs";
+import { type FilterState, FilterMore, ListFilter, typedInto, useHits, useListFilter } from "./ListFilter";
+import { wordsOf } from "./filter";
+import { useProjectSettings } from "./data";
+import { defaultOf, projectOf } from "./projectData";
+import { inboxFields, namesOf, planFields, runFields, sessionFields } from "./filterFields";
+import { type SlimInbox, type SlimRun, type SlimSession, useAllRows, useFilterRows, useRowsById } from "./filterRows";
 import { StartDialog, type StartKind } from "./StartDialog";
-import { HomeNeeds, HomeSide, PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
@@ -30,9 +36,10 @@ import { MoreMenu } from "./MoreMenu";
 import { MENU_EVENT, TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import type { CodeCtx } from "./CodePane";
 import { ItemFind } from "./ItemFind";
-import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, pageTop, screenBox } from "./keyNav";
-import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
-import { PersonalTag, ViewSwitch } from "./ViewSwitch";
+import { closeOnLeave, cursorKey, focusBehind, isItemKey, loneAlt, moveCursor, otherPopupOpen, pageKey, pageTop, screenBox } from "./keyNav";
+import { rowsFor } from "./views";
+import { PersonalTag } from "./ViewSwitch";
+import { useOneRow } from "./topFit";
 import type { Row as MenuRow } from "./TabMenu";
 import { TabHold } from "./TabHold";
 import { STACK_AT } from "./layout";
@@ -57,19 +64,20 @@ import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { DigestView, LocalSearch } from "./LocalSearch";
 import { RecordsSide, RecordsView, useRecords } from "./Records";
-import { NoProjectChip, ProjectsSide, ProjectsView, useProjectsData } from "./Projects";
+import { ProjectsSide, ProjectsView, useProjectsData } from "./Projects";
+import { checkPrompt } from "./ProjectApps";
+import { SessionChip, useMoveSession } from "./SessionProject";
 import { BigJobList } from "./BigJobs";
-import { FREE_SECTION, isFree, useBigJobs, useProjectStats } from "./projectData";
+import { FREE_SECTION, useBigJobs, useProjectStats } from "./projectData";
 import { InboxList, InboxView, cancelPending, isWaiting, shownItem } from "./Inbox";
 import { WaitingCards } from "./WaitingCards";
 import { usePhone } from "./phone";
-import { useEntries, useFx, useGold } from "./moneyData";
-import { EntryForm, MoneyView } from "./Money";
-import { RatesReport, RatesSide } from "./Rates";
 import { StorageSide, StorageView } from "./Storage";
 import { dt, nf, ago } from "./fmt";
+import { shortModel } from "./runTarget";
 import { BackToTop } from "./BackToTop";
 import { CoordinatorList } from "./Coordinator";
+import { pinnedFirst, usePins } from "./pins";
 
 const ACTIVE_MS = 5 * 60 * 1000;
 
@@ -85,22 +93,13 @@ const dedupe = <T extends { id: string }>(rows: T[]) => rows.filter((r, i) => ro
 // Show more: the next 10 older rows, one read each, never a listener (the owner's words, 2026-11-13).
 // The owner (2026-12-15): "the load more is not accessible in the popup, must have an action that at the end of the list
 // showed on screen, load 10 more". In the item popup the row loads the next 10 by itself when it comes on screen (a
-// scroll, Ctrl + Down or the Down mark reaching the last row). It loads again only after it left the screen and came back,
-// so a short or searched list never chains reads; there the row is a button (Tab then Enter, or a press).
-function MoreRow<T>({ pager, what }: { pager: Pager<T>; what: string }) {
-  const at = useRef<HTMLLIElement>(null);
-  const now = useRef(pager);
-  now.current = pager; // the observer calls the pager of the last draw (its more() reads after the last page read)
-  useEffect(() => {
-    const el = at.current;
-    if (!el || pager.done || !el.closest(".items-pop")) return;
-    const seen = new IntersectionObserver(([e]) => {
-      const p = now.current;
-      if (e.isIntersecting && !p.loading && !p.done && el.checkVisibility?.()) p.more();
-    });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [pager.done]);
+// scroll, Ctrl + Down or the Down mark reaching the last row). It is a real button too (Tab then Enter, or a press).
+// The owner (2026-12-24): "do as infinite scroll effect which hold the view and only load more below": outside the popup
+// (the phone lists) the row loads by itself too when a scroll brings it on screen (endLoad.ts).
+// The owner (2026-12-25): "In run view, the event auto load more must be disable, just keep the button and user can clip
+// the button to manual load": auto off (the Runs tab) leaves the button only, a press or Enter loads the next 10.
+function MoreRow<T>({ pager, what, auto = true }: { pager: Pager<T>; what: string; auto?: boolean }) {
+  const at = useEndLoad<HTMLLIElement>(pager.more, auto && !pager.done, pager.pages, (el) => !!el.closest(".items-pop"));
   if (pager.done) return <li className="muted small">{pager.pages ? `no older ${what}` : ""}</li>;
   return (
     <li ref={at} className="more-row">
@@ -110,6 +109,10 @@ function MoreRow<T>({ pager, what }: { pager: Pager<T>; what: string }) {
     </li>
   );
 }
+
+// the text a list's own filter box searches by plain words: a slim row's title, a plan's title and id
+const slimText = (r: { t: string }) => r.t;
+const planText = (p: Plan) => `${p.title} ${p.id}`;
 
 export function Dashboard() {
   const [older] = useState(false);
@@ -139,8 +142,22 @@ export function Dashboard() {
     setPicked(id);
     return true;
   };
+  // pinned sessions (pins.ts, this browser only): one older than the list is read by its id once and joins the list
+  const [pins, togglePin] = usePins();
+  const triedPins = useRef(new Set<string>());
+  useEffect(() => {
+    if (!liveSessions) return;
+    for (const id of pins) {
+      if (triedPins.current.has(id) || (sessions ?? []).some((s) => s.id === id)) continue;
+      triedPins.current.add(id);
+      void getDoc(doc(db, "sessions", id)).then((d) => {
+        if (d?.exists()) setReadSessions((r) => [...r.filter((x) => x.id !== id), d.data() as Session]);
+      }).catch(() => undefined);
+    }
+  }, [pins, liveSessions, sessions]);
   const source = useSource(); // which bridges answer now (fs.ts)
   const [startProject, setStartProject] = useState(""); // Start here on the Projects page: the project the form starts on
+  const [startText, setStartText] = useState(""); // Check on an app row of the Projects page: the check written in the Start box
   const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
   const usage = useUsage(spendDays);
@@ -160,27 +177,16 @@ export function Dashboard() {
   const [picked, setPicked] = useState<string | null>(null);
   // the tab this browser opens on and the tabs it shows (Settings tab, this browser only); a link still opens its own tab
   const [settings] = useSettings();
-  // two views (dec:732, dec:740): the last view of this browser; a link opens its own tab, in the view that lists it
+  // one view (the owner, 2026-12-26: "B. Remove the Personal view"); a link opens its own tab
   const linkTab: TabId | null = opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : null;
-  // Q12 (the owner, 2026-12-15: "yes"): with Home as this browser's start tab the page opens on Personal Home
-  const [view, setView] = useState<View>(() => (linkTab ? viewOf(linkTab, loadView()) : settings.startTab === "home" ? "personal" : loadView()));
-  const personal = view === "personal";
-  const [openTab, setTab] = useState<TabId>(linkTab ?? viewFirstTab(view, settings.startTab));
-  const switchView = (v: View, to?: TabId) => { setView(v); saveView(v); setTab((t) => to ?? (viewOf(t, v) === v ? t : viewFirstTab(v, settings.startTab))); };
+  const [openTab, setTab] = useState<TabId>(linkTab ?? settings.startTab);
   // the Office's free sessions (walkers, the hall, ships, comets) open their session in the Sessions tab
   const openSessionTab = (id: string) => { void openSession(id).then((ok) => { if (ok) setTab("sessions"); }); };
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
   const tab = split.tab;
-  // local mode (local.ts): Money and Rates live on Firestore and the price routes, so they are not offered
-  const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t) && !(isLocal() && (t === "money" || t === "rates"));
-  useEffect(() => { if (!shownTab(tab)) setTab(viewFirstTab(view, settings.startTab)); }, [settings.hiddenTabs]);
-  // s6 (dec:738): Ctrl + Shift + Space switches the view, anywhere
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (isViewKey(e)) { e.preventDefault(); switchView(otherView(view)); } };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
-  });
+  const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
+  useEffect(() => { if (!shownTab(tab)) setTab(shownTab(settings.startTab) ? settings.startTab : "inbox"); }, [settings.hiddenTabs]);
   // s9 (the owner's pick: "Usage counter + walkthrough"): tab opens and presses counted by name only (uses.ts)
   useEffect(() => startCounting(), []);
   useEffect(() => countTab(tab), [tab]);
@@ -227,8 +233,7 @@ export function Dashboard() {
   // Ctrl + Backspace). 900 px and narrower keep the panel as before.
   const keyNav = winW > STACK_AT;
   const [itemsOpen, setItemsOpen] = useState(false);
-  // s4 (dec:741): Personal has no right panel; the body takes its width
-  const shownPanes = { ...panes, ...(keyNav ? { leftHidden: true } : {}), ...(personal ? { rightHidden: true } : {}) };
+  const shownPanes = { ...panes, ...(keyNav ? { leftHidden: true } : {}) };
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
   const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
   useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
@@ -331,8 +336,6 @@ export function Dashboard() {
   const [runBox, setRunBox] = useState("");
   const onBox = (r: Run) => !runBox || r.machine === runBox;
   const bridgeSum = summary(bridges.list ?? [], bridges.states);
-  // Money data loads only while the Money or Rates tab is open.
-  const entries = useEntries(tab === "money");
   // Records (plan bf73af63 F1): loaded only while the Records tab is open
   const [pickedRecord, setPickedRecord] = useState<string | undefined>();
   // Projects (plan 54825b10 s4): its plans, projects and KB counts are read only while the Projects tab is open; the
@@ -342,7 +345,28 @@ export function Dashboard() {
   const projectsData = useProjectsData(tab === "projects");
   // free sessions carry a "no project" chip; a press opens the group "No project" on the Projects page (its fold is
   // set open first, the page then scrolls to it once it is drawn)
-  const projectStats = useProjectStats(tab === "sessions");
+  const projectStats = useProjectStats(tab === "sessions" || tab === "runs");
+  // every session row shows its project; a session with none carries the move list (the owner, 2026-12-24)
+  const sessionProjects = useProjects();
+  // a press on a session's project chip: that project alone on the Projects page, its fold open on its sessions
+  const openProjectFold = (id: string) => {
+    try {
+      localStorage.setItem("aad.sections", JSON.stringify({ ...JSON.parse(localStorage.getItem("aad.sections") ?? "{}"), ["projects." + id]: true }));
+    } catch { /* a browser with no storage: the project opens by its own header */ }
+    setPickedProject(id);
+    goTab("projects");
+    if (keyNav) closeItems(); // the session popup of a wide screen closes, so the project itself shows
+  };
+  const sessionMover = useMoveSession(sessionProjects);
+  // a run row's project tag (the owner, 2026-12-28: "item in run section got no project tag display"): the same link
+  // as the session rows (its session's project, which follows its plan), else its plan's own project for a run with
+  // no session yet; a search or a local run never has one, so it carries no tag; undefined: the links are not read
+  const runProject = (r: Run) => {
+    if (!projectStats?.linked || !sessionProjects || r.action === "search" || r.action === "local") return undefined;
+    const id = (r.sessionId && projectStats.linked[r.sessionId]) || plans?.find((p) => p.id === r.planId)?.project || "";
+    const p = sessionProjects.find((x) => x.id === id);
+    return p ? { id: p.id, name: p.name } : null;
+  };
   const openFree = () => {
     try {
       localStorage.setItem("aad.sections", JSON.stringify({ ...JSON.parse(localStorage.getItem("aad.sections") ?? "{}"), [FREE_SECTION]: true }));
@@ -358,18 +382,65 @@ export function Dashboard() {
     setTimeout(find, 150);
   };
   const bigJobs = useBigJobs(tab === "runs");
-  const fx = useFx(tab === "money" || tab === "rates");
-  const gold = useGold(tab === "money" || tab === "rates");
 
-  // Plans, Sessions and Runs: Personal lists only personal work, Agent governor all of it (views.ts inView)
-  const shown = useMemo(() => inView(view, sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt, view]);
-  const current = shown.find((s) => s.id === picked) ?? shown[0];
-  const items = (inbox ?? []).filter((i) => wt === "all" || i.workType === wt);
+  // The list filter (the owner, 2026-12-28: "in session and run and all list view where has search feature need to have
+  // filter feature too", "like in session I want filter by projects"; his picks "A + C. Filter button and typed", "Build
+  // these fields"). A list here holds 10 rows at a time, so while a filter is open or holds a pick the bridge gives every
+  // row of the list slim (filterRows.ts); the rows that pass are shown 10 at a time, their whole records read by id.
+  const sf = useListFilter("sessions"), rf = useListFilter("runs"), nf = useListFilter("inbox"), pf = useListFilter("plans");
+  const wide = winW > STACK_AT; // the lists are in the item popup, whose search box takes the field words (ItemFind)
+  const wants = (f: FilterState) => f.active || f.open || !!f.q.trim();
+  const sSlim = useFilterRows<SlimSession>("sessions", tab === "sessions" && wants(sf));
+  const rSlim = useFilterRows<SlimRun>("runs", tab === "runs" && wants(rf));
+  const nSlim = useFilterRows<SlimInbox>("inbox", tab === "inbox" && wants(nf));
+  const allPlans = useAllRows<Plan>("plans", (tab === "plans" || tab === "office") && wants(pf));
+  const planSettings = useProjectSettings();
+  const ofWt = <T extends { workType?: string }>(rows: T[] | null) => (rows && wt !== "all" ? rows.filter((r) => r.workType === wt) : rows);
+  const sFields = useMemo(() => sessionFields(namesOf(sessionProjects, []), pins), [sessionProjects, pins]);
+  const rFields = useMemo(() => runFields(namesOf(sessionProjects, rSlim.plans)), [sessionProjects, rSlim.plans]);
+  const nFields = useMemo(() => inboxFields(namesOf(sessionProjects, nSlim.plans)), [sessionProjects, nSlim.plans]);
+  const pFields = useMemo(() => {
+    const ids = (sessionProjects ?? []).map((p) => p.id), fallback = defaultOf(planSettings, sessionProjects ?? []);
+    return planFields(namesOf(sessionProjects, []), (p) => projectOf(p, ids, fallback));
+  }, [sessionProjects, planSettings]);
+  const sRows = useMemo(() => ofWt(sSlim.rows), [sSlim.rows, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rRows = useMemo(() => rSlim.rows?.filter((r) => RUN_SHOWN.has(r.action) && (!runBox || r.machine === runBox)) ?? null, [rSlim.rows, runBox]);
+  const nRows = useMemo(() => ofWt(nSlim.rows), [nSlim.rows, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pRows = useMemo(() => (allPlans ? newestFirst(ofWt(allPlans) ?? [], "updatedAt") : null), [allPlans, wt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the plain words of a filter's own box cut the list too (a phone list, the Runs tab); in the item popup the words
+  // only rank the rows, as before (ItemFind)
+  const sMode = sf.active;
+  const rMode = rf.active || wordsOf(rf.q, rFields).length > 0;
+  const nMode = nf.active || (!wide && wordsOf(nf.q, nFields).length > 0);
+  const pMode = pf.active || (!wide && wordsOf(pf.q, pFields).length > 0);
+  const sHits = useHits(sRows, sFields, sf);
+  const rHits = useHits(rRows, rFields, rf, slimText);
+  const nHits = useHits(nRows, nFields, nf, wide ? undefined : slimText);
+  const pHits = useHits(pRows, pFields, pf, wide ? undefined : planText);
+  const pageOf = (on: boolean, hits: { id: string }[] | null, f: FilterState) => (on && hits ? hits.slice(0, f.n).map((r) => r.id) : null);
+  const sFull = useRowsById<Session>("sessions", pageOf(sMode, sHits, sf), sSlim.stamp);
+  const rFull = useRowsById<Run>("commands", pageOf(rMode, rHits, rf), rSlim.stamp);
+  const nFull = useRowsById<InboxItem>("inbox", pageOf(nMode, nHits, nf), nSlim.stamp);
+  // a row the page already holds live is shown from there, so its state on screen is the state now
+  const sShown = sFull.rows.map((s) => (sessions ?? []).find((x) => x.id === s.id) ?? s);
+  const rShown = rFull.rows.map((r) => (liveRuns ?? []).find((x) => x.id === r.id) ?? r);
+  const nShown = nFull.rows.map((i) => (inbox ?? []).find((x) => x.id === i.id) ?? i);
+  const findOf = tab === "sessions" ? { f: sf, take: typedInto(sf, sFields, sRows) } : tab === "inbox" ? { f: nf, take: typedInto(nf, nFields, nRows) }
+    : tab === "plans" || tab === "office" ? { f: pf, take: typedInto(pf, pFields, pRows) } : null;
+
+  // Plans, Sessions and Runs list all work; a row that started from Personal carries its green tag (views.ts)
+  const shownLive = useMemo(() => (sessions ?? []).filter((s) => wt === "all" || s.workType === wt), [sessions, wt]);
+  const shown = sMode ? sShown : shownLive;
+  const pinGroups = pinnedFirst(shown, pins);
+  // the session in the main view never changes because a filter was ticked: only a press on a row changes it
+  const current = shown.find((s) => s.id === picked) ?? shownLive.find((s) => s.id === picked) ?? pinnedFirst(shownLive, pins).pinned[0] ?? shownLive[0] ?? shown[0];
+  const liveItems = (inbox ?? []).filter((i) => wt === "all" || i.workType === wt);
+  const items = nMode ? [...nShown, ...liveItems.filter((i) => !nShown.some((x) => x.id === i.id))] : liveItems;
   const cancelled = new Set((inbox ?? []).filter(cancelPending).map((i) => i.id)); // their questions close with them
   const waits = (i: InboxItem) => isWaiting(i) && !cancelled.has(i.reviewId ?? "");
   const waiting = (inbox ?? []).filter(waits).length;
   const item = shownItem(items.find((i) => i.id === pickedItem) ?? items.find(waits) ?? items[0], items);
-  const shownPlans = inView(view, plans ?? []).filter((p) => wt === "all" || p.workType === wt);
+  const shownPlans = pMode && pHits ? pHits.slice(0, pf.n) : (plans ?? []).filter((p) => wt === "all" || p.workType === wt);
   const toShow = planToShow(shownPlans, pickedPlan, readPlan);
   const plan = typeof toShow === "object" ? toShow : undefined;
   // the address holds the open plan's link, so a reload opens the same plan (planName.ts)
@@ -395,21 +466,16 @@ export function Dashboard() {
     }, {}),
   ).sort((a, b) => b[1].costUsd - a[1].costUsd);
 
-  // Personal header (dec:741): what waits for the owner and what runs, personal work only
-  const [homeNeeds, setHomeNeeds] = useState(0); // HomeNeeds, drawn in Personal only
-  const needsYou = personal ? homeNeeds : (inbox ?? []).filter((i) => waits(i) && isPersonal(i)).length;
-  const myRunning = inView("personal", runs ?? []).filter((r) => r.status === "running").length;
   const menuTabs: TabEntry[] = [
-    { id: "home", label: "Home", badge: needsYou > 0 && <span className="count">{needsYou}</span> },
     { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
-    { id: "runs", label: "Runs", badge: inView(view, runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
     { id: "report", label: "Report", title: "Each run's own numbers: tokens, tool calls, first reply and first chunk time, cost" },
     { id: "projects", label: "Projects", title: "Projects above plans: each with its plans and its own KB records" },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
     { id: "office", label: "Office", title: "The 2.5D office town: a tower per project, a floor per plan, a robot per role" },
-    ...(["money", "rates", "storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+    ...(["storage"] as const).filter(shownTab).map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
     { id: "settings", label: "Settings", title: "Font, size, theme and layout: this browser only" },
   ];
   const menuActions: MenuAction[] = [
@@ -419,32 +485,28 @@ export function Dashboard() {
     { id: "present", label: "Present", run: () => split.setMode(togglePresent(split.mode)) },
     { id: "fullscreen", label: "Office fullscreen", run: () => split.toggleFull() },
   ];
-  // the popup rows of this view (views.ts rowsFor): the switch row on top, the other view's tabs only when typed, marked
-  // Q4 (the owner, 2026-12-15, on "Typing 'plan' no longer finds a start action": "bring back two rows"): Agent governor's
-  // + Start row is the two rows Start a session and Start a plan again, so "plan" finds Start a plan and "start" finds both
+  // the popup rows (views.ts rowsFor)
+  // Q4 (the owner, 2026-12-15, on "Typing 'plan' no longer finds a start action": "bring back two rows"): the + Start row
+  // is the two rows Start a session and Start a plan, so "plan" finds Start a plan and "start" finds both
   const startRows = (q: string): MenuRow[] => menuActions.filter((a) => a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()));
-  const menuList = (q: string): MenuRow[] => rowsFor(view, q, settings.hiddenTabs).filter((r) => r.id !== "start").map((r): MenuRow => {
-    if (r.id === "switch") return { ...r, run: () => switchView(otherView(view)) };
-    if (r.id === "new-task") return { ...r, run: () => setStarting("session") }; // the bridge marks it personal (s5)
+  const menuList = (q: string): MenuRow[] => rowsFor(q, settings.hiddenTabs).filter((r) => r.id !== "start").map((r): MenuRow => {
     const t = menuTabs.find((x) => x.id === r.id);
-    return { ...r, title: r.mark ? `Enter switches to ${r.mark} and opens ${r.label}` : t?.title, badge: t?.badge };
-  }).concat(personal ? [] : startRows(q))
-    .concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present, both views
+    return { ...r, title: t?.title, badge: t?.badge };
+  }).concat(startRows(q))
+    .concat(menuActions.filter((a) => !a.id.startsWith("start-") && a.label.toLowerCase().includes(q.trim().toLowerCase()))); // s7 Split and Present
   // codes in the Ctrl + Space box (codes.ts; the owner's idea, 2026-12-21): what a code works on and how it opens things.
-  // A thing of the other view switches the view first, as a tab found by search does (dec:738).
   const [codeNote, setCodeNote] = useState<{ text: string; open?: () => void; n: number } | null>(null);
   useEffect(() => {
     if (!codeNote) return;
     const t = setTimeout(() => setCodeNote((c) => (c?.n === codeNote.n ? null : c)), 12000);
     return () => clearTimeout(t);
   }, [codeNote]);
-  const goTab = (t: TabId, v: View = viewOf(t, view)) => (v !== view ? switchView(v, t) : setTab(t));
+  const goTab = (t: TabId) => setTab(t);
   const codeCtx: CodeCtx = {
-    view, inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
+    inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
     current: tab === "sessions" ? current : undefined,
-    switchView: () => switchView(otherView(view)),
-    openSession: (x) => { void openSession(x.id).then((ok) => ok && goTab("sessions", isPersonal(x) ? "personal" : "agent")); },
-    openPlan: (x) => { setWt("all"); setPickedPlan(x.id); goTab("plans", isPersonal(x) ? "personal" : "agent"); },
+    openSession: (x) => { void openSession(x.id).then((ok) => ok && goTab("sessions")); },
+    openPlan: (x) => { setWt("all"); setPickedPlan(x.id); goTab("plans"); },
     openProject: (id) => { setPickedProject(id); goTab("projects"); },
     openItem: (id) => { setWt("all"); pickItem(id); goTab("inbox"); },
     openRuns: () => goTab("runs"),
@@ -453,14 +515,40 @@ export function Dashboard() {
   };
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
-  // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
   const pickTab = (t: TabId) => {
-    if (viewOf(t, view) !== view) switchView(otherView(view), t); else setTab(t);
-    if (t === "runs" || t === "report" || t === "home") closeItems(); else setItemsOpen(true);
+    setTab(t);
+    if (t === "runs" || t === "report") closeItems(); else setItemsOpen(true);
   };
+
+  // the bar keeps one row: when its items do not fit, the middle moves into the ⋯ menu (topFit.ts)
+  const [topRef, topTight] = useOneRow<HTMLElement>([topFolded, keyNav, source.source, source.boxes.filter((b) => !b.up).length, source.stuck.length, bridges.list?.length ?? -1].join("|"));
 
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
   const health = summary(bridges.list ?? [], bridges.states); // which bridges are down or run old code
+  // the middle of the top bar: drawn on the bar when it fits, in the ⋯ menu when it does not
+  const openWaiting = () => { if (tab === "office" && !phone) split.setMode("split"); setTab("inbox"); };
+  const waitCount = waiting;
+  const waitLabel = `${waiting} waiting for you`;
+  const startLabel = "+ Start";
+  const openStart = () => setStarting(tab === "plans" ? "plan" : "session");
+  const boxStats = [
+    source.source === "none" && <span className="stat wait-fg" data-boxes="none">{noDataText(bridges.list)}</span>,
+    source.source === "off" && (
+      <span className="stat wait-fg" data-boxes="off" title="No bridge answers: the page shows no data. It tries again by itself.">
+        every bridge is off ({source.boxes.map((b) => b.name || "the bridge").join(", ")}) · no data
+      </span>
+    ),
+    source.source === "on" && source.boxes.some((b) => !b.up) && (
+      <span className="stat wait-fg" data-boxes="some" title="This box's bridge does not answer: none of its records are shown until it is back. The page tries again by itself.">
+        off: {source.boxes.filter((b) => !b.up).map((b) => b.name || "the bridge").join(", ")}
+      </span>
+    ),
+    source.source === "on" && source.stuck.length > 0 && (
+      <span className="stat wait-fg" data-boxes="stuck" title="This box is on but has not answered a read: it is asked again every 5 s; the last data read from it stays.">
+        not answering a read: {source.stuck.join(", ")}
+      </span>
+    ),
+  ].filter(Boolean) as JSX.Element[];
   const inboxCard = (i: InboxItem) => (
     <InboxView key={i.id} item={i} session={sessions.find((s) => s.id === i.sessionId)}
       plan={(plans ?? []).find((p) => p.id === i.planId)} onOpenPlan={(id) => (setPickedPlan(id), setTab("plans"))}
@@ -470,51 +558,28 @@ export function Dashboard() {
   return (
     <div className={(phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app") + splitClass(split.mode)}
       style={{ gridTemplateColumns: gridColumns(shownPanes) }}>
-      <header className={topFolded ? "top folded" : "top"}>
-        {/* the slim bar: where you are, what waits, what is wrong, Start. The rest is in the ⋯ menu (TopMenu.tsx) */}
+      <header ref={topRef} className={"top" + (topFolded ? " folded" : "") + (topTight ? " tight" : "")}>
+        {/* the slim bar: where you are, what waits, what is wrong, Start. The rest is in the ⋯ menu (TopMenu.tsx).
+            The Personal | Agent governor switch left the bar (the owner, 2026-12-26: "no need of personal/Agent
+            governor toggle anymore"), then the Personal view itself ("B. Remove the Personal view"). A bar too narrow for its items keeps the menu button, ⋯ and the right panel
+            button; the middle goes into the ⋯ menu (topFit.ts) */}
         {topFolded && <button className="chip fold-top" aria-expanded={false} title="Show the top bar" aria-label="Show the top bar" onClick={() => setTopFolded(false)}>▾</button>}
         {keyNav && (
           <button className="chip menu-btn" aria-haspopup="dialog" title={`Every tab and action (${keyName("search")})`} onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
             <span aria-hidden="true">☰</span> <b>{menuTabs.find((t) => t.id === tab)?.label ?? "Menu"}</b> <kbd>{keyName("search")}</kbd>
           </button>
         )}
-        {/* s3 (dec:732): the view switch takes the title's place; it stays on the folded top (dec:741) */}
-        <ViewSwitch view={view} onView={(v) => v !== view && switchView(v)} />
-        {personal ? (
-          <button className={needsYou ? "pill wait" : "pill"} onClick={() => setTab("home")}>{needsYou} need you</button>
-        ) : (
-          <button className={waiting ? "pill wait" : "pill"} onClick={() => { if (tab === "office" && !phone) split.setMode("split"); setTab("inbox"); }}>
-            {waiting} waiting for you
-          </button>
-        )}
-        {!topFolded && <>
-        {source.source === "none" && <span className="stat wait-fg" data-boxes="none">{noDataText(bridges.list)}</span>}
-        {source.source === "off" && (
-          <span className="stat wait-fg" data-boxes="off" title="No bridge answers: the page shows no data. It tries again by itself.">
-            every bridge is off ({source.boxes.map((b) => b.name || "the bridge").join(", ")}) · no data
-          </span>
-        )}
-        {source.source === "on" && source.boxes.some((b) => !b.up) && (
-          <span className="stat wait-fg" data-boxes="some" title="This box's bridge does not answer: none of its records are shown until it is back. The page tries again by itself.">
-            off: {source.boxes.filter((b) => !b.up).map((b) => b.name || "the bridge").join(", ")}
-          </span>
-        )}
-        {source.source === "on" && source.stuck.length > 0 && (
-          <span className="stat wait-fg" data-boxes="stuck" title="This box is on but has not answered a read: it is asked again every 5 s; the last data read from it stays.">
-            not answering a read: {source.stuck.join(", ")}
-          </span>
-        )}
-        {!personal && health.down.length > 0 && <HealthPill b={bridges} />}
-        <button className="pill start-btn" title={personal ? `Start a personal task (also ${keyName("search")}, then type new)` : `Start a session or a plan (also ${keyName("search")}, then type start)`} aria-haspopup="dialog"
-          onClick={() => setStarting(!personal && tab === "plans" ? "plan" : "session")}>
-          {personal ? "+ New task" : "+ Start"}
+        {!topTight && <button className={waitCount ? "pill wait" : "pill"} onClick={openWaiting}>{waitLabel}</button>}
+        {!topFolded && !topTight && <>
+        {boxStats.map((x, i) => <Fragment key={i}>{x}</Fragment>)}
+        {health.down.length > 0 && <HealthPill b={bridges} />}
+        <button className="pill start-btn" title={`Start a session or a plan (also ${keyName("search")}, then type start)`} aria-haspopup="dialog"
+          onClick={openStart}>
+          {startLabel}
         </button>
         </>}
-        <TopMenu alert={!personal && (health.newCode.length > 0 || push === "off")}
-          lines={personal ? [
-            <span className="stat">{myRunning} running</span>,
-            <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>,
-          ] : [
+        <TopMenu alert={health.newCode.length > 0 || push === "off" || (topTight && (waitCount > 0 || boxStats.length > 0))}
+          lines={[...(topTight ? boxStats : []),
             <span className="stat">{sessions.filter(isActive).length} active</span>,
             <span className="stat" title="list-price estimate; your plan is a subscription, not this bill">
               today {num(todayUse?.total ?? 0)} tok · {usd(todayUse?.costUsd ?? 0)} est.
@@ -525,9 +590,12 @@ export function Dashboard() {
             <HealthPill b={bridges} />,
           ]}
           items={[
+            // the bar's middle, when the bar is too narrow to hold it
+            ...(topTight ? [{ id: "waiting", label: waitLabel, run: openWaiting }] : []),
+            ...(topTight && !topFolded ? [{ id: "start", label: startLabel, run: openStart }] : []),
             { id: "split", label: split.mode === "off" ? "Split: Office + work" : "Back to one screen", run: () => split.setMode(toggleSplit(split.mode)) },
             { id: "fullscreen", label: "Office fullscreen", title: "Escape leaves", run: () => split.toggleFull() },
-            ...(push && !personal ? [{ id: "push", label: PUSH_LABEL[push], disabled: push !== "off", title: "A push when a run needs your approval and when a run ends", run: turnOnPush }] : []),
+            ...(push ? [{ id: "push", label: PUSH_LABEL[push], disabled: push !== "off", title: "A push when a run needs your approval and when a run ends", run: turnOnPush }] : []),
             { id: "keys", label: "Keyboard shortcuts", keys: keyName("keys"), run: () => window.dispatchEvent(new Event(SHORTCUTS_EVENT)) },
             { id: "fold", label: topFolded ? "Show the top bar" : "Fold the top bar", run: () => setTopFolded((f) => !f) },
             { id: "signout", label: "Sign out", run: () => void (isLocal() ? localSignOut() : signOut(auth)) },
@@ -542,11 +610,10 @@ export function Dashboard() {
         )}
         {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
             left and yes I need the toggle in right side which open the current right panel") */}
-        {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
-          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
+        <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
+          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
-      {personal && <HomeNeeds onCount={setHomeNeeds} />}
-      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); }} personal={personal} project={startProject} />
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); setStartText(""); }} project={startProject} text={startText} />
 
       <TabHold />
       <ShortcutPopup />
@@ -557,16 +624,15 @@ export function Dashboard() {
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
-{tab !== "home" && (
-                <div className="chips">
+        <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
               {w.id} <span className="muted">{w.sessions}</span>
             </button>
           ))}
-        </div>)}
-        {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} codes={codeCtx} />}
-        {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
+        </div>
+        {!keyNav && <TabMenu tab={openTab} onPick={setTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
+        {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} q={findOf?.f.q} onQ={findOf ? (t) => findOf.f.setQ(findOf.take(t)) : undefined} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
         ) : tab === "storage" ? (
@@ -575,50 +641,57 @@ export function Dashboard() {
           <ProjectsSide data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
         ) : tab === "records" ? (
           <RecordsSide rows={records} picked={pickedRecord} onPick={setPickedRecord} />
-        ) : tab === "money" ? (
-          <EntryForm fx={fx} gold={gold} />
-        ) : tab === "rates" ? (
-          <RatesSide fx={fx} gold={gold} />
-        ) : tab === "home" ? (
-          keyNav ? <HomeSide /> : null /* Q10: the Ctrl + Backspace popup lists the tasks; a phone has them on Home itself */
         ) : tab === "runs" || tab === "report" ? (
           null /* the Report tab has no side list; D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
-            <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
+            <ListFilter f={pf} fields={pFields} rows={pRows} what="plans" text={keyNav ? undefined : planText} box={!keyNav} q={pf.q} onQ={pf.setQ} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null || (pMode && !pHits)} />
+            {pMode ? <FilterMore f={pf} total={pHits?.length ?? 0} what="plans" /> : <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>}
           </>
         ) : tab === "plans" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
-            <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
+            <ListFilter f={pf} fields={pFields} rows={pRows} what="plans" text={keyNav ? undefined : planText} box={!keyNav} q={pf.q} onQ={pf.setQ} />
+            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null || (pMode && !pHits)} />
+            {pMode ? <FilterMore f={pf} total={pHits?.length ?? 0} what="plans" /> : <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>}
           </>
         ) : tab === "inbox" ? (
           <>
-            <InboxList items={items} picked={item?.id} onPick={pickItem} />
-            <ul className="list"><MoreRow pager={moreInbox} what="items" /></ul>
+            <ListFilter f={nf} fields={nFields} rows={nRows} what="inbox items" text={keyNav ? undefined : slimText} box={!keyNav} q={nf.q} onQ={nf.setQ} error={nSlim.error}
+              note="a batch of questions is one row" />
+            {nMode && !nHits ? <p className="muted small pad">{nSlim.error ? "" : "loading the items that pass the filter"}</p>
+              : <InboxList items={nMode ? nShown : items} picked={item?.id} onPick={pickItem} />}
+            {nMode ? <FilterMore f={nf} total={nHits?.length ?? 0} what="items" /> : <ul className="list"><MoreRow pager={moreInbox} what="items" /></ul>}
             <div className="pad"><CoordinatorList /></div>
           </>
         ) : (
         <>
+        <ListFilter f={sf} fields={sFields} rows={sRows} what="sessions" q={sf.q} onQ={sf.setQ} error={sSlim.error} />
         <div className="pad">
-          <LocalSearch onPick={openSession} />
+          {keyNav ? <LocalSearch onPick={openSession} /> : <LocalSearch onPick={openSession} q={sf.q} onQ={(t) => sf.setQ(typedInto(sf, sFields, sRows)(t))} />}
         </div>
+        {sessionMover.error && <p className="bad small pad" role="alert">{sessionMover.error}</p>}
         <ul className="list">
-          {shown.map((s) => (
-            <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => setPicked(s.id)}>
+          {pinGroups.pinned.length > 0 && <li className="muted small pin-head" data-pins={pinGroups.pinned.length}>Pinned ({pinGroups.pinned.length})</li>}
+          {[...pinGroups.pinned, ...pinGroups.rest].map((s, i) => (
+            <Fragment key={s.id}>
+            {i === pinGroups.pinned.length && pinGroups.pinned.length > 0 && <li className="muted small pin-head">Sessions</li>}
+            <li className={(s.id === current?.id ? "row on" : "row") + (pins.includes(s.id) ? " pinned" : "")} onClick={() => setPicked(s.id)}>
               <span className={isActive(s) ? "dot live" : "dot"} />
               <div className="grow">
-                <div className="title"><PersonalTag x={s} />{isFree(projectStats, s.id) && <NoProjectChip onOpen={openFree} />}{s.title}</div>
+                <div className="title"><PersonalTag x={s} /><SessionChip stats={projectStats} projects={sessionProjects} sessionId={s.id} title={s.title} moved={sessionMover.moved} onMove={sessionMover.move}
+                  onOpenProject={openProjectFold} onOpenFree={openFree} />{s.title}</div>
                 <div className="muted small">
                   {s.workType} · {ago(s.lastAt)} · {num(s.tokens.total)} tok · {usd(s.tokens.costUsd)}
                 </div>
               </div>
+              <PinButton on={pins.includes(s.id)} onToggle={() => togglePin(s.id)} />
               <MoreMenu path={`sessions/${s.id}`} />
             </li>
+            </Fragment>
           ))}
-          {shown.length === 0 && <li className="muted">No sessions in the last {RECENT_DAYS} day.</li>}
-          <MoreRow pager={moreSessions} what="sessions" />
+          {shown.length === 0 && <li className="muted">{sMode ? (sHits ? (sHits.length ? "loading the sessions that pass the filter" : "No session passes the filter.") : sSlim.error ? "" : "loading the sessions that pass the filter") : `No sessions in the last ${RECENT_DAYS} day.`}</li>}
+          {sMode ? <li className="more-row"><FilterMore f={sf} total={sHits?.length ?? 0} what="sessions" /></li> : <MoreRow pager={moreSessions} what="sessions" />}
         </ul>
         </>
         )}
@@ -628,12 +701,12 @@ export function Dashboard() {
       </SplitOffice>
       {split.mode === "split" && (
         <SheetBar title={<>{menuTabs.find((t) => t.id === tab)?.label} {menuTabs.find((t) => t.id === tab)?.badge}</>}
-          onClose={() => { split.setMode("off"); if (!personal) setTab("office"); }} />
+          onClose={() => { split.setMode("off"); setTab("office"); }} />
       )}
       <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
       <main className="main" ref={mainRef} tabIndex={-1}>
-        {(source.source === "off" || source.source === "none") && tab !== "money" && tab !== "rates" && tab !== "settings" && (
+        {(source.source === "off" || source.source === "none") && tab !== "settings" && (
           <p className="bad" data-no-data>
             {source.source === "none" ? "No bridge is plugged in: there is no data to show, and an empty list here does not mean none exists. Plug one in under Bridge health."
               : `Every bridge is off (${source.boxes.map((b) => b.name || "the bridge").join(", ")}): there is no data to show, and an empty list here does not mean none exists.`}
@@ -643,10 +716,6 @@ export function Dashboard() {
         <BackToTop main={mainRef} />
         {split.mode === "present" ? (
           <PresentWork />
-        ) : tab === "home" ? (
-          <section data-home>
-            <PersonalHome />
-          </section>
         ) : tab === "settings" ? (
           <SettingsView onResetLayout={resetLayout} />
         ) : tab === "report" ? (
@@ -655,26 +724,34 @@ export function Dashboard() {
           <StorageView name={store} />
         ) : tab === "projects" ? (
           <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject}
-            onStart={(id) => { setStartProject(id); setStarting("session"); }}
+            onStart={(id) => { setStartProject(id); setStartText(""); setStarting("session"); }}
+            onCheck={(p, a) => { setStartProject(p.id); setStartText(checkPrompt(p, a)); setStarting("session"); }}
             onOpenSession={(id) => { void openSession(id).then((ok) => ok && goTab("sessions")); }} />
         ) : tab === "records" ? (
           <RecordsView rows={records} picked={pickedRecord} onPick={setPickedRecord} />
-        ) : tab === "money" ? (
-          entries && fx && gold ? <MoneyView entries={entries} fx={fx} gold={gold} /> : <p className="muted">Loading</p>
-        ) : tab === "rates" ? (
-          fx && gold ? <RatesReport fx={fx} gold={gold} /> : <p className="muted">Loading</p>
         ) : tab === "runs" ? (
           <>
-            {/* what runs comes first; the web search and the settings of a run are under the lists */}
+            {/* what runs comes first; the web search is under the lists. The owner (2026-12-26): "the run setting need to move
+                to setting page": the settings of a run are in the Settings tab, group "Runs" */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
               runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
-            <RunList runs={inView(view, liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
-            <JobList jobs={inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
-            <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-            {moreRuns.rows.length > 0 && <RunList runs={inView(view, moreRuns.rows).filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
-            <ul className="list"><MoreRow pager={moreRuns} what="runs" /></ul>
+            <ListFilter f={rf} fields={rFields} rows={rRows} what="runs" text={slimText} box error={rSlim.error} />
+            {rMode ? (
+              <>
+                {rHits ? <RunList runs={rShown} title={`Runs that pass the filter${runBox ? ` on ${runBox}` : ""} (${rHits.length.toLocaleString("en")})`} projectOf={runProject} onOpenProject={openProjectFold} />
+                  : <p className="muted small">{rSlim.error ? "" : "loading the runs that pass the filter"}</p>}
+                <FilterMore f={rf} total={rHits?.length ?? 0} what="runs" />
+              </>
+            ) : (
+              <>
+                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
+                <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
+                <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
+                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
+                <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
+              </>
+            )}
             <SearchBox machines={machines ?? []} runs={runs ?? []} />
-            <ModeSwitch />
             <PlaySessions />
           </>
         ) : tab === "office" ? (
@@ -706,7 +783,7 @@ export function Dashboard() {
             {/* step i6: the daily digest sits above the session, where it has the room (on a phone the list panel is
                 half the screen) */}
             <DigestView />
-            {current ? <SessionView s={current} runs={runs ?? []} /> : <p className="muted">Pick a session.</p>}
+            {current ? <SessionView s={current} runs={runs ?? []} pinned={pins.includes(current.id)} onPin={() => togglePin(current.id)} /> : <p className="muted">Pick a session.</p>}
           </>
         )}
       </main>
@@ -769,19 +846,28 @@ function TokenTable({ t }: { t: Tokens }) {
   );
 }
 
-function SessionView({ s, runs }: { s: Session; runs: Run[] }) {
+// the pin of a session (pins.ts): on its list row and beside the session's title; a real button, by keys too
+function PinButton({ on, onToggle, big }: { on: boolean; onToggle: () => void; big?: boolean }) {
+  return (
+    <button type="button" className={(big ? "pin-btn big" : "pin-btn") + (on ? " on" : "")} aria-pressed={on}
+      title={on ? "Unpin: this session leaves the top of the list" : "Pin: keep this session at the top of the list (this browser)"}
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}>{on ? "Unpin" : "Pin"}</button>
+  );
+}
+
+function SessionView({ s, runs, pinned, onPin }: { s: Session; runs: Run[]; pinned: boolean; onPin: () => void }) {
   return (
     <article data-quote-session={s.id}>
-      <h1>{s.title}</h1>
-      <p className="meta">
-        {s.workType} · <BoxTag name={s.machine} /> · {s.cwd}
-        <br />
-        started {dt(s.startedAt)} · last {ago(s.lastAt)} · {s.prompts} prompts · {s.messages} replies ·{" "}
-        {s.subagents} subagents · {Object.keys(s.models).join(", ")}
+      <h1 className="session-head"><span className="grow">{s.title}</span><PinButton on={pinned} onToggle={onPin} big /></h1>
+      {/* the short line; the folder, the start and the prompt count are the first line of the Last prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
+      <p className="meta" data-session-line>
+        <BoxTag name={s.machine} /> {s.workType} · last {ago(s.lastAt)} · {s.messages} replies
+        {s.subagents > 0 && <> · {s.subagents} {s.subagents === 1 ? "subagent" : "subagents"}</>} · {Object.keys(s.models).map(shortModel).join(", ")}
       </p>
       <MessageBox key={s.id} s={s} runs={runs} />
       <PlanFromSession s={s} runs={runs} />
-      <Section id="session.lastPrompt" title="Last prompt">
+      <Section id="session.lastPrompt" title="Last prompt" shut>
+        <p className="small muted" data-session-detail>{s.cwd} · started {dt(s.startedAt)} · {s.prompts} prompts · {s.subagents} subagents · {Object.keys(s.models).join(", ")}</p>
         <Md text={s.lastPrompt} cwd={s.cwd} />
       </Section>
       <Section id="session.lastReply" title="Last reply">

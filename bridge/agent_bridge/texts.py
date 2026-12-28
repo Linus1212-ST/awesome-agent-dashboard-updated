@@ -32,6 +32,10 @@ from .redact import redact
 from .runs import parse_result
 
 NO_CAP = 1 << 30
+MARKS_MAX = 60  # runs in one agentMarks read (a page of the Runs list is 10, Show more adds 10)
+MARKS_AGAIN = 10  # seconds before a run with an agent at work is read again
+MARKS_FRESH = 6 * 3600  # a record older than this with an agent at work is read again every MARKS_AGAIN_OLD seconds
+MARKS_AGAIN_OLD = 600
 PROMPT_PREVIEW = 160
 NL, BR = chr(10), chr(10) * 2  # a line end; a blank line between a turn's steps
 LIVE_TAIL = 8000  # the live view shows the last 8,000 chars; the whole result comes from {"run"} once it ends
@@ -66,8 +70,11 @@ def live_of(out: str) -> dict:
             elif ev.get("type") == "message_start" and parts and not parts[-1].endswith(NL):
                 parts.append(BR)
     text = "".join(parts).strip()
+    from .subagents import live_rows
+
+    # the run's agents, one line each under the text (the owner, 2026-12-27, his pick "A. All 4 parts")
     return {"text": text[-LIVE_TAIL:], "chars": len(text), "cut": len(text) > LIVE_TAIL, "tools": tools,
-            "started": started, "done": done}
+            "started": started, "done": done, "agents": live_rows(out)}
 
 
 # The pictures a run made (the owner's words, 2026-12-08: "the picture taken is not show on the run item which is a
@@ -273,6 +280,17 @@ def _out_cwd(out: str) -> str:
     return ""
 
 
+def _out_session(out: str) -> str:
+    """The Claude session id of a run's stream record, from its first init line."""
+    for line in out.splitlines()[:50]:
+        if '"init"' in line:
+            try:
+                return str(json.loads(line).get("session_id") or "")
+            except ValueError:
+                continue
+    return ""
+
+
 def _log_cwd(path: Path) -> str:
     """The folder a session works in, from its log's first lines."""
     try:
@@ -397,6 +415,94 @@ class Texts:
         self._name(r["text"], _out_cwd(out))
         return r
 
+    def agents(self, run_id: str) -> dict:
+        """The agents the run started (subagents and the leader's reporters), each with what it was sent to do, its
+        state now and its report (subagents.py). A background one that ended after the run is read from its own log."""
+        from .subagents import has_agents
+
+        if not self.out_dir or not run_id or not run_id.isalnum():
+            raise ValueError("no record of this run on this PC")
+        path = self.out_dir / f"{run_id}.out"
+        if not path.is_file():
+            return {"agents": []}
+        out = path.read_text(encoding="utf-8", errors="replace")
+        if not has_agents(out):
+            return {"agents": []}
+        rows = self._agent_rows(run_id, out)
+        cwd = _out_cwd(out)
+        for a in rows:
+            a["prompt"], a["report"] = redact(a["prompt"], NO_CAP), redact(a["report"], NO_CAP)
+            self._name(a["report"], cwd)
+        return {"agents": rows}
+
+    def _run_field(self, run_id: str, field: str) -> str:
+        """One field of a run's record in the store ("" with no store or no record)."""
+        try:
+            return str((self.store.get(f"commands/{run_id}") or {}).get(field) or "") if self.store is not None else ""
+        except Exception:  # noqa: BLE001: the board is drawn without it
+            return ""
+
+    def _agent_rows(self, run_id: str, out: str) -> list[dict]:
+        """The run's agents with their true state now. The session comes from the stream's init line, else from the
+        run's record: a turn the live process started by itself (a background job's notice) has no init line, and its
+        agents read "at work" for ever without their own logs (runs cd941dec, a703da0c, 2026-12-27). A reporter still
+        "at work" in the stream takes the state of its own run once that run ended (run a315e93b: its reporter's run
+        was stopped, the row said "at work")."""
+        from .subagents import agents_of
+
+        sid = _out_session(out) or self._run_field(run_id, "sessionId")
+        log = self.log_of(sid) if sid else None
+        rows = agents_of(out, log.with_suffix("") / "subagents" if log else None)
+        for a in rows:
+            if a["kind"] == "reporter" and a["state"] == "at work" and a.get("run"):
+                st = self._run_field(a["run"], "status")
+                if st == "done":
+                    a["state"], a["report"] = "done", a["report"] or "It ended after this run: its report is on its own run."
+                elif st in ("stopped", "cancelled"):
+                    a["state"] = "stopped"
+                elif st in ("failed", "lost"):
+                    a["state"] = "failed"
+        return rows
+
+    def agent_marks(self, run_ids: list) -> dict:
+        """The mark of each listed run's row: its agents counted by state ({run id: {n, done, work, bad}}); a run with
+        no agent is left out. Read from the run's record and its subagents' logs, never stored, so a run that ended
+        before this was built and a background agent that ended after its run both count right. One answer for the
+        whole list (at most MARKS_MAX runs). A record that did not change and has nobody at work is answered from
+        memory; one with an agent at work is read again after MARKS_AGAIN seconds."""
+        import time
+
+        from .subagents import has_agents, marks_of
+
+        if not self.out_dir:
+            raise ValueError("no record of this run on this PC")
+        memo = self.__dict__.setdefault("_marks", {})
+        got: dict[str, dict] = {}
+        for rid in [str(x) for x in (run_ids or [])][:MARKS_MAX]:
+            if not rid.isalnum():
+                continue
+            path = self.out_dir / f"{rid}.out"
+            try:
+                st = path.stat()
+            except OSError:
+                continue
+            key, now = (st.st_mtime_ns, st.st_size), time.monotonic()
+            had = memo.get(rid)
+            # a record that went quiet hours ago is read again rarely: its agent at work can only end in its own log
+            again = MARKS_AGAIN if time.time() - st.st_mtime < MARKS_FRESH else MARKS_AGAIN_OLD
+            if had and had[0] == key and (not (had[1] or {}).get("work") or now - had[2] < again):
+                m = had[1]
+            else:
+                out = path.read_text(encoding="utf-8", errors="replace")
+                m = None
+                if has_agents(out):
+                    rows = self._agent_rows(rid, out)
+                    m = marks_of(rows) if rows else None
+                memo[rid] = (key, m, now)
+            if m:
+                got[rid] = m
+        return {"marks": got}
+
     def reply(self, session_id: str, item_id: str, k: int) -> dict:
         path = self.log_of(session_id)
         if path is None:
@@ -422,6 +528,10 @@ class Texts:
             return self.pictures(str(body["pictures"]), str(body.get("since") or ""))
         if body.get("live"):
             return self.live(str(body["live"]))
+        if body.get("agents"):
+            return self.agents(str(body["agents"]))
+        if isinstance(body.get("agentMarks"), list):
+            return self.agent_marks(body["agentMarks"])
         if "search" in body or "digest" in body:  # step i6: local search and the daily digest (localsearch.py)
             if self.local is None:
                 raise ValueError("local search is off on this PC")

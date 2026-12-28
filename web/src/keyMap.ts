@@ -7,8 +7,8 @@
 type Key = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey?: boolean; target?: EventTarget | null };
 
 export type KeyId =
-  | "search" | "view" | "items" | "pageUp" | "pageDown" | "work" | "details" | "keys"
-  | "send" | "lineStart" | "lineEnd" | "boxStart" | "boxEnd";
+  | "search" | "items" | "pageUp" | "pageDown" | "work" | "details" | "keys"
+  | "send" | "lineStart" | "lineEnd" | "boxStart" | "boxEnd" | "pin";
 // where a key works: anywhere, only outside a text box, or only inside one
 export type Where = "anywhere" | "outside" | "inside";
 export type Chord = { ctrl: boolean; alt: boolean; shift: boolean; code: string };
@@ -20,13 +20,15 @@ export type KeyDef = {
 
 export const KEYS: KeyDef[] = [
   { id: "search", does: "Search tabs and actions (popup)", where: "anywhere", chord: "Ctrl+Space" },
-  { id: "view", does: "Switch Personal and Agent governor", where: "anywhere", chord: "Ctrl+Shift+Space" },
   { id: "items", does: "Pick an item of the tab shown (popup)", where: "outside", chord: "Ctrl+Backspace" },
   { id: "pageUp", does: "Scroll up one screen (a popup list: mark up one screen)", where: "anywhere", chord: "Ctrl+ArrowUp" },
   { id: "pageDown", does: "Scroll down one screen (a popup list: mark down one screen)", where: "anywhere", chord: "Ctrl+ArrowDown" },
   { id: "work", does: "Plan page: Work tab", where: "outside", chord: "Alt+Digit1" },
   { id: "details", does: "Plan page: Details tab", where: "outside", chord: "Alt+Digit2" },
   { id: "keys", does: "This shortcut map (popup)", where: "outside", chord: "Shift+Slash" },
+  // the owner, 2026-12-27 (result ff7954c4, "implement the key and push"): pin by keys in the Sessions popup (pins.ts).
+  // Alt + P, not Ctrl + P: Ctrl + P is the browser's print key, which this map keeps for the browser (BROWSER below)
+  { id: "pin", does: "Pin or unpin the marked session (Sessions popup)", where: "anywhere", chord: "Alt+KeyP" },
   { id: "send", does: "Send the message", where: "inside", chord: "Ctrl+Enter", cmd: true },
   { id: "lineStart", does: "Cursor to line start (Shift selects)", where: "inside", chord: "Alt+Digit6", shiftSelects: true },
   { id: "lineEnd", does: "Cursor to line end (Shift selects)", where: "inside", chord: "Alt+Digit4", shiftSelects: true },
@@ -42,7 +44,7 @@ export const FIXED: { keys: string; does: string }[] = [
   { keys: "Alt (alone)", does: "Leave the text box" },
   { keys: "Up / Down / Enter", does: "Move and pick in a popup list" },
   { keys: "Tab", does: "Pick the marked row in a popup (as Enter)" },
-  { keys: "/ in the search popup", does: "A code: /r /p start, /a answer, /s send, /o open, /h history, /v view, /? list" },
+  { keys: "/ in the search popup", does: "A code: /r /p start, /a answer, /s send, /o open, /h history, /? list" },
   { keys: "Tab (in a code)", does: "Fill the marked row into the box; Enter runs the code" },
   { keys: "Right / End (in a code)", does: "Take the grey suggestion; Ctrl + Right takes one word" },
   { keys: "Shift + Tab", does: "Row before in a popup" },

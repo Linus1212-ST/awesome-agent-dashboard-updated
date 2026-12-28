@@ -150,13 +150,8 @@ tunnel: `FILES_URL`'s host to `http://127.0.0.1:FILES_PORT`. `watch` starts the 
 
 ## Money and Rates
 
-The Money tab keeps VND, USD, EUR, gold bar and gold ring entries, typed in Vietnamese number format (`1.000.000`,
-`1,5`). An "in" entry can keep the price paid, for profit or loss. Its Balance dashboard shows each asset, the rate it is
-valued at, its value in đ, its share and its profit or loss: gold at SJC's own buy price on giavang.net (bar or ring),
-dollars and euros at Vietcombank's cash buy. Saving an entry syncs the rates first. The Rates tab has one manual Sync
-button for five public sources: Vietcombank's rate feed, HSBC Vietnam's rate table, and the SJC gold bar and plain ring
-price from giavang.net, PNJ and Bảo Tín Mạnh Hải. The Worker fetches each source at most once every 5 minutes, and each source reports its own error on its own
-line. The page saves only what changed, and the report reads only what the page saved. HSBC's terms allow private use only.
+Money and Rates are no longer in this dashboard. They moved to the personal tools site (repo `hpdkhoa/personal-tools`),
+on the same Firestore collections. The Storage tab still lists those collections, and the Trash still holds deleted money entries.
 
 ## Storage
 
@@ -223,9 +218,8 @@ Keys inside a popup list:
 - One popup shows at a time. `Ctrl + Space` does nothing while another popup is open. From the item popup it jumps to
   the box.
 - The actions in the box: Start a session, Start a plan, Split: Office + work, Present, Office fullscreen.
-- The page has two views, Personal and Agent governor. `Ctrl + Shift + Space` switches them. Each view lists its own
-  tabs. A tab of the other view shows when you type its name, with a chip that names its view. `Enter` switches the
-  view and opens the tab.
+- The page has one view. Every tab is in the box. Work that started from the old Personal view is listed with the
+  rest, with a green Personal tag.
 - A phone or a window under 900 px has no popup. The ☰ button opens the same box, and the list panel stays on the
   page.
 
@@ -242,7 +236,6 @@ sessions. The marked row is the target, so you see it before you press `Enter`.
 | `/s @session <message>` | sends a message to a session | `/s go on with the next step` |
 | `/o <name>` | opens a project, a plan or a session | `/o payments` |
 | `/h <words>` | searches the command history | `/h ^/r 'test` |
-| `/v` | switches Personal and Agent governor | `/v` |
 | `/u` | shows the Claude plan limits as rows in the box | `/u` |
 | `/rp` | shows the report: runs, tokens, first reply and cost of today, 7 and 14 days | `/rp` |
 | `/?` | lists every code with an example, then the keys | `/?` |
@@ -302,7 +295,7 @@ browser only. Default puts one row back, and Reset all to default puts every row
 
 ## hayaku, the desktop avatar
 
-hayaku (`avatar/`, Tauri) is a small always-on-top badge with a ring of buttons: status, rates, SEND, NEED,
+hayaku (`avatar/`, Tauri) is a small always-on-top badge with a ring of buttons: status, SEND, NEED,
 CONFIG and MENU. It reads the same data as the page.
 
 Install:
@@ -382,7 +375,7 @@ Needs: Python 3.11 or newer, Node.js 20 or newer, and Claude Code signed in with
 - A session lasts 12 hours and lives in its browser tab. 5 wrong passwords within 15 minutes lock the login for 15 minutes.
 - Only this machine can log in: the bridge listens on 127.0.0.1 and refuses a request that came through a tunnel, a
   proxy or another host name. The password travels only inside this machine.
-- Not in local mode: Money and Rates (they live on Firestore and the price routes), the list of several boxes, and
+- Not in local mode: the list of several boxes, and
   the risky `.env` keys on the page (`WORK_ROOTS`, `SITE_ORIGINS`, `OWNER_EMAIL`): edit those in `.env` by hand.
 - One bridge runs per machine: stop the normal bridge before starting local mode. Both use the same local database.
 

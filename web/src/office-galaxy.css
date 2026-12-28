@@ -159,3 +159,26 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .app.split.full .gx[data-wide="false"] .gx-mvhud { top: 72px; }
 /* narrow fullscreen: the title wraps to two lines, so the menu opens under it */
 .app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-cm-p, .app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-panel { top: 66px; }
+
+/* The list filter in the tag manager (ListFilter.tsx, drawn into .gx-filter; the owner, 2026-12-28): in the galaxy's own
+   look (square, glass, cyan; a pick in the hold yellow), in one column, at the panel's text sizes (13 px and up). */
+.gx .lf { margin: 0 0 8px; font-size: 14px; }
+.gx .lf button, .gx .lf input, .gx .lf .chip { font-size: 13px; border-radius: 0; border-width: 1px; box-shadow: none; }
+.gx .lf button.lf-btn { border-color: var(--edge); background: rgba(0, 0, 0, 0.5); color: var(--cyan); padding: 3px 10px; }
+.gx .lf button.lf-btn.on { border-color: var(--hold); background: rgba(255, 207, 74, 0.12); color: var(--hold); }
+.gx .lf-panel { border: 1px solid var(--edge); border-radius: 0; background: rgba(0, 0, 0, 0.45); padding: 4px 8px; }
+.gx .lf-cols { grid-template-columns: 1fr; }
+.gx .lf-field { border-bottom-color: rgba(111, 231, 255, 0.12); }
+.gx .lf-field > summary { color: #e8f4ff; font-size: 14px; }
+.gx .lf-vals { max-height: 150px; }
+.gx .lf button.lf-val { color: #e8f4ff; padding: 2px 4px; font-size: 14px; }
+.gx .lf button.lf-val:hover { background: rgba(111, 231, 255, 0.14); }
+.gx .lf-tick { border-width: 1px; border-color: var(--dim); border-radius: 0; }
+.gx .lf-val.inc .lf-tick { border-color: var(--cyan); background: var(--cyan); color: #04101f; }
+.gx .lf-n, .gx .lf-size, .gx .lf-picked, .gx .lf-help, .gx .lf-count, .gx .lf-find { font-size: 13px; }
+.gx .lf-n, .gx .lf-size, .gx .lf-help { color: var(--dim); }
+.gx .lf-picked, .gx .lf-count b { color: var(--hold); }
+.gx .lf-find { background: rgba(0, 0, 0, 0.5); border-color: var(--edge); color: #e8f4ff; }
+.gx .lf .chip.on { background: rgba(111, 231, 255, 0.16); border-color: var(--cyan); color: var(--cyan); }
+.gx .lf button.chip.lf-plain { border-color: var(--dim); color: var(--dim); }
+.gx .lf button.chip.lf-view { border-color: var(--hold); background: rgba(255, 207, 74, 0.12); color: var(--hold); }

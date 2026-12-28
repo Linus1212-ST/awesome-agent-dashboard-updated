@@ -5,7 +5,7 @@ import { ProjectsBody } from "../web/src/Projects";
 import { ProjectsAndJobsBody } from "../web/src/ProjectSettings";
 import { BigJobsBody } from "../web/src/BigJobs";
 import { groupProjects, type BigJob } from "../web/src/projectData";
-import { rowsFor, viewOf } from "../web/src/views";
+import { rowsFor } from "../web/src/views";
 import { TAB_NAME } from "../web/src/Settings";
 import type { Plan, Project } from "../web/src/data";
 
@@ -23,9 +23,12 @@ describe("the Projects tab", () => {
   const html = page();
   it("has the search and filter box on top, before the first project", () => {
     expect(html).toContain('placeholder="Search plans by title or id"');
-    expect(html).toContain('aria-label="Filter by project"');
-    expect(html).toContain('aria-label="Filter by phase"');
+    // the list filter took the place of the two one-value selects (the owner, 2026-12-28: "create the dynamic multi
+    // select filter"; his pick "A + C. Filter button and typed"): one Filter button, folded, before the first project
+    expect(html).not.toContain('aria-label="Filter by project"');
+    expect(html).toMatch(/data-filter="projects".*<button[^>]*class="lf-btn"[^>]*aria-expanded="false"[^>]*>Filter/s);
     expect(html.indexOf('role="search"')).toBeLessThan(html.indexOf("data-project="));
+    expect(html.indexOf('data-filter="projects"')).toBeLessThan(html.indexOf("data-project="));
     expect(html).toContain("2 of 2 plans");
   });
   it("has New project", () => {
@@ -36,7 +39,8 @@ describe("the Projects tab", () => {
     expect(html).toContain("kai (default)");
     expect(html).toContain("2 plans · 1 records");
     expect(html).toContain("0 plans · 0 records");
-    expect([...html.matchAll(/aria-expanded="(true|false)"/g)].map((m) => m[1])).toEqual(["true", "false"]);
+    // the open default project also draws its own fold "Apps with UI", folded (the owner, 2026-12-24)
+    expect([...html.matchAll(/aria-expanded="(true|false)"/g)].map((m) => m[1])).toEqual(["false", "true", "false", "false"]); // the first is the Filter button, folded
   });
   it("lists each plan as a line: phase, short id, title, its KB count, Move", () => {
     const row = html.split("<li ").find((x) => x.startsWith('data-plan="54825b100d79"')) ?? "";
@@ -76,12 +80,10 @@ describe("Settings, group Projects and jobs", () => {
 });
 
 describe("the tab list", () => {
-  it("lists Projects in Agent governor, before Records, and finds it by search in Personal", () => {
-    const agent = rowsFor("agent", "").map((r) => r.label);
-    expect(agent.indexOf("Projects")).toBe(agent.indexOf("Records") - 1);
-    expect(rowsFor("personal", "").some((r) => r.id === "projects")).toBe(false);
-    expect(rowsFor("personal", "proj")).toEqual([{ id: "projects", label: "Projects", mark: "Agent governor" }]);
-    expect(viewOf("projects", "personal")).toBe("agent");
+  it("lists Projects before Records, and finds it by search", () => {
+    const rows = rowsFor("").map((r) => r.label);
+    expect(rows.indexOf("Projects")).toBe(rows.indexOf("Records") - 1);
+    expect(rowsFor("proj")).toEqual([{ id: "projects", label: "Projects" }]);
     expect(TAB_NAME.projects).toBe("Projects");
   });
 });
@@ -160,7 +162,10 @@ describe("what runs in each project", () => {
     const held = html.split("<li ").find((x) => x.startsWith('data-session="bbbbbbbb-2222"')) ?? "";
     for (const word of ["held", "(no title yet)", "1 run ", "$0.50"]) expect(held).toContain(word);
     expect(sessionState({ running: 0, held: 0 })).toBe("");
-    expect(html).toContain("Sessions (2 of 12: at work first, then newest)");
+    // the short list head and the id only in the title (the owner's pick on the text cut preview, 2026-12-28: "A. Build all as shown")
+    expect(html).toContain("Sessions (2 of 12)");
+    expect(html).not.toContain("at work first");
+    expect(row).not.toContain('class="pj-id"');
   });
   it("has Start here on a project's card (a folded project draws none)", () => {
     expect([...html.matchAll(/data-start-here/g)].length).toBe(1);
@@ -198,5 +203,34 @@ describe("the no project chip on a free session", () => {
     expect(html).toMatch(/^<button[^>]*data-no-project[^>]*>no project<\/button>$/);
     expect(html).toContain("Projects page");
     expect(FREE_SECTION).toBe("projects.free");
+  });
+});
+
+// The UI/UX Hall (the owner, 2026-12-24: "3 created project at begin: core (default), report, UI/UX Hall"; picks
+// "A. Build as shown, Check included", "A. Locked"): a built-in project is marked and stands under the default one;
+// a project's apps with a UI are a fold with the count and the names on its header; a check is written for the Start box.
+describe("the UI/UX Hall on the Projects tab", async () => {
+  const { appState, checkPrompt } = await import("../web/src/ProjectApps");
+  const app = { name: "Dashboard", kind: "url" as const, target: "https://agent.500kv.co", walls: 6, taps: 80, checkedAt: "2026-12-24T10:00:00+00:00" };
+  const ps: Project[] = [{ id: "kai", name: "kai", apps: [app] }, { id: "zeta", name: "Zeta" }, { id: "ui-ux-hall", name: "UI/UX Hall", builtIn: true }];
+  const gs = groupProjects(ps, [], [], "kai").sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Number(!!b.project.builtIn) - Number(!!a.project.builtIn));
+  const html = renderToStaticMarkup(createElement(ProjectsBody, { groups: gs, projects: ps, recsLoaded: true, picked: "", onPick: () => undefined, press: () => undefined }));
+  it("marks the built-in project and lists it before the other projects", () => {
+    expect(html).toContain("UI/UX Hall (built in)");
+    expect(html.indexOf("UI/UX Hall (built in)")).toBeLessThan(html.lastIndexOf("Zeta"));
+  });
+  it("shows a project's apps as a fold with the count and the names", () => {
+    expect(html).toContain("Apps with UI");
+    expect(html).toContain("1 · Dashboard");
+  });
+  it("names an app's state from its measure", () => {
+    expect(appState(app)[0]).toBe("6 wall fails");
+    expect(appState({ ...app, walls: 1 })[0]).toBe("1 wall fail");
+    expect(appState({ ...app, walls: 0 })[0]).toBe("clear");
+    expect(appState({ name: "x", kind: "file", target: "K:/x.html" })[0]).toBe("not measured");
+  });
+  it("writes a check that names the app, where it opens and the result call", () => {
+    const text = checkPrompt(ps[0], app);
+    for (const part of ['"Dashboard"', '"kai"', "https://agent.500kv.co", 'ux_app_result(app="Dashboard"', "no fix before the owner's OK"]) expect(text).toContain(part);
   });
 });

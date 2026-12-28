@@ -20,8 +20,10 @@ const yesterday = () => {
 
 // The owner (2026-12-15): "search in history has given the result but cannot access to that session". Every hit opens
 // its session: onPick reads one older than the list by its id; false = the session is not synced, said on the hit.
-export function LocalSearch({ onPick }: { onPick: (id: string) => Promise<boolean> }) {
-  const [q, setQ] = useState("");
+// q, onQ: the sessions filter holds the text, so a field word typed here becomes one of its picks (ListFilter.tsx).
+export function LocalSearch({ onPick, q: held, onQ }: { onPick: (id: string) => Promise<boolean>; q?: string; onQ?: (q: string) => void }) {
+  const [own, setOwn] = useState("");
+  const q = held ?? own, setQ = onQ ?? setOwn;
   const [hits, setHits] = useState<Hit[] | string | null>(null);
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -75,7 +77,7 @@ export function DigestView() {
   const load = (d: string) =>
     bridgePostEach<Digest>("/text", { digest: d }).then(setAll, (e) => setAll(String((e as Error).message ?? e)));
   return (
-    <Section id="sessions.digest" title="Daily digest" extra="one per box, written there by a local model" open={false}>
+    <Section id="sessions.digest" title="Daily digest" extra={<span className="guide">one per box, written there by a local model</span>} open={false}>
       <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />{" "}
       <button onClick={() => load(day)}>Show</button>
       {typeof all === "string" && <p className="bad small">{all}</p>}

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Popup } from "./Popup";
 import { runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
-  usePlanVersions, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Run } from "./data";
+  usePlanVersions, useRunById, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Project, type Run, type UiApp } from "./data";
 import { PlanSetupHints, RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
 import { planPrompt } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
@@ -18,6 +18,10 @@ import { pickOf } from "./PlanParts";
 import { phaseName, phaseOf } from "./phases";
 import { announce } from "./announce";
 import type { Tower } from "./office3d/model";
+import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList, type Asked } from "./reportLeader";
+import { appState, checkPrompt } from "./ProjectApps";
+import { InboxView } from "./Inbox";
+import { RunAgents } from "./RunAgents";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -46,7 +50,7 @@ const runTitle = (r: Run, plans: Plan[], names: Map<string, string>) => {
   return (r.sessionId && names.get(r.sessionId)) || (r.ownerText || r.prompt || "Session").split(/\s+/).slice(0, 8).join(" ");
 };
 
-export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | null;
+export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | { kind: "ask" } | { kind: "uxask" } | { kind: "report"; project: string } | null;
 
 /** The order dock: + Session, + Plan, the live counts, Now; "–" folds it to one chip of counts. */
 export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits }: { live: number; held: number; waits: number; failed: number; panel: Panel;
@@ -197,6 +201,128 @@ export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: To
     </Popup>
   );
 }
+
+/** The ask box of the Report leader, in the mothership's hall (the owner, 2026-12-24: "the leader will be the main interact
+ * agent which user can ask this leader to get the report from other projects"; 2026-12-25: "build the ask box"). One ask
+ * starts one free session that reads the projects' records, read-only, and posts its report as a result card; the asks
+ * sent from this browser stand under the box, each with its state and its answer. The same look and fields as Start. */
+export function AskSheet({ items, onClose, onOpenItem, onOpenSession }: { items: InboxItem[]; onClose: () => void; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
+  const { t, setRaw, bridges } = useRunTarget("", true);
+  const [text, setText] = useDraft("ask.report");
+  const [change, setChange] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
+  const [asked, setAsked] = useState<Asked[]>(askedList);
+  const folders = t.bridge?.folders ?? [];
+  const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path || "";
+  // fixed: the one-press status report (the owner, 2026-12-25: "box and report dialog to report the status or ask the leader to report")
+  const go = async (fixed?: string) => {
+    if (t.why) return setError(t.why);
+    if (!(fixed ?? text).trim()) return setError("Write what you want to know first.");
+    if (!path) return setError(`No work folder on ${t.box}. Add one in its bridge settings.`);
+    setBusy(true);
+    try {
+      const q = (fixed ?? text).trim(), id = await startRun(t.box, path, leaderPrompt(q), { model: t.model, effort: t.effort }, true, false, { ownerText: q });
+      setAsked(askedAdd({ id, q, at: new Date().toISOString() })); announce("Asked the Report leader"); if (!fixed) setText("");
+    } catch (e) { setError(err(e)); }
+    setBusy(false);
+  };
+  return (
+    <Popup className="oo-panel oo-start oo-ask" label="Ask the Report leader" focus={false} onClose={onClose}>
+      <h3>Ask the Report leader <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
+      <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
+        <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
+      {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly="the leader is a Claude session" compact />
+        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
+          {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
+          {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
+        </select></div>}
+      <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`What do you want to know from your projects? (${sendKeyHint()})`}
+        onKeyDown={onSendKey(() => go(), busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
+      {error && <p className="oo-bad">{error}</p>}
+      <div className="oo-field oo-end"><em className="guide">One run reads the projects' records, read-only; the report comes as a card</em>
+        <span className="oo-acts"><button className="oo-b oo-go2" disabled={busy} title={STATUS_ASK} onClick={() => go(STATUS_ASK)}>Status report</button>
+          <button className="oo-b oo-go" disabled={busy} onClick={() => go()}>{busy ? "Asking" : "Ask ⏎"}</button></span></div>
+      {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
+      {asked.slice(0, 5).map((a) => <AskRow key={a.id} a={a} items={items} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />)}
+    </Popup>
+  );
+}
+/** The ask box of the UI/UX leader, in the gate hall of the UI/UX Hall tower (the owner, 2026-12-25: "I want 'check <app>'
+ * from her, like the Report leader's Ask"). Every app with a UI is a row with its state and a Check button; one press
+ * starts one run of the ui-ux checker inside the app's project (the same run as Check on the Projects page), which
+ * writes its measure on the app's row. The checks asked from this browser stand under the list, each with its state. */
+export function UxAskSheet({ projects, items, onClose, onOpenItem, onOpenSession }: { projects: Project[]; items: InboxItem[]; onClose: () => void; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
+  const { t, setRaw, bridges } = useRunTarget("", true);
+  const [change, setChange] = useState(false), [busy, setBusy] = useState(""), [error, setError] = useState(""), [folder, setFolder] = useState("");
+  const [asked, setAsked] = useState<Asked[]>(uxAskedList);
+  const folders = t.bridge?.folders ?? [];
+  const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path || "";
+  const rows = projects.flatMap((p) => (p.apps ?? []).map((a) => ({ p, a })));
+  const go = async (p: Project, a: UiApp) => {
+    if (t.why) return setError(t.why);
+    if (!path) return setError(`No work folder on ${t.box}. Add one in its bridge settings.`);
+    setBusy(p.id + ":" + a.name); setError("");
+    try {
+      const q = `check ${a.name}`, id = await startRun(t.box, path, checkPrompt(p, a), { model: t.model, effort: t.effort }, true, false, { project: p.id, ownerText: q });
+      setAsked(uxAskedAdd({ id, q: `${q} · ${p.name}`, at: new Date().toISOString() })); announce(`Asked the UI/UX leader to check ${a.name}`);
+    } catch (e) { setError(err(e)); }
+    setBusy("");
+  };
+  return (
+    <Popup className="oo-panel oo-start oo-ask oo-uxask" label="Ask the UI/UX leader" focus={false} onClose={onClose}>
+      <h3>Ask the UI/UX leader <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
+      <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
+        <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
+      {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly="the checker is a Claude session" compact />
+        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
+          {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
+          {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
+        </select></div>}
+      <p className="oo-sub oo-uxsub">Apps with UI · {rows.length}</p>
+      {!rows.length && <p className="oo-sub oo-uxsub">No apps yet. Mark a project's apps on the Projects page, fold "Apps with UI".</p>}
+      {rows.map(({ p, a }) => { const [txt, cls] = appState(a); return (
+        <div className="oo-row" key={p.id + ":" + a.name} data-uxapp={a.name}>
+          <div><span className={"oo-ph " + (cls === "ux-fail" ? "failed" : cls === "ux-clear" ? "live" : "held")}>{txt}</span><b>{a.name}</b><br /><em>{p.name}</em></div>
+          <div className="oo-acts">{a.kind === "build" ? <em>a build has no measure yet</em>
+            : <button className="oo-b oo-go" disabled={!!busy} title={`Start one check of ${a.name} inside ${p.name}`} onClick={() => go(p, a)}>{busy === p.id + ":" + a.name ? "Asking" : "Check"}</button>}</div>
+        </div>); })}
+      {error && <p className="oo-bad">{error}</p>}
+      <div className="oo-field oo-end"><em className="guide">One run checks the app inside its project; the measure lands on the app's row</em></div>
+      {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
+      {asked.slice(0, 5).map((a) => <AskRow key={a.id} a={a} items={items} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />)}
+    </Popup>
+  );
+}
+/** One ask: its run read by id (however old), its state now, and the leader's result card when it is there. The card's
+ * whole body opens inside the leader's panel with Approve, Reject, the note and Open in Inbox at its end, open by itself
+ * while it waits for review (the owner, 2026-12-27, on the Office review body: "apply the report and the check so that
+ * each avatar can have their panel to show the details and push it"). */
+function AskRow({ a, items, onOpenItem, onOpenSession }: { a: Asked; items: InboxItem[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
+  const r = useRunById(a.id), sid = r?.sessionId;
+  const card = sid ? items.filter((x) => x.kind === "result" && x.sessionId === sid && (x.createdAt ?? "") >= a.at.slice(0, 19)).sort((x, y) => (y.createdAt ?? "").localeCompare(x.createdAt ?? ""))[0] : undefined;
+  const live = !!r && LIVE.has(r.status), bad = !!r && (r.status === "failed" || r.status === "lost" || r.status === "stopped" || r.status === "cancelled");
+  const state = card ? "answered" : r === undefined ? "reading" : !r ? "sent" : live ? (r.status === "paused" || r.status === "waiting" ? r.status : "at work") : bad ? r.status : "no report";
+  const more = card ? card.title : r === undefined ? "" : !r ? "the bridge has not taken it yet" : live ? r.headline?.now ?? "" : bad ? r.error ?? "" : "the run ended with no result card";
+  const waiting = !!card && card.status === "open";
+  const [shut, setShut] = useState<boolean | null>(null), open = !!card && (shut === null ? !waiting : shut) === false;
+  return (<>
+    <div className="oo-row" data-ask={a.id} data-state={state}>
+      <div><span className={"oo-ph " + (card ? "live" : bad ? "failed" : live ? "build" : "held")}>{state}</span><b>{a.q}</b>
+        <br /><em>{agoShort(a.at)}{more ? ` · ${more}` : ""}</em></div>
+      <div className="oo-acts">
+        {card ? <button className={"oo-b " + (open ? "oo-st" : "oo-go")} aria-expanded={open} data-act="details" onClick={() => setShut(open)}>{open ? "Hide details" : "Details"}</button>
+          : sid && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(sid)}>Open</button> : null}
+        {live && r && <StopRun run={r} />}
+      </div>
+    </div>
+    {/* the agents the leader's run sent (reporters, subagents), the rows of the run view (the owner, 2026-12-27: "I doubt
+        leader in office view won't have it too", his pick "A. All 4 parts") */}
+    {r && <div className="oo-agents"><RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={live} id="leader.agents" title="Agents it sent"
+      owner={{ machine: r.machine, sessionId: r.noSession ? undefined : r.sessionId, cwd: r.cwd ?? r.folder ?? "" }} /></div>}
+    {card && open && <div className="ow-panel oo-askcard" data-askcard={card.id}>
+      <InboxView item={card} items={items} office={{ onOpen: onOpenItem ? () => onOpenItem(card.id) : undefined }} /></div>}
+  </>);
+}
+const agoShort = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? "now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 /** The floor's run strip: the plan's phase and steps, Run the next step, Run all, Rerun failed, Stop; a live line. "–" folds it. */
 export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolean }) {

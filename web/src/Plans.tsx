@@ -27,7 +27,7 @@ import { Md } from "./Markdown";
 import { PlanGraphs } from "./PlanRadial";
 import { chosenLine } from "./planTree";
 import { Section } from "./Section";
-import { dt } from "./fmt";
+import { cutAt, dt, dts } from "./fmt";
 import { useSettings } from "./prefs";
 import { usePhone } from "./phone";
 
@@ -70,7 +70,7 @@ export function PlanList({ plans, items, picked, onPick, loading }: { plans: Pla
       {/* T2 (the owner, 2026-12-12: "All five"): while the list is still read, say so; "No plans yet" only when it is empty */}
       {plans.length === 0 && (loading
         ? <li className="muted row" aria-busy="true">Loading plans</li>
-        : <li className="muted row">No plans in this view. Start a plan to see its questions and versions here.</li>)}
+        : <li className="muted row">No plans in this view.<span className="guide"> Start a plan to see its questions and versions here.</span></li>)}
     </ul>
   );
 }
@@ -98,7 +98,25 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
   const order = lastOrder(plan, runs);
   const fail = (e: unknown) => setError(String((e as { code?: string })?.code ?? e));
   const [w, setW] = useState<RunWith>({});
+  // the compare text is made from whole versions only: a slim one would give an empty difference. A press while older
+  // versions are still display rows is kept and runs by itself once they are whole (the owner, 2026-12-24: "Generate
+  // wait and run by itself")
+  const slim = !!versions?.some((v) => v.slim);
+  const [waiting, setWaiting] = useState<null | { ks: Kind[]; n: string; fs: Format[]; b: Base }>(null);
   const generate = (ks: Kind[], n: string, fs: Format[], b: Base) => {
+    if (slim) return Promise.resolve(setWaiting({ ks, n, fs, b }));
+    return run(ks, n, fs, b);
+  };
+  const kept = useRef(waiting);
+  kept.current = waiting;
+  useEffect(() => {
+    const q = kept.current;
+    if (!q || slim || !versions) return;
+    kept.current = null; // one send per press, also when the effect runs twice
+    setWaiting(null);
+    void run(q.ks, q.n, q.fs, q.b);
+  }, [waiting, slim]); // eslint-disable-line react-hooks/exhaustive-deps
+  const run = (ks: Kind[], n: string, fs: Format[], b: Base) => {
     const cb = compareBase(b, plan.current, versions);
     const text = generatePrompt(ks, n, generateFolder(plan), { formats: fs, current: plan.current, base: b, baseSays: cb.says, baseDiff: cb.diff });
     return sendGenerate(plan, ks, n, text, w, fs, b).then(() => (setC(null), sent())).catch(fail);
@@ -150,8 +168,8 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
       </div>
       <textarea rows={2} value={note} placeholder="What it is for (optional), e.g. the delete flow, phone width" onChange={(e) => setNote(e.target.value)} />
       <div className="chips">
-        <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh />{" "}
-        <button className="primary" disabled={going || kinds.length === 0} onClick={() => generate(kinds, note, formats, base)}>{going ? "Sent" : "Generate"}</button>
+        <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} />{" "}
+        <button className="primary" disabled={going || !!waiting || kinds.length === 0} onClick={() => generate(kinds, note, formats, base)}>{going ? "Sent" : waiting ? "Waiting" : "Generate"}</button>
         <button className="chip" disabled={!order} onClick={() => order && setC(checkGenerate(plan, order, items))}>Check</button>
       </div>
       {c && (
@@ -187,7 +205,7 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
           })}
           <div className="chips">
             {c.missing.length > 0 ? (
-              <button className="primary" disabled={going} onClick={() => generate(c.missing, c.order.note, c.order.formats, c.order.base)}>{going ? "Sent" : "Make the missing"}</button>
+              <button className="primary" disabled={going || !!waiting} onClick={() => generate(c.missing, c.order.note, c.order.formats, c.order.base)}>{going ? "Sent" : waiting ? "Waiting" : "Make the missing"}</button>
             ) : (
               <button className="chip" disabled={going} onClick={() => sendPlanCheck(plan, resumePrompt).catch(fail)}>{going ? "Sent" : "Resume the plan"}</button>
             )}
@@ -197,10 +215,11 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
               </button>
             )}
           </div>
-          {open.length > 0 && <p className="muted small">Tick the files to keep, then Approve. Ticked files go to the plan's Generated section (from tmp/ they move up). Unticked files in tmp/ are removed with it; unticked files outside tmp/ stay where they are, not approved.</p>}
+          {open.length > 0 && <p className="muted small guide">Tick the files to keep, then Approve. Ticked files go to the plan's Generated section (from tmp/ they move up). Unticked files in tmp/ are removed with it; unticked files outside tmp/ stay where they are, not approved.</p>}
         </>
       )}
       {approved.length > 0 && <p className="muted small">{approved.length} approved file(s): see the plan's Generated section.</p>}
+      {waiting && <p className="muted small" aria-busy="true" data-generate-waiting>Loading the older versions. Generate runs by itself when they are here.</p>}
       {error && <p className="bad small">{error}</p>}
     </Section>
   );
@@ -238,7 +257,7 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
         <b className="small">Status</b>
         <button className={!closed ? "chip on" : "chip"} disabled={!closed} onClick={() => setPlanStatus(plan.id, "open").catch(fail)}>Open</button>
         <button className={closed ? "chip on" : "chip"} disabled={closed} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
-        <span className="small muted">a label only: nothing on the plan stops</span>
+        <span className="small muted guide">a label only: nothing on the plan stops</span>
       </div>
       <div className="chips">
         <b className="small">Phase</b>
@@ -396,7 +415,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
   plan: Plan; items: InboxItem[]; session?: Session; runs?: Run[]; runsRead?: boolean; itemsRead?: boolean; onOpenItem: (id: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
-  const versions = usePlanVersions(plan.id);
+  const versions = usePlanVersions(plan.id, [plan.current, plan.chosen]); // display rows first, the whole current version with them
   const source = useSource();
   // Settings tab, Phone: "Plan graph Off" draws no graph on a phone; plans open as the plan or the list there
   const [settings] = useSettings();
@@ -431,7 +450,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
         <h1 className="plan-name">{plan.title}</h1>
         <PhaseChip plan={plan} runs={runs} versions={versions} />
         <span className={isClosed(plan) ? "pill closed" : "pill open"}>{isClosed(plan) ? "Closed" : "Open"}</span>
-        <span className="small muted">v{plan.current} · updated {when(plan.updatedAt)}</span>
+        <span className="small muted" title={`updated ${when(plan.updatedAt)}`}>v{plan.current} · {dts(plan.updatedAt)}</span>
         <MoreMenu path={`plans/${plan.id}`} items={[
           { label: "Rename", onClick: () => setRenaming(true) },
           { label: "Copy link", onClick: () => void navigator.clipboard?.writeText(window.location.origin + planLink(plan.id)).catch(() => undefined) },
@@ -440,7 +459,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       </div>
       {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}
       <p className="meta small">
-        {plan.workType} · from session: {session?.title ?? plan.sessionId}
+        {plan.workType} · <span title={session?.title ?? plan.sessionId}>from session: {cutAt(session?.title ?? plan.sessionId, 44)}</span>
         {isClosed(plan) && plan.closeNote && <><br />closed: {plan.closeNote}</>}
         {plan.upgradedTo && <><br /><a href={`/?plan=${plan.upgradedTo}`}>Open the plan in the latest format</a></>}
       </p>
@@ -455,7 +474,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       {versions === null && <PlanReading what={["versions"]} stuck={source.stuck} />}
       {versions && <PartsView plan={plan} versions={versions} items={items} runs={runs} runsRead={runsRead} itemsRead={itemsRead} onOpenItem={onOpenItem}
         tab={tab} generate={<GenerateBox plan={plan} items={items} runs={runs} versions={versions} />} held={<HeldSection items={asked} />}
-        graph={noGraph ? null : <Section id="plan.graph" title="Graph view" extra="versions and choices" open={false}><PlanGraphs key={plan.id} plan={plan} versions={versions} items={items} /></Section>} />}
+        graph={noGraph ? null : <Section id="plan.graph" title="Graph view" extra="versions and choices" open={false}>{versions.some((x) => x.slim) ? <p className="muted" aria-busy="true" data-older-reading>Loading the older versions</p> : <PlanGraphs key={plan.id} plan={plan} versions={versions} items={items} />}</Section>} />}
     </article>
   );
   return (
@@ -502,7 +521,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       })()}
       {versions === null && <PlanReading what={["versions"]} stuck={source.stuck} />}
       {versions && view === "parts" && <PartsView plan={plan} versions={versions} items={items} runs={runs} runsRead={runsRead} itemsRead={itemsRead} onOpenItem={onOpenItem} />}
-      {versions && view === "graph" && <PlanGraphs key={plan.id} plan={plan} versions={versions} items={items} />}
+      {versions && view === "graph" && (versions.some((x) => x.slim) ? <p className="muted" aria-busy="true" data-older-reading>Loading the older versions</p> : <PlanGraphs key={plan.id} plan={plan} versions={versions} items={items} />)}
       {view === "list" && rounds.map((n) => {
         const v = versions?.find((x) => x.n === n);
         const qs = asked.filter((i) => (i.round ?? 0) === n);
@@ -516,7 +535,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
                 {versions && !(chosenLine(plan, versions).has(v.n) && v.n === (plan.chosen ?? plan.current)) && (
                   <div className="actions"><button data-choose={v.n} onClick={() => chooseVersion(plan.id, v.n)}>Choose this branch</button></div>
                 )}
-                <Md text={v.text} cwd={plan.cwd} />
+                {v.slim ? <p className="muted" aria-busy="true" data-version-reading={v.n}>Loading v{v.n}</p> : <Md text={v.text} cwd={plan.cwd} />}
               </Section>
             )}
             {qs.length > 0 && (

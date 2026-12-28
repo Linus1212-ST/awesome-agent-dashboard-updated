@@ -23,9 +23,9 @@ describe("browser settings", () => {
     expect(s.accent).toBe("");
     expect(normalize({ accent: "#12abEF" }).accent).toBe("#12abEF");
   });
-  it("only Money, Rates and Storage can hide, and a hidden start tab falls back to Inbox", () => {
-    const s = normalize({ hiddenTabs: ["money", "inbox", "plans"], startTab: "money" });
-    expect(s.hiddenTabs).toEqual(["money"]);
+  it("only Storage can hide (Money and Rates left the page: a saved money tab is dropped), and a hidden start tab falls back to Inbox", () => {
+    const s = normalize({ hiddenTabs: ["storage", "money", "inbox", "plans"], startTab: "money" });
+    expect(s.hiddenTabs).toEqual(["storage"]);
     expect(s.startTab).toBe("inbox");
   });
   it("only changes are saved", () => {
@@ -36,7 +36,7 @@ describe("browser settings", () => {
 describe("the Office tab", () => {
   it("can be the tab this browser opens on, and cannot be hidden", () => {
     expect(normalize({ startTab: "office" }).startTab).toBe("office");
-    expect(normalize({ startTab: "home" }).startTab).toBe("home"); // Q12 (the owner, 2026-12-15: "yes"): Home can be the start tab
+    expect(normalize({ startTab: "home" }).startTab).toBe(normalize({}).startTab); // Home left with the Personal view (2026-12-26): a saved "home" falls back
     expect(normalize({ hiddenTabs: ["office"] }).hiddenTabs).toEqual([]);
   });
 });

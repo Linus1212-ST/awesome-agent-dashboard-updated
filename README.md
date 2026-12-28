@@ -41,7 +41,7 @@ from the page, your phone or a desktop avatar.
 - **Runs and Sessions**: start, continue and stop your own Claude Code on any of your boxes.
 - **Office**: all work as a town (or a galaxy): a house per project, a floor per plan, a red ! where you are needed; start and stop work from its dock.
 - **Files**: open a run's files and pictures straight from your PC.
-- **Money and Rates**: VND, USD, EUR and gold, valued at rates you sync with one button.
+- **Money and Rates** moved out to the personal tools site (repo `hpdkhoa/personal-tools`).
 
 ## Keyboard first
 
@@ -64,7 +64,7 @@ Every key and code: **[docs/GUIDE.md](docs/GUIDE.md#keyboard-and-the-ctrl--space
 
 <img align="right" src="docs/img/hayaku-menu.png" alt="hayaku: the ring of 7 buttons and the MENU box" width="360">
 
-An always-on-top badge with a ring: status, rates, SEND, NEED, CONFIG, ALARM and MENU.
+An always-on-top badge with a ring: status, SEND, NEED, CONFIG, ALARM and MENU.
 
 - Windows: `cd avatar && cargo build --release`, then `avatar\install-startup.ps1`.
 - WSL: `bash avatar/install-hayaku-wsl.sh` (also `check`, `start`, `update`).

@@ -3,23 +3,32 @@
 // ends) over today, 7 days or 14 days. Search and filters on top, every section folds with its count, each chart shows
 // its points, its legend and its stats, runs newest first, 10 at a time. The numbers stay inside the dashboard.
 import { useMemo, useState } from "react";
+import { ListFilter, typedInto, useListFilter } from "./ListFilter";
+import { hitsOf, wordsOf } from "./filter";
+import { reportFields } from "./filterFields";
+import { useEndLoad } from "./endLoad";
 import { useAllPlans, useProjectSettings, useProjects } from "./data";
 import { useReport } from "./reportData";
-import { nf } from "./fmt";
+import { cutAt, nf } from "./fmt";
 import { Section } from "./Section";
 import { find, groupBy, inDays, money, secs, telRows, tok, totals, whenOf, type Group, type TelRow } from "./telemetry";
 
 const RANGES = [[1, "Today"], [7, "7 days"], [14, "14 days"]] as const;
-const CLIP = 90;
+const CLIP = 56; // one line, cut at a word the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown"
 const head = (title: string, n: number) => <>{title} <span className="count">{nf(n)}</span></>;
 const tone = (s: string) => (s === "done" ? "rep-ok" : s === "stopped" ? "rep-warn" : "rep-bad");
 
+// the end row of the runs table: a button that also loads the next 10 when a scroll brings it on screen (endLoad.ts)
+function LoadRuns({ left, shown, more }: { left: number; shown: number; more: () => void }) {
+  const end = useEndLoad<HTMLButtonElement>(more, true, shown);
+  return <button ref={end} type="button" className="rep-load" onClick={more}>Load 10 more ({nf(left)} left)</button>;
+}
 // a long task shows its first words and a Show more button that opens the rest (W2: no cut text)
 function Task({ text, more }: { text: string; more?: boolean }) {
   const [open, setOpen] = useState(false);
   const rest = more ? <span className="muted"> (the whole text is on the Runs tab)</span> : null;
   if (text.length <= CLIP + 6 || open) return <>{text}{rest}</>;
-  return <>{text.slice(0, CLIP)} <button type="button" className="rep-more-text" onClick={() => setOpen(true)}>Show more</button></>;
+  return <>{cutAt(text, CLIP)} <button type="button" className="rep-more-text" onClick={() => setOpen(true)}>Show more</button></>;
 }
 
 type Pt = { x: string; y: number; tip: string; bad?: boolean };
@@ -64,6 +73,7 @@ function GroupTable({ rows, name, short }: { rows: Group[]; name: string; short?
   </>);
 }
 
+const reportText = (r: { title: string; id: string; project: string; model: string }) => `${r.title} ${r.id} ${r.project} ${r.model}`;
 export function ReportView() {
   const { runs, error } = useReport(true, 14);
   const plans = useAllPlans();
@@ -71,9 +81,10 @@ export function ReportView() {
   const settings = useProjectSettings();
   const [range, setRange] = useState<number>(7);
   const [q, setQ] = useState("");
-  const [project, setProject] = useState("");
-  const [model, setModel] = useState("");
-  const [status, setStatus] = useState("");
+  // the list filter (the owner, 2026-12-28; it takes the place of the three one-value selects): many projects, models,
+  // states, days and costs at once
+  const lf = useListFilter("report");
+  const fields = useMemo(reportFields, []);
   const [shown, setShown] = useState(10);
   const narrow = typeof window !== "undefined" && window.innerWidth < 700;
 
@@ -90,24 +101,21 @@ export function ReportView() {
   if (error && !runs) return <section className="card" data-report data-report-error><h1>Report</h1><p className="rep-bad">{error}</p></section>;
   if (!all) return <section className="card" data-report>Loading the runs of the last 14 days</section>;
 
-  const rows = find(inDays(all, range), { q, project, model, status });
+  const ranged = inDays(all, range);
+  const rows = find(hitsOf(ranged, fields, lf.picks), { q: wordsOf(q, fields).join(" ") });
   const t = totals(rows);
   const days = groupBy(rows, "day"), byProject = groupBy(rows, "project"), byModel = groupBy(rows, "model");
   const outs = days.map((d) => d.out);
   const timed = rows.filter((r) => r.reply != null).reverse();
   const page = rows.slice(0, shown);
-  const uniq = (k: "project" | "model" | "status") => [...new Set(all.map((r) => r[k]))].sort();
-  const pick = (set: (v: string) => void) => (e: { target: { value: string } }) => { set(e.target.value); setShown(10); };
 
   return (
     <section data-report className="report">
       <h1>Report</h1>
       <div className="rep-bar">
-        <input value={q} onChange={pick(setQ)} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
-        <select value={project} onChange={pick(setProject)} aria-label="Project"><option value="">every project</option>{uniq("project").map((x) => <option key={x}>{x}</option>)}</select>
-        <select value={model} onChange={pick(setModel)} aria-label="Model"><option value="">every model</option>{uniq("model").map((x) => <option key={x}>{x}</option>)}</select>
-        <select value={status} onChange={pick(setStatus)} aria-label="State"><option value="">every state</option>{uniq("status").map((x) => <option key={x}>{x}</option>)}</select>
+        <input value={q} onChange={(e) => { setQ(typedInto(lf, fields, ranged)(e.target.value)); setShown(10); }} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
       </div>
+      <ListFilter f={lf} fields={fields} rows={ranged} what="runs" q={q} onQ={setQ} text={reportText} />
       <div className="rep-bar">
         {RANGES.map(([d, name]) => <button key={d} type="button" className={"pill" + (range === d ? " on" : "")} aria-pressed={range === d} onClick={() => { setRange(d); setShown(10); }}>{name}</button>)}
       </div>
@@ -115,13 +123,13 @@ export function ReportView() {
       <Section id="report.totals" title={head("Totals: runs", t.runs)}>
         <div className="rep-stats">
           <div><b>{nf(t.runs)}</b><span>Runs</span><span>{t.bad} failed or lost · {t.noTel} with no numbers</span></div>
-          <div><b>{tok(t.out)}</b><span>Tokens out</span><span>what the model wrote</span></div>
-          <div><b>{tok(t.inNew)}</b><span>Tokens in, new</span><span>fresh input + cache written</span></div>
-          <div><b>{tok(t.cached)}</b><span>Tokens in, cached</span><span>read again from the cache</span></div>
+          <div><b>{tok(t.out)}</b><span>Tokens out</span></div>
+          <div><b>{tok(t.inNew)}</b><span>Tokens in, new</span></div>
+          <div><b>{tok(t.cached)}</b><span>Tokens in, cached</span></div>
           <div><b>{tok(t.tools)}</b><span>Tool calls</span><span>{tok(t.calls)} model calls</span></div>
           <div className={t.replyN ? "" : "none"}><b>{t.replyN ? secs(t.reply) : "no data yet"}</b><span>First reply</span><span>{t.replyN ? `middle run · slow 1 in 10: ${secs(t.replySlow)}` : "the first whole reply message of a run"}</span></div>
           <div className={t.chunkN ? "" : "none"}><b>{t.chunkN ? secs(t.chunk) : "no data yet"}</b><span>First chunk</span><span>{t.chunkN ? `middle of ${nf(t.chunkN)} runs · slow 1 in 10: ${secs(t.chunkSlow)}` : "measured on runs after the bridge restart; older runs cannot be filled"}</span></div>
-          <div><b>{money(t.cost)}</b><span>Cost</span><span>list price</span></div>
+          <div><b>{money(t.cost)}</b><span>Cost</span></div>
         </div>
       </Section>
 
@@ -161,7 +169,7 @@ export function ReportView() {
         </table>
         <div className="rep-cards">{page.map((r) => <RunCard key={r.id} r={r} />)}</div>
         {rows.length > shown
-          ? <button type="button" className="rep-load" onClick={() => setShown((n) => n + 10)}>Load 10 more ({nf(rows.length - shown)} left)</button>
+          ? <LoadRuns left={rows.length - shown} shown={shown} more={() => setShown((n) => n + 10)} />
           : <div className="muted small">no older run in this range</div>}
       </Section>
     </section>

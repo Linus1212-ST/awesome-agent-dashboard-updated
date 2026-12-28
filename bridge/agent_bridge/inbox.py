@@ -42,7 +42,7 @@ from datetime import datetime, timedelta, timezone
 
 from .aggregate import work_type_of
 from .boardrules import check_board
-from . import ledger, orders, pendingfiles, personal
+from . import ledger, orders, pendingfiles
 from .redact import mask, redact
 from .restate import clean_restate
 from .filelinks import refuse_dead_links
@@ -1115,7 +1115,7 @@ class Inbox:
         # the page's New plan picks the project (plan 54825b10 s4): the start command carries it; the session's own
         # project argument wins, a project that is gone since falls back to the default
         if not project:
-            picked = str((self.running_command() or {}).get("project") or "")
+            picked = str((self.running_command() or {}).get("project") or "") or projects.session_project(self.store, self.session_id)
             project = picked if picked and projects.get(self.store, picked) else ""
         if project and not projects.get(self.store, project):
             names = ", ".join(p["id"] for p in projects.all_projects(self.store)) or "none"
@@ -1565,8 +1565,6 @@ class Inbox:
             "status": "open",
             "createdAt": created,
             "answer": None,
-            # s5: an item of a personal session is personal (personal.py), so the Personal view counts it as needing you
-            **({"personal": True} if self.session_id and personal.is_on(self.store, self.session_id) else {}),
             **extra,
         }}
         if kind == "question":  # the field lead's level: this question is the owner's to decide; event sourced (orders.py)
@@ -2646,6 +2644,27 @@ def server(slog=None):
         return f"Saved {rid}."
 
     @mcp.tool()
+    async def ux_app_result(app: str, walls: int, taps: int = -1, note: str = "", by: str = "") -> str:
+        """UI/UX Hall: write a check's measure on an app's row of this run's project (the Projects page, fold "Apps
+        with UI"). app: the app's name as listed there. walls: the count of wall fails from uxlab over every page and
+        both sizes (0 = clear). taps: tap targets under 24 px (leave out when not measured). note: one short line, the
+        worst fail first. by: the count of fails per wall, as "W1=1 W2=2 W3=3" (W1 contrast, W2 cut text, W3 font size,
+        W4 fits 390 px): the gate hall stands the app at the gate of its worst wall. Only a run that works inside a
+        project writes, and only on that project's apps."""
+        from . import projects
+        c = inbox.running_command() or {}
+        pid = str(c.get("project") or "") or (projects.of_plan(store, str(c.get("planId"))) if c.get("planId") else "") \
+            or projects.session_project(store, inbox.session_id)
+        if not pid or not projects.get(store, pid):
+            return "Not written: this run works inside no project. A check is started from the app's row on the Projects page."
+        try:
+            per = dict(x.split("=", 1) for x in by.replace(",", " ").split()) if by.strip() else None
+            row = await asyncio.to_thread(lambda: projects.app_result(store, pid, app, walls, taps, note, per))
+        except ValueError as e:
+            return f"Not written: {e}"
+        return f"Written on {pid} / {row['name']}: {row['walls']} wall fails" + (f", {row['taps']} small tap targets" if "taps" in row else "") + "."
+
+    @mcp.tool()
     async def record_query(about: str = "", type: str = "", id: str = "", status: str = "", k: int = 10, project: str = "") -> str:
         """Find records: about (words or a question; ranked by meaning and words, Ollama on the PC), type (dec, att,
         les, rule, find), status (att: open, accepted, rejected). id: one record whole, with its versions and links.
@@ -2669,12 +2688,50 @@ def server(slog=None):
         return json.dumps({"how": got["how"], "results": rows}, ensure_ascii=False)
 
     @mcp.tool()
-    async def record_edit(id: str, text: str = "", words: str = "", note: str = "", outcome: str = "", why: str = "") -> str:
+    async def project_report(project: str = "", question: str = "", id: str = "", wait_minutes: float = 10) -> str:
+        """Only for a free session (no plan, no project), such as the Report leader: send one reporter into one
+        project and get its report back. project: the project's id from the project map; question: what the owner
+        wants to know (empty: its latest work and what is open). The reporter is a fresh read-only session inside that
+        project: it reads the project's records, plans and newest commits and answers; it changes nothing.
+        One reporter at a time: a second call is refused while one is going. The call waits up to wait_minutes for
+        the report; when it is still going, call again with id=<the reporter's id> to keep waiting. Report project
+        by project, one after another."""
+        from . import projects
+        from .config import data_dir
+
+        cid = id.strip()
+        if not cid:
+            try:
+                cid = await asyncio.to_thread(projects.start_report, store, inbox.session_id, inbox.running_command(),
+                                              inbox.machine, inbox.cwd, project.strip(), question)
+            except ValueError as e:
+                return str(e)
+        end = time.time() + max(0.2, min(wait_minutes, MAX_WAIT_MINUTES)) * 60
+        while True:
+            state, text = await asyncio.to_thread(projects.report_state, store, cid, data_dir() / "runs")
+            if state != "going":
+                return text if state != "done" else f"Report of reporter {cid}:\n{text}"
+            if time.time() >= end:
+                return text + f"\nStill going: call project_report(id=\"{cid}\") to keep waiting."
+            await asyncio.sleep(3)
+
+    @mcp.tool()
+    async def record_edit(id: str, text: str = "", words: str = "", note: str = "", outcome: str = "", why: str = "",
+                          important: str = "") -> str:
         """A new version of a record, v(n+1); the old versions stay. A rule or a decision needs the owner's exact words
-        for this version (words). An attempt's outcome: open, accepted or rejected, with why."""
+        for this version (words). An attempt's outcome: open, accepted or rejected, with why.
+        important: "yes" or "no" sets or takes off the important mark (every run of the project gets its important
+        records first); only with the owner's exact words that approve it for this record (words); with it alone no
+        new version is made."""
         try:
             if not await asyncio.to_thread(lambda: scoped().visible(records.get(id))):
                 return f"No record {id} in this project."
+            if important:
+                if important not in ("yes", "no"):
+                    return 'important is "yes" or "no"'
+                await asyncio.to_thread(records.mark, id, important == "yes", words)
+                if not (text or note or outcome):
+                    return f"Saved {id}: important {important}."
             n = await asyncio.to_thread(records.edit, id, text, words, note, outcome, why)
         except ValueError as e:
             return str(e)

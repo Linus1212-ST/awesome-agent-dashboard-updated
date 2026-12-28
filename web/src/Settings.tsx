@@ -1,6 +1,7 @@
 // The Settings tab (the owner's picks, 2026-11-14: "use rem. open own settings tab."). Everything here is saved in this
 // browser only (prefs.ts); another browser or the phone keeps its own. A change repaints the page once and reads no
-// data. Shared settings (approvals, model, push, boxes) stay where they are, because the bridge reads them.
+// data. The owner (2026-12-26): "the run setting need to move to setting page": the settings of a run (approvals, auto
+// delete, fresh over, stuck call, each bridge's picks) are the group "Runs" here; they stay saved where the bridge reads them.
 import { Section } from "./Section";
 import { useRef, useState, type ReactNode } from "react";
 import { AvatarPacks } from "./AvatarPacks";
@@ -9,13 +10,14 @@ import { SHORTCUT_COUNT, ShortcutTable } from "./ShortcutMap";
 import { dt, nf } from "./fmt";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
 import { ProjectsAndJobs } from "./ProjectSettings";
+import { ModeSwitch } from "./RunSettings";
 
-// Q12 (the owner, 2026-12-15, "Let Settings make Home the start tab?": "yes"): Home is a start tab; it opens Personal
+// Home left with the Personal view (the owner, 2026-12-26: "B. Remove the Personal view")
 export const TAB_NAME: Record<TabId, string> = {
-  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", projects: "Projects", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
+  inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", projects: "Projects", records: "Records", office: "Office", storage: "Storage", settings: "Settings",
 };
 const GROUPS = [
-  ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-projects", "Projects and jobs"], ["set-time", "Time and numbers"],
+  ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-projects", "Projects and jobs"], ["set-runs", "Runs"], ["set-time", "Time and numbers"],
   ["set-phone", "Phone"], ["set-speed", "Speed"], ["set-keys", "Shortcuts"], ["set-reset", "Reset and files"], ["set-avatar", "hayaku avatar"], ["set-ux", "UX check"],
 ] as const;
 
@@ -24,7 +26,7 @@ type Set = (p: Partial<Settings>) => void;
 function Row({ what, why, children }: { what: string; why: string; children: ReactNode }) {
   return (
     <div className="set-row">
-      <div className="set-what"><b>{what}</b><span className="small muted">{why}</span></div>
+      <div className="set-what"><b>{what}</b><span className="small muted guide">{why}</span></div>
       <div className="set-ctl">{children}</div>
     </div>
   );
@@ -55,7 +57,7 @@ function Slide({ k, s, set, step, unit }: { k: keyof typeof LIMITS; s: Settings;
 export function SettingsSide({ onResetLayout }: { onResetLayout: () => void }) {
   return (
     <div className="pad">
-      <p className="small muted">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs: on the bridge, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
+      <p className="small muted guide">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs and Runs: shared, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
       <ul className="list">
         {GROUPS.map(([id, name]) => (
           <li key={id} className="row" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}>{name}</li>
@@ -95,7 +97,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
   return (
     <div>
       <h1>Settings</h1>
-      <p className="muted small">This browser only · {changed.length} changed from the default · a change shows at once.</p>
+      <p className="muted small">This browser only · {changed.length} changed from the default<span className="guide"> · a change shows at once.</span></p>
 
       <div className="set-group" id="set-text"><Section id="settings.text" title="Text">
         <Row what="Font" why="The page's text font">
@@ -165,11 +167,19 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Sections start" why="Open or folded, for sections this browser has not opened or folded yet">
           <Pick k="foldDefault" s={s} set={set} opts={[[false, "Open"], [true, "Folded"]]} />
         </Row>
+        <Row what="Guide texts" why="The lines that explain what a part is for and how to use it. States, errors, warnings and counts always show">
+          <Pick k="guides" s={s} set={set} opts={[[true, "Show"], [false, "Hide"]]} />
+        </Row>
       </Section></div>
 
       {/* plan 54825b10 s4 (the owner, 2026-12-16: "make 5$ as first cost cap, also show me where to config this setting") */}
-      <div className="set-group" id="set-projects"><Section id="settings.projects" title="Projects and jobs" extra="2 settings, saved on the bridge">
+      <div className="set-group" id="set-projects"><Section id="settings.projects" title="Projects and jobs" extra={<>2 settings<span className="guide">, saved on the bridge</span></>}>
         <ProjectsAndJobs />
+      </Section></div>
+
+      {/* the owner (2026-12-26): "the run setting need to move to setting page" (it was under the lists of the Runs tab) */}
+      <div className="set-group" id="set-runs"><Section id="settings.runs" title="Runs" extra={<span className="guide">for every run the dashboard sends, shared by every browser</span>}>
+        <ModeSwitch />
       </Section></div>
 
       <div className="set-group" id="set-time"><Section id="settings.time" title="Time and numbers">
@@ -200,7 +210,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Pictures" why="Ask the PC for a picture only when it scrolls into view">
           <Pick k="lazyImages" s={s} set={set} opts={[[false, "Load all"], [true, "When in view"]]} />
         </Row>
-        <p className="small muted">A hidden browser tab already asks the bridge nothing until it shows again. Hidden tabs load nothing.</p>
+        <p className="small muted guide">A hidden browser tab already asks the bridge nothing until it shows again. Hidden tabs load nothing.</p>
       </Section></div>
 
       {/* the shortcut map (the owner, 2026-12-15: "I want the shortcut mapping section, create it"; "List + remap") */}
