@@ -74,6 +74,7 @@ import { WaitingCards } from "./WaitingCards";
 import { usePhone } from "./phone";
 import { StorageSide, StorageView } from "./Storage";
 import { dt, nf, ago } from "./fmt";
+import { shortModel } from "./runTarget";
 import { BackToTop } from "./BackToTop";
 import { CoordinatorList } from "./Coordinator";
 import { pinnedFirst, usePins } from "./pins";
@@ -858,15 +859,15 @@ function SessionView({ s, runs, pinned, onPin }: { s: Session; runs: Run[]; pinn
   return (
     <article data-quote-session={s.id}>
       <h1 className="session-head"><span className="grow">{s.title}</span><PinButton on={pinned} onToggle={onPin} big /></h1>
-      <p className="meta">
-        {s.workType} · <BoxTag name={s.machine} /> · {s.cwd}
-        <br />
-        started {dt(s.startedAt)} · last {ago(s.lastAt)} · {s.prompts} prompts · {s.messages} replies ·{" "}
-        {s.subagents} subagents · {Object.keys(s.models).join(", ")}
+      {/* the short line; the folder, the start and the prompt count are the first line of the Last prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
+      <p className="meta" data-session-line>
+        <BoxTag name={s.machine} /> {s.workType} · last {ago(s.lastAt)} · {s.messages} replies
+        {s.subagents > 0 && <> · {s.subagents} {s.subagents === 1 ? "subagent" : "subagents"}</>} · {Object.keys(s.models).map(shortModel).join(", ")}
       </p>
       <MessageBox key={s.id} s={s} runs={runs} />
       <PlanFromSession s={s} runs={runs} />
-      <Section id="session.lastPrompt" title="Last prompt">
+      <Section id="session.lastPrompt" title="Last prompt" shut>
+        <p className="small muted" data-session-detail>{s.cwd} · started {dt(s.startedAt)} · {s.prompts} prompts · {s.subagents} subagents · {Object.keys(s.models).join(", ")}</p>
         <Md text={s.lastPrompt} cwd={s.cwd} />
       </Section>
       <Section id="session.lastReply" title="Last reply">

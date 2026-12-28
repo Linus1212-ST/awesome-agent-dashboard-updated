@@ -6,7 +6,7 @@ export { bridgePostEach, filesUrl } from "./bridge";
 import { Section } from "./Section";
 import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
-import { dt, nf } from "./fmt";
+import { dt, hm, nf } from "./fmt";
 import { getSettings } from "./prefs";
 import { LiveAgents, type PcLiveAgent } from "./RunAgents";
 
@@ -49,8 +49,11 @@ export type PcLive = { text: string; chars: number; cut: boolean; tools: number;
 export const LIVE_EVERY_MS = 2000;
 export const pcLive = (run: string) => bridgePostAny<PcLive>("/text", { live: run }).then((r) => r.answer);
 
+const LIVE_KEEP = 5;
 export function LiveText({ run, cwd }: { run: string; cwd: string }) {
   const [got, setGot] = useState<PcLive | string | null>(null);
+  // the list keeps its newest lines; one button shows the earlier ones (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+  const [all, setAll] = useState(false);
   useEffect(() => {
     let on = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +78,16 @@ export function LiveText({ run, cwd }: { run: string; cwd: string }) {
         live from the PC · {nf(got.chars)} chars · {got.tools} tool {got.tools === 1 ? "call" : "calls"}
         {got.cut ? " · the last 8,000 chars" : ""}
       </p>
-      {got.text ? <Md text={got.text} cwd={cwd} /> : <p className="muted small">thinking</p>}
+      {got.text ? (() => {
+        const lines = got.text.split("\n").filter((l) => l.trim());
+        if (all || lines.length <= LIVE_KEEP + 1) return <Md text={got.text} cwd={cwd} />;
+        return (
+          <>
+            <button type="button" className="chip" data-live-earlier onClick={() => setAll(true)}>Show {nf(lines.length - LIVE_KEEP)} earlier lines</button>
+            <Md text={lines.slice(-LIVE_KEEP).join("\n")} cwd={cwd} />
+          </>
+        );
+      })() : <p className="muted small">thinking</p>}
       <LiveAgents rows={got.agents} />
     </div>
   );
@@ -175,7 +187,7 @@ export function RunPictures({ run, since, cwd, live }: { run: string; since: str
         {got.pictures.map((p) => (
           <figure key={p.path} className="run-pic">
             <LocalImg src={p.path} alt={p.name} cwd={cwd} />
-            <figcaption className="small muted" title={p.path}>{p.name} · {size(p.size)} · {dt(p.at)}</figcaption>
+            <figcaption className="small muted" title={`${p.path} · ${size(p.size)} · ${dt(p.at)}`}>{p.name} · {hm(p.at)}</figcaption>
           </figure>
         ))}
       </div>

@@ -15,7 +15,7 @@ import { useCommand, useProjectSettings, type Plan, type Project } from "./data"
 import { useKept } from "./kept";
 import { useBridges } from "./runTarget";
 import { FREE_SECTION, defaultOf, deleteWhy, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
-import { ago, nf } from "./fmt";
+import { ago, cutAt, nf } from "./fmt";
 import { HALL, HallApps, ProjectApps, type AppCheck, type AppPress } from "./ProjectApps";
 
 export type ProjectsData = { projects: Project[] | null; plans: Plan[] | null };
@@ -214,13 +214,18 @@ function EverythingLine({ project }: { project: string }) {
   const other = all.filter(([k]) => !named.has(k));
   const otherN = other.reduce((a, [, n]) => a + n, 0);
   const main = KINDS.filter(([k]) => by[k]).map(([k, one, many]) => `${nf(by[k])} ${by[k] === 1 ? one : many}`);
+  // the line Everything here is the first line of the fold Every kind (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+  const line = (
+    <p className="small pj-stat" data-project-all={total}>
+      Everything here: {nf(total)} {total === 1 ? "record" : "records"}{main.length ? " · " + main.join(" · ") : ""}{otherN ? ` · ${nf(otherN)} other` : ""}
+    </p>
+  );
   return (
     <>
-      <p className="small pj-stat" data-project-all={total}>
-        Everything here: {nf(total)} {total === 1 ? "record" : "records"}{main.length ? " · " + main.join(" · ") : ""}{otherN ? ` · ${nf(otherN)} other` : ""}
-      </p>
+      {all.length === 0 && line}
       {all.length > 0 && (
         <Section id={`projects.kinds.${project}`} title="Every kind" extra={`${all.length}`} open={false}>
+          {line}
           <ul className="pj-tree" data-project-kinds={all.length}>
             {all.map(([k, n]) => <li key={k}><span className="pj-id">{nf(n)}</span><span className="pj-title">{k}</span></li>)}
           </ul>
@@ -241,15 +246,14 @@ function StatBlock({ stat, days, onOpenSession, list }: { stat: ProjectStat | nu
       {list}
       {!list && stat.top.length > 0 && (
         <>
-          <p className="muted small pj-sub">Sessions{stat.sessions > stat.top.length ? ` (${stat.top.length} of ${stat.sessions}: at work first, then newest)` : ""}</p>
+          <p className="muted small pj-sub">Sessions{stat.sessions > stat.top.length ? ` (${stat.top.length} of ${stat.sessions})` : ""}</p>
           <ul className="pj-tree pj-sessions">
             {stat.top.map((s) => (
               <li key={s.id} data-session={s.id}>
                 <span className={"pj-ph" + (sessionState(s) ? " pj-" + sessionState(s) : " pj-rest")}>{sessionState(s) || ago(s.lastAt + "Z")}</span>
-                <span className="pj-id">{s.id.slice(0, 8)}</span>
                 {onOpenSession
-                  ? <button className="link pj-title" title="Open this session on the Sessions tab" onClick={() => onOpenSession(s.id)}>{s.title || "(no title yet)"}</button>
-                  : <span className="pj-title">{s.title || "(no title yet)"}</span>}
+                  ? <button className="link pj-title" title={`${s.title || "(no title yet)"} · ${s.id.slice(0, 8)} · press to open this session on the Sessions tab`} onClick={() => onOpenSession(s.id)}>{cutAt(s.title || "(no title yet)", 60)}</button>
+                  : <span className="pj-title" title={`${s.title} · ${s.id.slice(0, 8)}`}>{cutAt(s.title || "(no title yet)", 60)}</span>}
                 <span className="muted">· {s.runs} {s.runs === 1 ? "run" : "runs"} · {usd2(s.costUsd)}</span>
               </li>
             ))}
@@ -307,7 +311,7 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
           <li key={r.plan.id} data-plan={r.plan.id}>
             <span className="pj-ph">{r.phase}</span>
             <span className="pj-id">{r.plan.id.slice(0, 8)}</span>
-            <span className="pj-title">{r.plan.title}</span>
+            <span className="pj-title" title={r.plan.title}>{cutAt(r.plan.title, 60)}</span>
             <span className="muted">· {recsLoaded ? `${nf(r.records)} records` : "records loading"}</span>
             {moving === r.plan.id ? (
               <span className="pj-move">

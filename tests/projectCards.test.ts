@@ -162,7 +162,10 @@ describe("what runs in each project", () => {
     const held = html.split("<li ").find((x) => x.startsWith('data-session="bbbbbbbb-2222"')) ?? "";
     for (const word of ["held", "(no title yet)", "1 run ", "$0.50"]) expect(held).toContain(word);
     expect(sessionState({ running: 0, held: 0 })).toBe("");
-    expect(html).toContain("Sessions (2 of 12: at work first, then newest)");
+    // the short list head and the id only in the title (the owner's pick on the text cut preview, 2026-12-28: "A. Build all as shown")
+    expect(html).toContain("Sessions (2 of 12)");
+    expect(html).not.toContain("at work first");
+    expect(row).not.toContain('class="pj-id"');
   });
   it("has Start here on a project's card (a folded project draws none)", () => {
     expect([...html.matchAll(/data-start-here/g)].length).toBe(1);

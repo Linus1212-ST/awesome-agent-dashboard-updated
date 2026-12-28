@@ -13,7 +13,7 @@ import { db } from "./firebase";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
-import { dd } from "./fmt";
+import { cutAt, dd, mday } from "./fmt";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
 // best"). The knowledge base for the owner: type filters, search (meaning + words, Ollama on the PC), each record's
@@ -139,9 +139,10 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
           <li key={r.id} className={r.id === picked ? "row on" : "row"} onClick={() => onPick(r.id)} data-record={r.id}>
             <span className="rec-id" style={{ borderColor: color(r.type) }}>{r.id}</span>
             <div className="grow">
-              <div className="title">{r.important === true && <ImportantTag />}{r.title.slice(0, 140)}</div>
-              <div className="muted small">
-                v{r.versions?.length ?? 1}{r.type === "att" ? ` · ${r.status}` : r.status && r.status !== "active" ? ` · ${r.status}` : ""} · {r.area} · {dd(r.updatedAt)}
+              <div className="title">{r.important === true && <ImportantTag />}{cutAt(r.title, 100)}</div>
+              {/* the short line: the version only above 1, the area once (the mark already says important), a short date (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
+              <div className="muted small" title={`v${r.versions?.length ?? 1} · ${r.area} · ${dd(r.updatedAt)}`}>
+                {(r.versions?.length ?? 1) > 1 ? `v${r.versions!.length} · ` : ""}{r.type === "att" ? `${r.status} · ` : r.status && r.status !== "active" ? `${r.status} · ` : ""}{String(r.area ?? "").replace(/^IMPORTANT:\s*/, "")} · {mday(r.updatedAt)}
                 {r.cited ? ` · cited ${r.cited}x` : ""}
               </div>
             </div>

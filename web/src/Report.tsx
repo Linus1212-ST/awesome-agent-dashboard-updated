@@ -9,12 +9,12 @@ import { reportFields } from "./filterFields";
 import { useEndLoad } from "./endLoad";
 import { useAllPlans, useProjectSettings, useProjects } from "./data";
 import { useReport } from "./reportData";
-import { nf } from "./fmt";
+import { cutAt, nf } from "./fmt";
 import { Section } from "./Section";
 import { find, groupBy, inDays, money, secs, telRows, tok, totals, whenOf, type Group, type TelRow } from "./telemetry";
 
 const RANGES = [[1, "Today"], [7, "7 days"], [14, "14 days"]] as const;
-const CLIP = 90;
+const CLIP = 56; // one line, cut at a word the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown"
 const head = (title: string, n: number) => <>{title} <span className="count">{nf(n)}</span></>;
 const tone = (s: string) => (s === "done" ? "rep-ok" : s === "stopped" ? "rep-warn" : "rep-bad");
 
@@ -28,7 +28,7 @@ function Task({ text, more }: { text: string; more?: boolean }) {
   const [open, setOpen] = useState(false);
   const rest = more ? <span className="muted"> (the whole text is on the Runs tab)</span> : null;
   if (text.length <= CLIP + 6 || open) return <>{text}{rest}</>;
-  return <>{text.slice(0, CLIP)} <button type="button" className="rep-more-text" onClick={() => setOpen(true)}>Show more</button></>;
+  return <>{cutAt(text, CLIP)} <button type="button" className="rep-more-text" onClick={() => setOpen(true)}>Show more</button></>;
 }
 
 type Pt = { x: string; y: number; tip: string; bad?: boolean };
@@ -123,13 +123,13 @@ export function ReportView() {
       <Section id="report.totals" title={head("Totals: runs", t.runs)}>
         <div className="rep-stats">
           <div><b>{nf(t.runs)}</b><span>Runs</span><span>{t.bad} failed or lost · {t.noTel} with no numbers</span></div>
-          <div><b>{tok(t.out)}</b><span>Tokens out</span><span>what the model wrote</span></div>
-          <div><b>{tok(t.inNew)}</b><span>Tokens in, new</span><span>fresh input + cache written</span></div>
-          <div><b>{tok(t.cached)}</b><span>Tokens in, cached</span><span>read again from the cache</span></div>
+          <div><b>{tok(t.out)}</b><span>Tokens out</span></div>
+          <div><b>{tok(t.inNew)}</b><span>Tokens in, new</span></div>
+          <div><b>{tok(t.cached)}</b><span>Tokens in, cached</span></div>
           <div><b>{tok(t.tools)}</b><span>Tool calls</span><span>{tok(t.calls)} model calls</span></div>
           <div className={t.replyN ? "" : "none"}><b>{t.replyN ? secs(t.reply) : "no data yet"}</b><span>First reply</span><span>{t.replyN ? `middle run · slow 1 in 10: ${secs(t.replySlow)}` : "the first whole reply message of a run"}</span></div>
           <div className={t.chunkN ? "" : "none"}><b>{t.chunkN ? secs(t.chunk) : "no data yet"}</b><span>First chunk</span><span>{t.chunkN ? `middle of ${nf(t.chunkN)} runs · slow 1 in 10: ${secs(t.chunkSlow)}` : "measured on runs after the bridge restart; older runs cannot be filled"}</span></div>
-          <div><b>{money(t.cost)}</b><span>Cost</span><span>list price</span></div>
+          <div><b>{money(t.cost)}</b><span>Cost</span></div>
         </div>
       </Section>
 

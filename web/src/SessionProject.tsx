@@ -11,7 +11,7 @@ import { isPlainTab } from "./keyNav";
 import { where } from "./fs";
 import { usePager, useCommand, type Project } from "./data";
 import { useBridges } from "./runTarget";
-import { ago } from "./fmt";
+import { ago, cutAt } from "./fmt";
 import { sendProjects, sessionState, usd2, type ProjectStats, type SessionLink } from "./projectData";
 
 export type MoveTo = (sessionId: string, project: string, title: string) => void;
@@ -142,16 +142,15 @@ export function ProjectSessions({ project, total, projects, onOpenSession, onMov
   if (!rows.length && pager.done) return <p className="muted small" data-sessions={project}>No session here yet.</p>;
   return (
     <>
-      <p className="muted small pj-sub" data-sessions={project}>Sessions ({rows.length} of {total}: at work first, then held, then newest)</p>
+      <p className="muted small pj-sub" data-sessions={project}>Sessions ({rows.length} of {total})</p>
       <ul className="pj-tree pj-sessions">
         {rows.map((s) => (
           <li key={s.id} data-session={s.id}>
             <span className={"pj-ph" + (sessionState(s) ? " pj-" + sessionState(s) : " pj-rest")}>{sessionState(s) || "ran"}</span>
             <span className="muted sp-when">{s.lastAt ? ago(s.lastAt + "Z") : ""}</span>
-            <span className="pj-id">{s.id.slice(0, 8)}</span>
             {onOpenSession
-              ? <button className="link pj-title" title="Open this session on the Sessions tab" onClick={() => onOpenSession(s.id)}>{s.title || "(no title yet)"}</button>
-              : <span className="pj-title">{s.title || "(no title yet)"}</span>}
+              ? <button className="link pj-title" title={`${s.title || "(no title yet)"} · ${s.id.slice(0, 8)} · press to open this session on the Sessions tab`} onClick={() => onOpenSession(s.id)}>{cutAt(s.title || "(no title yet)", 60)}</button>
+              : <span className="pj-title" title={`${s.title} · ${s.id.slice(0, 8)}`}>{cutAt(s.title || "(no title yet)", 60)}</span>}
             <span className="muted">· {s.runs} {s.runs === 1 ? "run" : "runs"}{s.runs ? ` · ${usd2(s.costUsd)}` : ""}</span>
             {s.movable && <MoveSession projects={projects} current={project} toNone={s.byHand} label="Move" onMove={(to) => onMove(s.id, to, s.title)} />}
           </li>

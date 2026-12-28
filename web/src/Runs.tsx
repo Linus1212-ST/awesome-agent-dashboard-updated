@@ -570,25 +570,13 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
             </span>
           }
           extra={
-            <>
-              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
-                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
-                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
-                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
-                : "new session"}
-              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
-              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
-              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
-              {r.permissionMode === "auto" && <>auto · </>}
-              {r.noSession && <>one-off · </>}
-              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
-              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
-              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
-              {r.model && <>{r.model} · </>}
-              {r.effort && <>{r.effort} · </>}
-              {ago(r.startedAt ?? r.createdAt)}
+            // the row line keeps the box, the model, the time and the cost; the rest of the line is the first line of the
+            // run's Prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+            <span data-run-line>
+              {r.action === "plan" && r.status === "running" && r.stage ? <>{r.stage} · </> : null}
+              <BoxTag name={r.machine} />{r.model && <> · {shortModel(r.model)}</>} · {ago(r.startedAt ?? r.createdAt)}
               {r.costUsd != null && <> · {usd(r.costUsd)}</>}
-            </>
+            </span>
           }
         >
           <div {...quoteTarget(r)}>
@@ -598,7 +586,10 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
               owner={{ machine: r.machine, sessionId: r.noSession ? undefined : r.sessionId, cwd: r.cwd ?? r.folder ?? "" }} />
           )}
           <KbLine r={r} />
-          <Section id="run.prompt" title="Prompt">
+          {/* the Prompt starts folded on every load; its first lines are the whole row line and the whole KB line */}
+          <Section id="run.prompt" title="Prompt" shut>
+            <p className="small muted" data-run-detail>{detailOf(r)}</p>
+            <KbLine r={r} full />
             <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
           </Section>
           {r.action === "local" && (r.context ?? []).length > 0 && (
@@ -676,16 +667,51 @@ function EndGuard({ g }: { g: NonNullable<Run["endGuard"]> }) {
 }
 
 
+// the whole line of a run (kind, work type, box, mode, handoff, model, effort, time, cost): the first line of its Prompt fold
+function detailOf(r: Run) {
+  return (
+            <>
+              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
+                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
+                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
+                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
+                : "new session"}
+              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
+              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
+              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
+              {r.permissionMode === "auto" && <>auto · </>}
+              {r.noSession && <>one-off · </>}
+              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
+              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
+              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
+              {r.model && <>{r.model} · </>}
+              {r.effort && <>{r.effort} · </>}
+              {ago(r.startedAt ?? r.createdAt)}
+              {r.costUsd != null && <> · {usd(r.costUsd)}</>}
+            </>
+  );
+}
+
 // KB first on each run (plan bf73af63 F1): the records the bridge gave the run, which its report cited, and the rule
 // versions it ran under (F3). A rule above v1 is named with its version, so an edited rule shows on the next run.
-function KbLine({ r }: { r: Run }) {
+function KbLine({ r, full }: { r: Run; full?: boolean }) {
   if (!r.kb && !r.rulesAt) return null;
   const given = r.kb?.given ?? [];
   const cited = new Set(r.kb?.cited ?? []);
   const rules = Object.entries(r.rulesAt ?? {});
   const moved = rules.filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]);
-  return (
+  // the short line: two counts; a failed read and a new rule version stay whole (states are never cut). The whole line
+  // (every record id, every rule version) is in the run's Prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown")
+  if (!full) return (
     <p className="small kb-line" data-kb-line>
+      <b>KB</b>{" "}
+      {r.kb?.error ? <span className="bad">records failed: {r.kb.error}</span> : <>{given.length}{r.kb?.cited ? ` (${cited.size} cited)` : ""}</>}
+      {rules.length > 0 && <>{" · "}<b>rules</b> {rules.length}
+        {(r.rulesChanged ?? []).length > 0 && <span className="warn"> · new version: {r.rulesChanged!.join(", ")}</span>}</>}
+    </p>
+  );
+  return (
+    <p className="small kb-line" data-kb-line-full>
       <b>KB</b>{" "}
       {r.kb?.error ? <span className="bad">records failed: {r.kb.error}</span>
         : given.length === 0 ? <span className="muted">no record matched</span>
@@ -717,7 +743,7 @@ function Headline({ r }: { r: Run }) {
   return (
     <span className={stale ? "headline stale" : "headline"} data-headline={stale ? "stale" : "fresh"}>
       <b>Now</b> {h.now}{h.next && <> · <b>Next</b> {h.next}</>}
-      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
+      {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
       <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>

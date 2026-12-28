@@ -443,7 +443,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
             {/* who runs what now (the owner, 2026-12-03: "nothing now check what session or thread running what?") */}
             <div data-strip-line="running">{running.length
               ? <Chunks head="Running now" state="doing" items={running.map((r) => (
-                  <p key={r.runId} className="src-bullet" data-running={r.runId}><b>{r.stepId || "message"}</b> {r.status} on {r.box} · session {r.session || "not started"} · run {r.runId.slice(0, 8)}{r.since ? ` · since ${when(r.since)}` : ""}</p>))} />
+                  <p key={r.runId} className="src-bullet" data-running={r.runId}><b>{r.stepId || "message"}</b> <span title={`session ${r.session || "not started"} · run ${r.runId.slice(0, 8)}`}>{r.status} on {r.box}</span>{r.since ? ` · since ${when(r.since)}` : ""}</p>))} />
               : <p><b data-state="next">Running now</b> nothing</p>}</div>
             <SrcLine ids={waitN ? [...failed.map((st) => st.id), ...(openTotal ? ["leftover"] : [])] : ["leftover"]} ctx={ctx}
               own={waiting[0] ? { label: "inbox", open: () => onOpenItem(waiting[0].id) } : undefined}>

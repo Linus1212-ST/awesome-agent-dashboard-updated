@@ -27,7 +27,7 @@ import { Md } from "./Markdown";
 import { PlanGraphs } from "./PlanRadial";
 import { chosenLine } from "./planTree";
 import { Section } from "./Section";
-import { dt } from "./fmt";
+import { cutAt, dt, dts } from "./fmt";
 import { useSettings } from "./prefs";
 import { usePhone } from "./phone";
 
@@ -450,7 +450,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
         <h1 className="plan-name">{plan.title}</h1>
         <PhaseChip plan={plan} runs={runs} versions={versions} />
         <span className={isClosed(plan) ? "pill closed" : "pill open"}>{isClosed(plan) ? "Closed" : "Open"}</span>
-        <span className="small muted">v{plan.current} · updated {when(plan.updatedAt)}</span>
+        <span className="small muted" title={`updated ${when(plan.updatedAt)}`}>v{plan.current} · {dts(plan.updatedAt)}</span>
         <MoreMenu path={`plans/${plan.id}`} items={[
           { label: "Rename", onClick: () => setRenaming(true) },
           { label: "Copy link", onClick: () => void navigator.clipboard?.writeText(window.location.origin + planLink(plan.id)).catch(() => undefined) },
@@ -459,7 +459,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       </div>
       {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}
       <p className="meta small">
-        {plan.workType} · from session: {session?.title ?? plan.sessionId}
+        {plan.workType} · <span title={session?.title ?? plan.sessionId}>from session: {cutAt(session?.title ?? plan.sessionId, 44)}</span>
         {isClosed(plan) && plan.closeNote && <><br />closed: {plan.closeNote}</>}
         {plan.upgradedTo && <><br /><a href={`/?plan=${plan.upgradedTo}`}>Open the plan in the latest format</a></>}
       </p>
