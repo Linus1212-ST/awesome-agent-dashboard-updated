@@ -78,7 +78,7 @@ from pathlib import Path
 
 from .aggregate import work_type_of
 from .archiver import Archiver
-from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_hints, handoff_prompt, last_call, last_context, should_fresh, should_fresh_idle
+from .handoff import CHOICES, DEFAULT_FRESH_OVER, handoff_hints, handoff_prompt, last_call, open_agents, last_context, should_fresh, should_fresh_idle
 from .digest import find_log, write_pages
 from .logs import window_cost
 from .inbox import KINDS, PLAN_FORMAT, Inbox, format_of, now_iso
@@ -1310,6 +1310,8 @@ class Runs:
                 pass  # a read-only .gitignore never stops the order
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
+        text, uw = self.window_first(c, text)
+        bu = {**bu, **uw}
         self._run_opened(c["id"])
         start = live.pos
         self.chunks.watch(c["id"])
@@ -1384,6 +1386,8 @@ class Runs:
         text = bs.fork_note(busy, steps, parts) + text  # the session check: BESIDE-WAIT when it touches their work
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
+        text, uw = self.window_first(c, text)
+        bu = {**bu, **uw}
         cmd = message_command(self.claude, text, sid, mode, kind, step, model, effort) + ["--fork-session", "--session-id", new_sid]
         p = self._spawn_for(c["id"], cmd, cwd, new_sid, (model, effort, mode, kind, step))
         self.store.update(f"commands/{c['id']}", {"status": "running", "workType": wt, "pid": p.pid, "startedAt": now_iso(),
@@ -1566,6 +1570,25 @@ class Runs:
         except Exception:  # noqa: BLE001
             return text, {}
 
+    def window_first(self, c: dict, text: str) -> tuple[str, dict]:
+        """s17 F2 (the owner's pick, 2026-12-28, plan 8e077bed: "F1 + F2 + F3"): a working plan run (an action or a Run
+        step) starts with the 5-hour window as read now, so the session paces its subagents by AGENTS_RULE (planfrom.py).
+        Nothing when the window cannot be read (tests, no sign-in)."""
+        working = c.get("kind") == "action" or (c.get("stepId") and not c.get("kind"))
+        if not c.get("planId") or not working or self.budget is None:
+            return text, {}
+        w = self.budget.window()
+        if not w:
+            return text, {}
+        at = ""
+        try:
+            at = datetime.fromisoformat(str(w.get("resetsAt") or "").replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+        except ValueError:
+            pass
+        line = (f"<usage-window>5-hour window: {w['percent']:.0f}% used" + (f", resets at {at} local time" if at else "")
+                + ". Start a new subagent only while it is under 80%.</usage-window>")
+        return line + "\n\n" + text, {"usageWindow": {"percent": w["percent"], "resetsAt": w.get("resetsAt"), "at": now_iso()}}
+
     def board_first(self, c: dict, text: str) -> tuple[str, dict]:
         """s6 (the owner, 2026-11-21: "I want the update button so I can do manual update for the roll out, the next run
         steps on a plan will auto generate to selfupdate the work to keep up with latest work"): the owner's Update board
@@ -1612,6 +1635,8 @@ class Runs:
         keep = not c.get("noSession")
         prompt, kb = self.kb_first(c, prompt)
         prompt, bu = self.board_first(c, prompt)
+        prompt, uw = self.window_first(c, prompt)
+        bu = {**bu, **uw}
         prompt, pm = self.map_first(c, prompt)
         kb = {**kb, **bu, **pm}
         cmd = start_command(self.claude, prompt, sid, mode, model, effort, keep)
@@ -1807,6 +1832,8 @@ class Runs:
         model, effort = self.run_with(c)
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
+        text, uw = self.window_first(c, text)
+        bu = {**bu, **uw}
         kb = {**kb, **bu}
         step = str(c.get("stepId") or "")[:20]
         p = self._spawn_for(c["id"], message_command(self.claude, text, sid, mode, kind, step, model, effort), cwd, sid,
@@ -1962,10 +1989,13 @@ class Runs:
         parts = ((self.store.get(f"planVersions/{plan_id}_v{plan.get('current', 0)}") or {}).get("parts") if plan else None)
         text, kb = self.kb_first(c, text)
         text, bu = self.board_first(c, text)
+        text, uw = self.window_first(c, text)
+        bu = {**bu, **uw}
         text, pm = self.map_first(c, text, sid)  # a free session keeps its project map across a handoff
         kb = {**kb, **bu, **pm}
         logs, skills = handoff_hints(path, cwd)
-        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts, feedback=logs, skills=skills)
+        prompt = handoff_prompt(sid, str(path or ""), turns, text, plan_id, context, parts, feedback=logs, skills=skills,
+                                agents=open_agents(path) if path else [])
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         step = str(c.get("stepId") or "")[:20]
