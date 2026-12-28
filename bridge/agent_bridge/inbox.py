@@ -990,6 +990,7 @@ class Inbox:
         # choice, 2026-11-01, "do #1 and #2"); approvals push from inbox_approve with the call in the body
         self.push = push
         self.next_run = None  # the claims' next run number of a step (claims.py), set by the server
+        self.check_runner = None  # the Auto-tick dry run's runner; None: stepcheck.run_command (tests put a fake)
         self.last_result: dict | None = None  # the result the last step report went to (results.py)
         self.beats = 0  # the heartbeat is made once; after that it is only updated, so a deleted one stays deleted
         # the items an inbox_ask / inbox_wait of this session polls right now, written with each beat as waitingOn: the
@@ -1342,11 +1343,14 @@ class Inbox:
         from .evidence import add_set, on_done, pictures
         from .evidence import queue as evidence_queue
         from .copies import cwd_for, in_copies
-        from .stepcheck import CHECKING, auto_tick, propose, queue, ticked
+        from .stepcheck import CHECKING, auto_tick, propose, queue, run_command, ticked
         if check_command.strip():
             propose(self.store, plan_id, step_id, check_command.strip())
         if state == "done":
-            auto_tick(self.store, plan_id, step_id)  # C: the plan's Auto-tick switch (default off)
+            # C: Auto-tick, on unless the owner turned it off; the check runs once in the plan's folder first and a
+            # fail sends the done report back to the session (DryRunFailed), the owner's pick 2026-12-28
+            auto_tick(self.store, plan_id, step_id, run=self.check_runner or run_command,
+                      cwd=self.cwd if in_copies(self.cwd) else plan.get("cwd", ""), roots=self.roots)
         has_check = state == "done" and ticked(self.store.get(f"planChecks/{plan_id}_{step_id}"))
         pics = pictures(evidence, self.cwd if in_copies(self.cwd) else plan.get("cwd", "")) if state == "done" else []
         # C (the owner, 2026-11-25: "build a b c"): no ticked check and no picture no longer throws mid run; the step

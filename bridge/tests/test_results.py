@@ -114,6 +114,7 @@ def test_the_chain_reads_its_own_runs_result():
 def test_each_result_waiting_for_the_owner_has_its_own_gate_question():
     store = FakeStore()
     setup(store, tick=False)
+    store.put_many({"planPicks/p1": {"planId": "p1", "autoTick": False}})  # Auto-tick off: the owner's gate path
     run(store, "r1", "sa")
     run(store, "r2", "sb")
     box(store, "sa").step_update("p1", "S1", "done", "a", report=REP)
@@ -132,6 +133,7 @@ def test_each_result_waiting_for_the_owner_has_its_own_gate_question():
 def test_the_picture_check_reads_the_pictures_of_its_own_result(tmp_path):
     store = FakeStore()
     setup(store, tick=False)
+    store.put_many({"planPicks/p1": {"planId": "p1", "autoTick": False}})  # Auto-tick off: the picture path
     for n in ("a.png", "b.png"):
         (tmp_path / n).write_bytes(b"\x89PNG")
     for cid, sid, pic in (("r1", "sa", "a.png"), ("r2", "sb", "b.png")):

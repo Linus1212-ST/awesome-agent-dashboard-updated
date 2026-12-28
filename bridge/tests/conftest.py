@@ -21,3 +21,12 @@ def no_ledger(monkeypatch):
     from agent_bridge import ledger
 
     monkeypatch.setattr(ledger, "LEDGER_ON", False)
+
+
+@pytest.fixture(autouse=True)
+def no_real_dry_run(monkeypatch):
+    """Auto-tick is on by default and dry-runs the proposed check on a done report (the owner's pick 2026-12-28): a
+    done report in a test never starts PowerShell; the dry run passes. A test sets ib.check_runner for its own case."""
+    from agent_bridge import stepcheck
+
+    monkeypatch.setattr(stepcheck, "run_command", lambda cmd, cwd, timeout=600: (0, "", 0.0))

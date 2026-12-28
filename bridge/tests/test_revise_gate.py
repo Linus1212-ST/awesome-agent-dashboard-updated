@@ -156,6 +156,7 @@ def test_other_text_with_no_button_asks_again_and_not_done_fails():
 
 def test_tick_and_run_from_the_inbox_runs_the_check_and_settles_the_step():
     store, ib, pid = make()
+    store.put_many({f"planPicks/{pid}": {"planId": pid, "autoTick": False}})  # the owner turned Auto-tick off
     ib.step_update(pid, "s1", "done", "built", check_command="exit 0", report=REP)
     g = gates(store, pid)[0]
     assert g["stepGate"]["kind"] == "tick" and g["options"][0]["label"] == TICK
@@ -170,15 +171,59 @@ def test_tick_and_run_from_the_inbox_runs_the_check_and_settles_the_step():
     assert store.get(f"planSteps/{pid}_s1")["state"] == "done"
 
 
-def test_auto_tick_is_off_by_default_and_on_it_runs_the_proposed_check():
+def dry(code, out="line\n", calls=None):
+    def run(cmd, cwd, timeout):
+        if calls is not None:
+            calls.append((cmd, cwd, timeout))
+        return code, out, 0.1
+    return run
+
+
+def test_auto_tick_is_on_by_default_and_dry_runs_the_proposed_check_on_done():
+    # the owner's pick 2026-12-28 "On by default + dry run first" (replaces 2026-11-25 "for c default is off")
     store, ib, pid = make()
+    calls = []
+    ib.check_runner = dry(0, calls=calls)
     ib.step_update(pid, "s1", "now", "go", check_command="exit 0")
-    assert not ticked(store.get(f"planChecks/{pid}_s1"))  # default off
-    store.put_many({f"planPicks/{pid}": {"planId": pid, "autoTick": True}})
+    assert not ticked(store.get(f"planChecks/{pid}_s1")) and not calls  # before done: work not built, no tick, no run
     ib.step_update(pid, "s1", "done", "built", report=REP)
     rec = store.get(f"planChecks/{pid}_s1")
-    assert ticked(rec) and rec["tick"]["by"] == "auto"
+    assert ticked(rec) and rec["tick"]["by"] == "auto" and rec["dry"]["exit"] == 0
+    assert calls == [("exit 0", ROOT, 120)]  # once, in the plan's folder
     assert not gates(store, pid) and len(store.where("commands", "action", "step_check")) == 1
+
+
+def test_a_failing_dry_run_sends_the_done_report_back_and_ticks_nothing():
+    # the IVSS s1 case: the check named a file with no folder, exit 2, and stopped the whole chain
+    from agent_bridge.stepcheck import DryRunFailed
+    store, ib, pid = make()
+    ib.check_runner = dry(2, "can't open file 'build_design.py'\n")
+    ib.step_update(pid, "s1", "now", "go")
+    with pytest.raises(DryRunFailed) as e:
+        ib.step_update(pid, "s1", "done", "built", check_command="python build_design.py", report=REP)
+    assert "exits 2" in str(e.value) and "build_design.py" in str(e.value) and ROOT in str(e.value)
+    rec = store.get(f"planChecks/{pid}_s1")
+    assert not ticked(rec) and rec["dry"]["exit"] == 2
+    assert store.get(f"planSteps/{pid}_s1")["state"] == "now"  # not saved as checking, not failed
+    assert not store.where("commands", "action", "step_check") and not gates(store, pid)
+    ib.check_runner = dry(0)  # fixed: the report goes through
+    ib.step_update(pid, "s1", "done", "built", check_command="python K:/x/build_design.py", report=REP)
+    assert ticked(store.get(f"planChecks/{pid}_s1")) and store.get(f"planSteps/{pid}_s1")["state"] == "checking"
+
+
+def test_a_dry_run_at_its_time_limit_still_ticks_and_off_never_runs():
+    store, ib, pid = make()
+    ib.check_runner = dry(None)
+    ib.step_update(pid, "s1", "done", "built", check_command="Start-Sleep 999", report=REP)
+    rec = store.get(f"planChecks/{pid}_s1")
+    assert ticked(rec) and rec["dry"]["timedOut"]
+    store2, ib2, pid2 = make()
+    store2.put_many({f"planPicks/{pid2}": {"planId": pid2, "autoTick": False}})
+    calls = []
+    ib2.check_runner = dry(2, calls=calls)
+    ib2.step_update(pid2, "s1", "done", "built", check_command="exit 2", report=REP)
+    assert not calls and not ticked(store2.get(f"planChecks/{pid2}_s1"))
+    assert [g["stepGate"]["kind"] for g in gates(store2, pid2)] == ["tick"]
 
 
 def test_an_unclear_picture_check_asks_the_owner_and_a_fail_still_fails():

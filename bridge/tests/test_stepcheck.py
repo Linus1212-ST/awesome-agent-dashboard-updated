@@ -81,6 +81,7 @@ def test_a_fail_after_done_turns_the_step_failed_and_stops_the_chain():
 def test_a_done_report_queues_a_ticked_check_and_a_proposal_unticks_a_changed_command():
     store = FakeStore()
     setup(store, cmd="npm test")
+    store.put_many({"planPicks/p1": {"planId": "p1", "autoTick": False}})  # the owner's tick path
     ib = Inbox(store, "PC", [("t", ROOT)], "s1", ROOT)
     ib.step_update("p1", "S1", "done", "built", report=REP)
     q = [c for c in store.where("commands", "action", "step_check")]
