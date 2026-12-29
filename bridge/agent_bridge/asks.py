@@ -342,6 +342,8 @@ def plan_fill(records: list[dict], questions: list[dict], at: str) -> tuple[list
                         s.update(by=r.get("by", ""), was=r["id"])
             ex["links"] = {**(ex.get("links") or {}), "duplicates": (ex.get("links") or {}).get("duplicates", []) + [r["id"]]}
             ex["updatedAt"] = at
+            if r.get("importKey"):  # the log row this record came from is never imported again (records.py import_feedback)
+                ex["importKeys"] = list(dict.fromkeys((ex.get("importKeys") or []) + [r["importKey"]]))
             r.update(status="duplicate", links={**(r.get("links") or {}), "duplicateOf": into}, updatedAt=at)
             changed[into], changed[r["id"]] = ex, r
             what = mem.last.split("(")[1].split(")")[0]
