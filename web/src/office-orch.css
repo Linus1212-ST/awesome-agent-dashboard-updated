@@ -40,12 +40,11 @@
 :is(.oo-now, .ow-window) > h3 { margin: 0 -16px 8px; padding: 0 8px 6px 16px; border-bottom: 1px solid var(--line); }
 /* an open panel sits above the dock, never on it, also when the dock wraps to two rows (Split): the dock's measured
    height (--oo-dock-h, OrderDock) sets its bottom */
-.oo-now, .oo-start { bottom: calc(28px + var(--oo-dock-h, 56px)); max-height: calc(100% - 92px - var(--oo-dock-h, 56px)); }
-.oo-now { left: 14px; width: calc(100% - 28px); display: flex; flex-direction: column; }
+.oo-now, .oo-start { left: 14px; width: calc(100% - 28px); bottom: calc(28px + var(--oo-dock-h, 56px)); max-height: calc(100% - 92px - var(--oo-dock-h, 56px)); }
+.oo-now { display: flex; flex-direction: column; }
 .oo-now > * { flex: none; }
 .oo-scroll, .oo-now > .oo-scroll { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 0; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.oo-start { left: 14px; width: min(760px, calc(100% - 28px)); overflow: auto; }
-.oo-ask:where(:not(.oo-uxask)) { width: calc(100% - 28px); } /* the Report hall's two panels, a project's report and the leader's box, take the whole width */
+.oo-start { overflow: auto; }
 /* one row: dot, what it is over its facts, how far it is, its buttons */
 .oo-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 8px; margin: 0 -8px; border-top: 1px solid var(--line); }
 .oo-row:hover { background: var(--bg); } .oo-row > .oo-dot { align-self: start; margin-top: calc(0.7em - 5px); }
@@ -102,6 +101,12 @@ section:first-child > .oo-sub { margin-top: 4px; }
   .oo-box > .oo-tools > .primary { margin: 0; min-height: 48px; }
   .start-form > .oo-tools > .oo-pill { flex: 1 1 auto; }
 }
+/* wider: the picks and the send button always stand on one row, in the wider letters of Windows too; what is short of room is a long name, cut inside its button. The project and the place give way, the model and its effort never do */
+@media (min-width: 861px) {
+  .oo-box > .oo-tools { flex-wrap: nowrap; } .oo-box > .oo-tools > .primary { flex: none; }
+  .oo-box .oo-pill { flex: 0 1 auto; min-width: 6em; max-width: 24em; } .oo-box .oo-pill:has(> :is([title="Model"], [title="Effort"])) { flex-shrink: 0; max-width: 12em; }
+  .oo-box .oo-pill > .oo-b { width: 100%; justify-content: space-between; } .oo-box .oo-pill > .oo-b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 @media (max-width: 560px) {
   .oo-box > textarea { border-radius: 0; max-height: none; } /* phoneBox.ts sets its height */
   .oo-box .oo-pill > .oo-b { padding: 0 0.75em; }
@@ -156,7 +161,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .oo-live { order: 3; flex-basis: 100%; }
 .oo-live .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--live); margin-right: 6px; }
 /* the Start form over the Office: what to do comes first, then its project, then where it runs */
-.start-dialog.office { width: min(38rem, 92vw); font-size: max(16px, 0.75rem); }
+.start-dialog.office { width: calc(100% - 28px); max-width: none; font-size: max(16px, 0.75rem); }
 @media (min-width: 561px) and (max-width: 1199px) { .start-dialog.office { font-size: clamp(0.5rem, 1.8vw, 0.75rem); } .start-dialog.office .start-dialog-body { padding: 1.2em 1.4em; } } /* a tablet is not a laptop: the text steps down with the width */
 .start-dialog.office :is(.small, .keep-session, select, textarea, .chip, .sec-head) { font-size: 1em; }
 .start-dialog.office h2 { font-size: 1.25em; font-weight: 700; color: var(--fg); }
@@ -168,7 +173,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 }
 /* a phone: a sheet from the bottom edge, as wide as the screen; the title on one line with ✕, the kinds under it */
 @media (max-width: 560px) {
-  .start-dialog.office { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 40vh 0 var(--card); } /* the shadow is the sheet carried on: iPhone Safari shows the page under it, behind its address bar and keyboard */
+  .start-dialog.office { width: 100%; max-height: 94dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 40vh 0 var(--card); } /* the shadow is the sheet carried on: iPhone Safari shows the page under it, behind its address bar and keyboard */
   .start-dialog.office .start-dialog-body { padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); }
   .start-dialog.office .start-dialog-head { flex-wrap: wrap; } .start-dialog.office .start-dialog-head h2 { flex: 1 1 70%; }
   .start-dialog.office .start-kind { order: 1; flex: 1 1 100%; } .start-dialog.office .start-kind button { flex: 1; }
@@ -186,6 +191,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
   .oo-dock .oo-b { max-width: 100%; white-space: normal; text-align: left; }
   .oo-b.oo-hud { right: 6px; bottom: 8px; }
   .oo-panel { padding: 6px 10px 10px; }
+  .oo-panel .oo-box > .oo-tools { flex-wrap: wrap; } /* a small Office on a wide page */
   .oo-now, .oo-start { left: 6px; right: 6px; width: auto; top: auto; bottom: calc(16px + var(--oo-dock-h, 104px)); max-height: calc(100% - 76px - var(--oo-dock-h, 104px)); }
   .oo-row, .oo-row:has(.oo-bar) { grid-template-columns: auto 1fr; gap: 4px 8px; }
   .oo-row > :is(.oo-bar, .oo-acts) { grid-column: 2; }
