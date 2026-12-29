@@ -45,6 +45,7 @@
 .oo-now > * { flex: none; }
 .oo-scroll, .oo-now > .oo-scroll { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 0; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .oo-start { left: 14px; width: min(760px, calc(100% - 28px)); overflow: auto; }
+.oo-ask:where(:not(.oo-uxask)) { width: calc(100% - 28px); } /* the Report hall's two panels, a project's report and the leader's box, take the whole width */
 /* one row: dot, what it is over its facts, how far it is, its buttons */
 .oo-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: center; padding: 10px 8px; margin: 0 -8px; border-top: 1px solid var(--line); }
 .oo-row:hover { background: var(--bg); } .oo-row > .oo-dot { align-self: start; margin-top: calc(0.7em - 5px); }
@@ -213,7 +214,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 /* a finger needs 44 px: the dock, the panels, the corner buttons, the ≡ menu */
 @media (pointer: coarse) {
   .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
-  .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b) { min-width: 44px; } .ow-head-c .ow-tc-t { line-height: 42px; }
+  .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b) { min-width: 44px; } .ow-world .oo-b { flex-shrink: 0; } /* never narrower than its words */ .ow-head-c .ow-tc-t { line-height: 42px; }
 }
 .oo-strip.oo-inline { position: relative; z-index: auto; max-height: none; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; } /* z: the ≡ menu opens over it */
 /* the galaxy theme (the owner, 2026-12-20: "yes the dock in galaxy theme"): the same parts in the galaxy's dark glass and cyan
@@ -274,7 +275,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .pr-panel details { margin: 2px 0; } .pr-panel summary { cursor: pointer; font-weight: 600; } .pr-panel summary i { font-style: normal; font-weight: normal; color: var(--muted); margin-left: 4px; }
 .oo-panel .pr-card { position: static; margin: 8px 0 0; }
 @container office (max-width: 420px) { .pr-head { flex-wrap: wrap; } .pr-t { flex: 1 1 60%; } .pr-head > .oo-st:not(:first-child) { order: 1; } } /* the project's name on one line with ✕, its button under it */
-@container office (max-width: 699px) { .pr-tiles { grid-template-columns: repeat(3, 1fr); } .pr-bar { width: 70px; } }
+@container office (max-width: 699px) { .pr-tiles { grid-template-columns: repeat(6, 1fr); } .pr-tile { grid-column: span 2; } .pr-tile:nth-child(n + 4) { grid-column: span 3; } .pr-bar { width: 70px; } } /* five counts: three, then two, both rows full */
 /* the agents the Report leader's run sent, under its ask (RunAgents.tsx) */
 .oo-agents { margin: 0 0 8px; overflow-wrap: anywhere; }
 .oo-agents .small, .oo-agents .ag-st { font-size: 0.9em; }
