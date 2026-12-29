@@ -566,7 +566,7 @@ export function Dashboard() {
         {topFolded && <button className="chip fold-top" aria-expanded={false} title="Show the top bar" aria-label="Show the top bar" onClick={() => setTopFolded(false)}>▾</button>}
         {keyNav && (
           <button className="chip menu-btn" aria-haspopup="dialog" title={`Every tab and action (${keyName("search")})`} onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
-            <span aria-hidden="true">☰</span> <b>{menuTabs.find((t) => t.id === tab)?.label ?? "Menu"}</b> <kbd>{keyName("search")}</kbd>
+            <span aria-hidden="true">☰</span> Menu: <b>{menuTabs.find((t) => t.id === tab)?.label ?? tab}</b> <kbd>{keyName("search")}</kbd>
           </button>
         )}
         {!topTight && <button className={waitCount ? "pill wait" : "pill"} onClick={openWaiting}>{waitLabel}</button>}

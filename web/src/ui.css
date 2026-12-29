@@ -492,6 +492,7 @@ textarea, input, select { max-width: 100%; }
 .tab-menu-icon { flex: none; font-size: 1.125rem; line-height: 1; }
 .tab-menu-now { flex: 1 1 auto; white-space: normal; overflow-wrap: break-word; } /* P3: the tab name wraps */
 .tab-menu-other { flex: none; white-space: nowrap; }
+.tab-menu-switch { flex: none; color: var(--muted); font-size: 0.75em; }
 .tab-menu-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .tab-menu-item { border: none; border-radius: 0; border-left: 2px solid transparent; padding: 0.5rem 0.75rem 0.5rem 2.25rem; background: transparent;
   color: inherit; font-weight: 400; text-align: left; }
@@ -505,6 +506,8 @@ textarea, input, select { max-width: 100%; }
 .tab-menu-item.at .muted, .tab-menu-item.at .tab-menu-chord, .tab-menu-item.at .view-mark { color: inherit; }
 .tab-menu-item.dim:not(.at), .items-pop .row.dim:not(.at) { opacity: 0.5; }
 .tab-menu-none { padding: 0.5rem 0.75rem 0.5rem 2.25rem; margin: 0; }
+.tab-menu-help { margin: 0; padding: 0 0.75rem 0.375rem; }
+.tab-menu-current { margin-left: 0.5em; font-size: 0.75em; font-weight: 400; }
 
 /* The pictures a run made, on its run item (FileView.tsx RunPictures): a grid of small pictures, a press opens one. */
 .run-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.625rem; }

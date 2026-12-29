@@ -134,6 +134,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
         <span className="tab-menu-icon" aria-hidden="true">☰</span>
         <span className="tab-menu-now">{now?.label ?? tab}{now?.badge}</span>
         {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}
+        <span className="tab-menu-switch">Change</span>
       </button>}
       {open && (
         <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}
@@ -151,19 +152,22 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
           {code && <CodePane ref={pane} q={q} ctx={codes!} onState={setCs} refocus={() => find.current?.focus()}
             setQ={(v) => { setQ(v); find.current?.focus(); }}
             close={() => { setOpen(false); requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true })); }} />}
+          {!code && <p className="tab-menu-help muted small guide">↑ ↓ move · Enter or Tab open · Esc close</p>}
+          {!code && q.trim() && !hits.length && <p className="muted small tab-menu-none" role="status">No match for "{q}". Other options are shown below.</p>}
           {!code && <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
+                aria-current={t.id === tab && !t.run ? "page" : undefined}
                 data-action={t.run ? t.id : undefined}
                 className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "") + (t.dim ? " dim" : "")}
                 onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
                 {t.chord && <span className="tab-menu-chord"> · {t.chord}</span>}
                 {t.mark && <span className="view-mark">{t.mark}</span>}
+                {t.id === tab && !t.run && <> <span className="tab-menu-current">Current</span></>}
               </button>
             ))}
             {shown[at]?.mark && <p className="muted small tab-menu-none" data-view-hint>Enter switches to {shown[at].mark} and opens {shown[at].label}</p>}
-            {q.trim() && !hits.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
           </div>}
         </div>
       )}
