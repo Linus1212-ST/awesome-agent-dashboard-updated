@@ -252,6 +252,8 @@ Keys inside a popup list:
   the box.
 - The actions in the box: Start a session, Start a plan, Split: Office + work, Present, Office fullscreen.
 - A tab picked in Office fullscreen ends the fullscreen and shows the tab.
+- With a panel open in the Office (All work, Waiting for you, a report), `Esc` closes the panel and the next `Esc` ends
+  the fullscreen. The button in the top right corner does the same, one step at a time.
 - The page has one view. Every tab is in the box. Work that started from the old Personal view is listed with the
   rest, with a green Personal tag.
 - A phone or a window under 900 px has no popup. The ☰ button opens the same box, and the list panel stays on the

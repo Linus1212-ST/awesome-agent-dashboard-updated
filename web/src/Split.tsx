@@ -11,6 +11,7 @@
 // since a browser opens fullscreen only on a click or a key.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
+import { closeLast, usePanelOpen } from "./Popup";
 import "./split.css";
 
 export type SplitMode = "off" | "split" | "present" | "full";
@@ -34,7 +35,10 @@ export const keptMode = (m: SplitMode, before: SplitMode): SplitMode => (m === "
 export const workTab = (open: TabId, lastWork: TabId | undefined): TabId => (open === "office" ? (lastWork ?? "inbox") : open);
 
 const enterBrowserFull = () => {
-  try { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined); } catch { /* no fullscreen: the page alone fills the window */ }
+  // Chrome and Edge then hand Escape to the page, so it can close a panel and stay in fullscreen (held down, it still leaves);
+  // elsewhere the browser's fullscreen ends on the first Escape and the page goes one step out with it (gone, below)
+  const keys = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard;
+  try { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => keys?.lock?.(["Escape"])).catch(() => undefined); } catch { /* no fullscreen: the page alone fills the window */ }
 };
 const leaveBrowserFull = () => {
   try { if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined); } catch { /* already out */ }
@@ -52,7 +56,10 @@ export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode
     if (m !== "full" && mode === "full") leaveBrowserFull();
     setRaw(m);
   };
-  const toggleFull = () => setMode(mode === "full" ? escapeMode("full", before.current) : "full");
+  // one step out (the owner, 2026-12-29: Escape closes the panel in the Office, the next one leaves the Office): the last
+  // thing open over the Office, then Present or Full itself; the corner button of Full does the same
+  const stepOut = () => { if (!closeLast()) setMode(escapeMode(mode, before.current)); };
+  const toggleFull = () => (mode === "full" ? stepOut() : setMode("full"));
   // Full shows no tab, so a tab that opens (a menu row, a question, a session) ends it; safe in a handler of an older render
   const leaveFull = () => { leaveBrowserFull(); setRaw((m) => keptMode(m, before.current)); };
   useEffect(() => {
@@ -64,10 +71,10 @@ export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode
   // closes that one after this
   useEffect(() => {
     if (mode !== "present" && mode !== "full") return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) { e.preventDefault(); setMode(escapeMode(mode, before.current)); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) { e.preventDefault(); stepOut(); } };
     document.addEventListener("keydown", key);
-    // in browser fullscreen the browser takes Escape itself and only ends the fullscreen: Full ends with it
-    const gone = () => { if (mode === "full" && !document.fullscreenElement) setMode(escapeMode("full", before.current)); };
+    // a browser that keeps Escape to itself only ends its fullscreen: that is one step out too
+    const gone = () => { if (mode === "full" && !document.fullscreenElement) stepOut(); };
     document.addEventListener("fullscreenchange", gone);
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("fullscreenchange", gone); };
   }, [mode]);
@@ -79,6 +86,7 @@ export const splitClass = (m: SplitMode) => (m === "off" ? "" : m === "split" ? 
 
 /** The left pane: the Office field, live as the Office tab shows it. Present and Full add a way out for a mouse. */
 export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMode; onMode: (m: SplitMode) => void; onFull: () => void; children: ReactNode }) {
+  const panel = usePanelOpen();
   if (mode === "off") return null;
   return (
     <>
@@ -87,7 +95,7 @@ export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMod
     <section className="split-office" aria-label="Office" data-split={mode}>
       <div className="split-acts">
         {mode === "full" ? (
-          <button className="chip split-leave" aria-label="Leave fullscreen" title="Back to the screen before (Escape)" onClick={onFull}><span aria-hidden="true">✕ </span><span className="w">Leave fullscreen (Esc)</span></button>
+          <button className="chip split-leave" aria-label={panel ? "Close the panel" : "Leave fullscreen"} title={panel ? "Close the panel (Escape); once more leaves fullscreen" : "Back to the screen before (Escape)"} onClick={onFull}><span aria-hidden="true">✕ </span><span className="w">{panel ? "Close panel (Esc)" : "Leave fullscreen (Esc)"}</span></button>
         ) : (
           <button className="chip split-leave" aria-label="Fullscreen" title="The Office alone on the whole screen (Escape leaves)" onClick={onFull}><span aria-hidden="true">⛶ </span><span className="w">Fullscreen</span></button>
         )}
