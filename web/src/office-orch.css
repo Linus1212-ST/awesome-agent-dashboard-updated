@@ -18,7 +18,7 @@
 .oo-b.oo-go2 { border-color: transparent; background: linear-gradient(#2f8453, #256e43); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 3px rgba(3, 6, 20, .4); }
 /* the dock: the two acts are filled, the counts are plain text on the glass until you point at one; a zero steps back */
 .oo-dock .oo-st:not([aria-expanded="true"]) { border-color: transparent; background: none; }
-.oo-dock .oo-st:hover { background: var(--bg); border-color: var(--line); box-shadow: none; }
+.oo-dock .oo-st:hover:not([aria-expanded="true"]) { background: var(--bg); border-color: var(--line); box-shadow: none; }
 .oo-st b { font-weight: 700; font-variant-numeric: tabular-nums; } .oo-dock .oo-st.zero:not([aria-expanded="true"]) { color: color-mix(in srgb, var(--muted) 88%, var(--card)); } .oo-dock .oo-st.zero i { background: var(--line); }
 .oo-b, .oo-x, .ow-cm-b, .ow-cm-t, .ow-switch button, .ow-role, .ow-run { transition: background-color .15s, border-color .15s, color .15s, transform .1s; }
 :is(.oo-b, .oo-x, button.ow-cm-b, button.ow-cm-t, .ow-role, .ow-run):active { transform: translateY(1px); }
@@ -92,9 +92,23 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .oo-opt::after { content: ""; flex: none; width: 0.35em; height: 0.7em; margin: 0 0.3em 0.2em 0; border: solid transparent; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .oo-opt[aria-checked="true"]::after { border-color: currentColor; }
 .oo-opt:disabled { opacity: 1; color: var(--muted); cursor: not-allowed; }
 .oo-menu:has(.oo-more) { width: min(20em, calc(100vw - 16px)); } .oo-more > * { margin: 4px; } .oo-more button { min-height: 40px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
-@media (pointer: coarse) { .oo-pill > .oo-b, .oo-opt, .oo-tools > .primary, .oo-more button, .start-dialog.office .start-kind button { min-height: 44px; } .start-dialog.office .oo-x { width: 44px; height: 44px; } }
-@media (max-width: 560px) { .oo-tools > .primary { flex: 1 1 100%; } .oo-box > textarea { border-radius: 0; max-height: none; } /* phoneBox.ts sets its height */ .oo-box > .oo-tools { gap: 6px; }
-  .oo-box .oo-pill > .oo-b { padding: 0 0.45em; gap: 0.35em; } .oo-box .oo-pill > .oo-b em { display: none; } } /* two rows of picks at 390 px */
+@media (pointer: coarse) { .oo-pill > .oo-b, .oo-opt, .oo-tools > .primary, .oo-more button, .start-dialog.office .start-kind button, .start-dialog.office .keep-session { min-height: 44px; } .start-dialog.office .keep-session { display: inline-flex; align-items: center; gap: 0.5em; } .start-dialog.office .oo-x { width: 44px; height: 44px; } }
+/* a phone, a fold, a small tablet: the picks are two even columns and the send button the whole row under them, so no width leaves a ragged row */
+@media (max-width: 860px) {
+  .oo-box > .oo-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .oo-box .oo-pill > .oo-b, .start-form > .oo-tools > .oo-pill > .oo-b { width: 100%; justify-content: space-between; }
+  .oo-box .oo-pill:nth-child(odd):has(+ .primary), .oo-box > .oo-tools > .primary { grid-column: 1 / -1; }
+  .oo-box > .oo-tools > .primary { margin: 0; min-height: 48px; }
+  .start-form > .oo-tools > .oo-pill { flex: 1 1 auto; }
+}
+@media (max-width: 560px) {
+  .oo-box > textarea { border-radius: 0; max-height: none; } /* phoneBox.ts sets its height */
+  .oo-box .oo-pill > .oo-b { padding: 0 0.75em; }
+}
+@media (max-width: 900px) { .oo-box .oo-pill > .oo-b:not([title="Effort"]) em { display: none; } } /* the name keeps the room */
+@media (min-width: 861px) and (max-width: 900px) { .oo-box .oo-pill > .oo-b { padding: 0 0.45em; } .oo-box > .oo-tools > .primary { padding: 0 0.9em; } } /* a phone on its side: one row */
+@media (max-width: 400px) { .oo-box .oo-pill > .oo-b { padding: 0 0.5em; gap: 0.3em; } }
+@media (max-width: 340px) { .oo-box .oo-pill > .oo-b em, .oo-box .oo-pill > .oo-b[title="Effort"] em { display: none; } }
 /* a question, asked as a chat asks it: every option is one row to press, then your own words, then Send */
 .ask { padding: 10px 0 12px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .oo-scroll > .ask:first-child { border-top: 0; padding-top: 0; }
@@ -141,11 +155,24 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .oo-live { order: 3; flex-basis: 100%; }
 .oo-live .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--live); margin-right: 6px; }
 /* the Start form over the Office: what to do comes first, then its project, then where it runs */
-.start-dialog.office { font-size: max(16px, 0.75rem); }
+.start-dialog.office { width: min(38rem, 92vw); font-size: max(16px, 0.75rem); }
+@media (min-width: 561px) and (max-width: 1199px) { .start-dialog.office { font-size: clamp(0.5rem, 1.8vw, 0.75rem); } .start-dialog.office .start-dialog-body { padding: 1.2em 1.4em; } } /* a tablet is not a laptop: the text steps down with the width */
 .start-dialog.office :is(.small, .keep-session, select, textarea, .chip, .sec-head) { font-size: 1em; }
 .start-dialog.office h2 { font-size: 1.25em; font-weight: 700; color: var(--fg); }
 .start-dialog.office .start-dialog-head { flex-wrap: nowrap; gap: 8px; } .start-dialog.office .start-dialog-head h2 { flex: 1 1 0; min-width: 0; }
-@media (max-width: 480px) { .start-dialog.office .start-dialog-head { flex-wrap: wrap; } .start-dialog.office .start-dialog-head h2 { flex: 1 1 70%; } .start-dialog.office .start-kind { order: 1; } } /* the title on one line with ✕, the kinds under it */
+/* a phone on its side: the form is nearly as high as the screen, so the send button is in sight */
+@media (max-height: 500px) and (min-width: 561px) {
+  .start-dialog.office { max-height: calc(100dvh - 12px); } .start-dialog.office .start-dialog-body { padding-block: 0.5em 0.8em; } .start-dialog.office .start-dialog-head { margin-bottom: 0.4em; }
+  .start-dialog.office .oo-box > textarea { min-height: 2.8em; }
+}
+/* a phone: a sheet from the bottom edge, as wide as the screen; the title on one line with ✕, the kinds under it */
+@media (max-width: 560px) {
+  .start-dialog.office { width: 100%; max-width: none; max-height: 94dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 40vh 0 var(--card); } /* the shadow is the sheet carried on: iPhone Safari shows the page under it, behind its address bar and keyboard */
+  .start-dialog.office .start-dialog-body { padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .start-dialog.office .start-dialog-head { flex-wrap: wrap; } .start-dialog.office .start-dialog-head h2 { flex: 1 1 70%; }
+  .start-dialog.office .start-kind { order: 1; flex: 1 1 100%; } .start-dialog.office .start-kind button { flex: 1; }
+  .start-dialog.office .keep-session { margin: 0; }
+}
 /* the HUD switch (the owner, 2026-12-20: "has a button to hide the HUD"): bottom right, the one thing left when the HUD is off */
 .oo-b.oo-hud { position: absolute; z-index: 32; right: 14px; bottom: 18px; font-size: clamp(15px, 2cqw, 0.6875rem); }
 .oo-hud.off { opacity: 0.75; }
@@ -165,15 +192,29 @@ section:first-child > .oo-sub { margin-top: 4px; }
   .oo-link, .oo-x { min-height: 44px; } .oo-x { width: 44px; }
   .oo-strip { --top: 118px; left: 6px; right: 6px; }
 }
-/* a phone: the dock takes the whole width and the HUD button stands in its last row, so it is two rows, not three */
+/* a narrow Office: the dock takes the whole width and the HUD button stands at the end of its last row */
 @container office (max-width: 699px) {
   .ow-world .oo-dock:not(.oo-folded) { width: calc(100% - 12px); max-width: none; }
   .ow-world .oo-dock:not(.oo-folded) > :last-child { margin-right: 76px; }
-  .ow-world .oo-dock:not(.oo-folded) ~ .oo-hud { right: 16px; bottom: 16px; }
+  .ow-world .oo-dock:not(.oo-folded) ~ .oo-hud { right: 15px; bottom: 15px; width: 60px; padding: 0; }
+  .oo-now > h3 { margin: 0 -10px 8px; padding: 0 0 6px 10px; }
 }
-@container office (max-width: 329px) { .oo-dock .oo-b, .oo-b.oo-hud { padding: 5px 6px; } } /* the smallest phone keeps the two rows */
-/* too narrow for one row: the counts start the second row, so ▾ never stands there alone */
-@container office (min-width: 330px) and (max-width: 599px) { .ow-world .oo-dock > .oo-b:has(+ .oo-narrow), .ow-world .oo-dock > .oo-b:has(+ .oo-wide + .oo-narrow) { margin-right: calc(100cqw - 330px); } }
+/* a phone: two full rows. Session, Plan and ▾; then what waits, what runs and HUD. The empty ::before breaks the row */
+@container office (max-width: 559px) {
+  .ow-world .oo-dock:not(.oo-folded) { gap: 3px 6px; }
+  .ow-world .oo-dock:not(.oo-folded)::before { content: ""; order: 1; flex: 0 0 100%; }
+  .ow-world .oo-dock:not(.oo-folded) > .oo-b { order: 2; flex: 1 1 auto; text-align: center; border-color: var(--line); }
+  .ow-world .oo-dock:not(.oo-folded) > :is(.oo-go, .oo-go2) { order: 0; flex: 1 1 0; border-color: transparent; }
+  .ow-world .oo-dock:not(.oo-folded) > :last-child { order: 0; flex: 0 0 60px; margin: 0; }
+  .ow-world .oo-dock:not(.oo-folded) > .oo-narrow { margin-right: 66px; line-height: 1.2; }
+}
+@container office (max-width: 379px) { .oo-dock .oo-b { padding: 5px 6px; } }
+@container office (max-width: 339px) { .ow-world .oo-dock:not(.oo-folded) > .oo-b:has(~ .oo-narrow):not(.oo-go, .oo-go2) { flex: 0 1 auto; } .ow-world .oo-dock:not(.oo-folded) > .oo-narrow { flex: 1 1 0; } } /* the smallest phone: the counts take two lines, the dock stays two rows */
+/* a finger needs 44 px: the dock, the panels, the corner buttons, the ≡ menu */
+@media (pointer: coarse) {
+  .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
+  .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b) { min-width: 44px; } .ow-head-c .ow-tc-t { line-height: 42px; }
+}
 .oo-strip.oo-inline { position: relative; z-index: auto; max-height: none; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; } /* z: the ≡ menu opens over it */
 /* the galaxy theme (the owner, 2026-12-20: "yes the dock in galaxy theme"): the same parts in the galaxy's dark glass and cyan
    edge, by the page's colour names set to the galaxy's; the dock sits left, above the hint line and right of the NAV tab */

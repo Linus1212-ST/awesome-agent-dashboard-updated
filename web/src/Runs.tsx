@@ -21,6 +21,7 @@ import { LiveText, PcText, RunPictures } from "./FileView";
 import { RunAgents, RunMark, useAgentMarks } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
+import { usePhone } from "./phone";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { useFamily, useProjects, useProjectSettings } from "./data";
 import { defaultOf, inUse } from "./projectData";
@@ -87,7 +88,7 @@ export const scoreText = (x: LocalModel) =>
 export function StartForm({ plan = false, personal = false, project: preset = "", folder: presetFolder = "", text = "", office = false, onStarted }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string; folder?: string; text?: string; office?: boolean; onStarted?: () => void }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
-  const local = t.provider === "local";
+  const local = t.provider === "local", phone = usePhone();
   const [files, setFiles] = useState<string[]>([]);
   const [folder, setFolder] = useState(presetFolder);
   const [keep, setKeep] = useState(true);
@@ -186,7 +187,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         rows={office ? 4 : 3}
         data-first
         value={prompt}
-        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"} (${sendKeyHint()})`}
+        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"}${office && phone ? "" : ` (${sendKeyHint()})`}`}
         onKeyDown={onSendKey(start, busy || !!t.why)}
         onChange={(e) => {
           setPrompt(e.target.value);

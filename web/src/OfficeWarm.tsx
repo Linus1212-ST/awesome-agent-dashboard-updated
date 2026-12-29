@@ -309,11 +309,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
     let seen: HTMLElement | null = null;
     const fit = () => {
       const pane = paneOf(); if (pane !== seen) { if (seen) ro.unobserve(seen); if (pane) ro.observe(pane); seen = pane; }
-      const r = wrap.getBoundingClientRect();
+      const r = wrap.getBoundingClientRect(), full = !!wrap.closest(".app.split.full");
       const h = pane
         ? pane.clientHeight - (r.top - pane.getBoundingClientRect().top - pane.clientTop + pane.scrollTop) - parseFloat(getComputedStyle(pane).paddingBottom || "0")
-        : window.innerHeight - (wrap.closest(".app.split.full") ? 0 : 8); // the page scrolls (a phone): the Office is one screen high, under what sits above it; Office fullscreen: to the very bottom
-      setFitH(Math.max(MIN_FIT, Math.floor(h)));
+        : window.innerHeight - (full ? 0 : 8); // the page scrolls (a phone): the Office is one screen high, under what sits above it; Office fullscreen: to the very bottom
+      setFitH(Math.max(full ? 1 : MIN_FIT, Math.floor(h))); // fullscreen has nothing to scroll, so what is taller than the screen is out of reach (iPhone Safari on its side leaves 292 px)
     };
     const ro = new ResizeObserver(fit); fit(); ro.observe(document.documentElement); window.addEventListener("resize", fit);
     return () => { ro.disconnect(); window.removeEventListener("resize", fit); };
