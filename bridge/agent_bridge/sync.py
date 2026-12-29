@@ -23,16 +23,44 @@ class State:
 
     def __init__(self, path: Path):
         self.path = path
-        raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        raw = self._read(path)
         if raw.get("version") != self.VERSION:
             raw = {}
         self.files: dict[str, dict] = raw.get("files", {})
         self.written: dict[str, str] = raw.get("written", {})
         self.held: dict[str, dict] = raw.get("held", {})  # per session document: tokens, lastAt and when it was last written
 
+    @staticmethod
+    def _read(path: Path) -> dict:
+        """The saved state, or {} when there is none or it cannot be read. The state is only a note of what the logs
+        held, so a damaged file (2026-12-29: a power cut left its last 13 MB as zero bytes, and every round of the
+        watch loop failed on it, so no inbox answer went out) is set aside under a dated name, said once in the log,
+        and every log is read again."""
+        if not path.exists():
+            return {}
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+            why = "not a JSON object"
+        except (ValueError, OSError) as e:  # ValueError: bad JSON and bad UTF-8 both
+            why = str(e)[:160]
+        aside = path.with_name(f"{path.name}.damaged-{time.strftime('%Y-%m-%d-%H%M%S')}")
+        try:
+            os.replace(path, aside)
+            kept = f"set aside as {aside.name}"
+        except OSError as e:
+            kept = f"left in place ({e})"
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} sync state {path.name} cannot be read ({why}): {kept}; "
+              "every log is read again", flush=True)
+        return {}
+
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"version": self.VERSION, "files": self.files, "written": self.written, "held": self.held}), encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"version": self.VERSION, "files": self.files, "written": self.written, "held": self.held}))
+            f.flush()
+            os.fsync(f.fileno())  # on the disk before the swap: a power cut then keeps the old file or the new, whole
         os.replace(tmp, self.path)
 
 
