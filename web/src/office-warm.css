@@ -11,14 +11,14 @@
 /* a run's own window lies over its floor's list, above the dock, so its message box and buttons are never under it */
 .ow-window { inset: 56px 12px calc(28px + var(--oo-dock-h, 56px)); display: flex; flex-direction: column; }
 .ow-window > h3 { flex: none; }
-.ow-over-f:has(.ow-cm-p, .ow-panel) ~ .ow-window { z-index: 5; } /* what ≡ opens on the List is read first, the window waits under it */
+.ow-over-f:has(.ow-cm-p) ~ .ow-window { z-index: 5; } /* what ≡ opens on the List is read first, the window waits under it */
 /* the Office measures itself, not the window: in Split it has 62 % of it. Text and breakpoints follow that width */
 .ow-world, .ow[data-theme="galaxy"] { container: office / inline-size; --ow-fs: clamp(15px, 2.4cqw, 0.8125rem); }
 .ow-world, .ow[data-theme="galaxy"] { isolation: isolate; } /* one layer: the corner buttons (split.css) lie over all of it, in every browser */
 /* the plain Office tab on a phone: the page scrolls, so the Office measures the window, not a pane as high as itself */
 @media (max-width: 900px) { .app:not(.split) > .main:has(.ow-zoomwrap, .gx-wrap) { overflow: visible; } }
 .ow[data-theme="galaxy"] { container-type: size; } /* its height too: Present on a phone gives it 340 px of a tall window */
-.ow-over:not([data-view="list"]):has(.ow-cm-p, .ow-panel), .ow-tc:has(.ow-cm-p, .ow-panel) { z-index: 40; } /* what ≡ opens lies over the run bar, the dock (30) and its panels (31) */
+.ow-over:not([data-view="list"]):has(.ow-cm-p), .ow-tc:has(.ow-cm-p) { z-index: 40; } /* what ≡ opens lies over the run bar, the dock (30) and its panels (31) */
 .ow-panel { position: relative; background: var(--card); color: var(--fg); border: 1px solid var(--sky-edge); border-radius: 16px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
 .ow-stage { isolation: isolate; position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--ow-bg); }
 .ow-stage canvas { display: block; width: 100%; height: 100%; }
@@ -107,7 +107,6 @@
 .ow-head-c .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; padding: 4px 0; } .ow-head-c .ow-cm-r > :first-child { color: var(--muted); }
 .ow-head-c .ow-cm-p button { font: inherit; font-weight: 600; line-height: 1.4; border: 1px solid var(--ow-line); border-radius: 999px; background: var(--bg); color: inherit; padding: 0 12px; cursor: pointer; min-height: 32px; }
 .ow-head-c .ow-cm-hold { background: var(--ow-wait); color: #fff; font-weight: bold; border-radius: 999px; padding: 0 0.5rem; }
-.ow-head-c .ow-panel { position: absolute; left: 0; top: calc(100% + 8px); z-index: 20; width: min(640px, calc(100cqw - 24px)); max-height: 70vh; overflow: auto; }
 /* the corner keeps the size of the house's own chips (☀ Noon, ? Key), not the page's 30 px body */
 .ow-head-c { font-size: 16px; gap: 8px; }
 .ow-head-c .ow-cm-b { width: 40px; min-height: 36px; font-size: 18px; }

@@ -73,7 +73,7 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx[data-wide="false"] .gx-ctl { left: 6px; right: 6px; transform: none; width: auto; }
 .gx[data-wide="false"] .gx-ctl button { font-size: 13px; padding: 4px 8px; }
 /* what you open lies over the dock at the top (30), and starts under the corner buttons */
-.gx[data-wide="false"] :is(.gx-card, .gx-hud), .gx-menu:has(.ow-cm-p, .ow-panel) { z-index: 31; }
+.gx[data-wide="false"] :is(.gx-card, .gx-hud), .gx-menu:has(.ow-cm-p) { z-index: 31; }
 .gx[data-wide="false"] .gx-card { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 52px); max-height: calc(100% - 200px - var(--gx-top, 0px)); }
 .gx[data-wide="false"] .gx-hud { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 52px); bottom: 52px; overflow: hidden auto; }
 /* a sheet: the three panels scroll as one when they do not fit, and nothing shows through them */
@@ -163,7 +163,6 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx-menu .ow-cm-p button[aria-pressed="true"] { background: #0f3a55; border-color: #6fe7ff; }
 .gx-menu .ow-cm-p button:focus-visible { outline: 2px solid #6fe7ff; }
 .gx-menu .ow-cm-hold { background: #ffcf4a; color: #1a1300; font-weight: 700; padding: 1px 7px; letter-spacing: 0.04em; }
-.gx-menu .ow-panel { position: absolute; left: 0; top: 44px; width: min(640px, calc(100vw - 40px)); max-height: 70vh; overflow: auto; z-index: 10; }
 .gx[data-wide="false"] .gx-where { font-size: 15px; line-height: 1.3; top: 18px; right: var(--acts, 60px); } /* clear of the Fullscreen button */
 /* narrow: the read-out sits under the title line */
 .gx[data-wide="false"] .gx-mvhud { top: 52px; left: 16px; }
