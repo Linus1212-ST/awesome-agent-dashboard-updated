@@ -185,7 +185,7 @@ export type Plan = {
   id: string; title: string; sessionId: string; machine: string; cwd: string; workType: string;
   firstTitle?: string; // the name the session gave, kept once the owner renames the plan (planName.ts)
   project?: string; // its project (bridge projects.py); none: the Settings default
-  status: "open" | "done" | "closed"; current: number; createdAt: string; updatedAt: string; closeNote?: string; // "done": the old word for closed
+  status: "open" | "done" | "closed" | "archived"; current: number; createdAt: string; updatedAt: string; closeNote?: string; // "done": the old word for closed; "archived": kept, in no report (bridge projects.py PLAN_ARCHIVED; the owner, 2026-12-29: "I'll have archive status from plan later so make the status")
   format?: number; // plan format number (bridge inbox.py PLAN_FORMAT); none: 1 with parts, else 0
   upgradedTo?: string; // the plan in the latest format this older plan moved to (bridge runs.py _upgrade_first)
   chosen?: number; // the version on the chosen line (default: the newest)
