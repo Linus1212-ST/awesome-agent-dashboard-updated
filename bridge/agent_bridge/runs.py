@@ -896,6 +896,13 @@ class Runs:
 
     def _act(self, c: dict, action) -> str | None:
         """One command, by its action."""
+        if action == "message" and c.get("status") == "new" and not c.get("project") and not c.get("planId"):
+            # a message run (an answer on a review, an ask back) works in its parent session's project (projects.inherited)
+            from . import projects
+            pj = projects.inherited(self.store, c)
+            if pj:
+                self.store.update(f"commands/{c['id']}", {"project": pj})
+                c = {**c, "project": pj}
         return (self._start(c) if action == "start" else self._message(c) if action == "message"
                     else self._stop(c) if action == "stop" else self._job_clear(c) if action == "job_clear" else self._job_stop(c) if action == "job_stop" else self._check(c) if action == "check"
                     else self._plan(c) if action == "plan" else self._approve_generated(c) if action == "approve_generated"

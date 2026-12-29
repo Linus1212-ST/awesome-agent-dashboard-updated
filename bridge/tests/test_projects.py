@@ -525,3 +525,21 @@ def test_a_runs_end_sends_no_reporter_and_the_panel_gets_the_direct_report(store
     assert rep["direct"] is True and rep["costUsd"] == 0.0 and rep["at"]
     assert "- Open: plan 1 · build · steps 1 of 3 done, 1 failed · last work" in rep["text"]
     assert "- Waits for you: s1 done · plan 1 (card i1)" in rep["text"] and "- Done: 2026-12-26 s1 done · plan 1 (card i1)" in rep["text"]
+
+
+def test_an_answer_run_inherits_its_parent_sessions_project(store):
+    """The owner, 2026-12-30: "review message not inherit the project from parent fix and push it"."""
+    projects.ensure(store)
+    pid = projects.create(store, "Dash")
+    store.put_many({
+        "commands/a1": {"id": "a1", "action": "start", "sessionId": "s1", "project": pid, "createdAt": "2026-12-29T01"},
+        "commands/b1": {"id": "b1", "action": "message", "sessionId": "s2", "freshFrom": "s1", "createdAt": "2026-12-29T02"},
+        "commands/f1": {"id": "f1", "action": "start", "sessionId": "s9", "createdAt": "2026-12-29T01"},
+    })
+    answer = {"id": "x", "action": "message", "sessionId": "s1", "inboxId": "i1", "status": "new"}
+    assert projects.inherited(store, answer) == pid
+    assert projects.inherited(store, {**answer, "sessionId": "s2"}) == pid  # a fresh handoff reads the session it came from
+    assert projects.inherited(store, {**answer, "sessionId": "s9"}) == ""   # a free session stays free
+    assert projects.inherited(store, {**answer, "planId": "p1"}) == ""      # a plan decides
+    store.put_many({"plans/p2": {"id": "p2", "project": pid, "sessionId": "s9"}})
+    assert projects.inherited(store, {**answer, "sessionId": "s9"}) == pid  # the session's plan's project

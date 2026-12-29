@@ -956,6 +956,38 @@ def project_of_run(store, c: dict) -> str:
     return ""
 
 
+def inherited(store, c: dict) -> str:
+    """The project a message run takes from its parent session when it names none and no plan: an answer on a review
+    or a question, an ask back, a message (the owner, 2026-12-30: "review message not inherit the project from parent
+    fix and push it"). The parent session's project: the owner's move of it, else its plan's, else the newest of its
+    runs that worked in a project; a session made by a fresh handoff (freshFrom) reads the session it came from too.
+    "" when the parent worked in no project (a free session stays free)."""
+    from .family import parent_session
+
+    if c.get("project") or c.get("planId") or c.get("action") != "message":
+        return ""
+    sid = parent_session(store, c)
+    ids = {p["id"] for p in all_projects(store)}
+    seen: set[str] = set()
+    while sid and sid != "unknown" and sid not in seen and len(seen) < 10:
+        seen.add(sid)
+        row = store.get(f"{PICKS}/{sid}")
+        if str((row or {}).get("project") or "") in ids:
+            return str(row["project"])
+        held = sorted(store.where("plans", "sessionId", sid), key=lambda p: str(p.get("updatedAt") or p.get("createdAt") or ""))
+        for p in reversed(held):
+            pj = str(p.get("project") or "")
+            return pj if pj in ids else default_project(store)
+        runs = sorted((r for r in store.where("commands", "sessionId", sid) if r.get("action") in RUNS and r.get("id") != c.get("id")),
+                      key=lambda r: str(r.get("createdAt") or ""), reverse=True)
+        for r in runs:
+            pj = project_of_run(store, r)
+            if pj in ids:
+                return pj
+        sid = next((str(r["freshFrom"]) for r in runs if r.get("freshFrom")), "")
+    return ""
+
+
 def run_ended(store, c: dict, text: str = "") -> str:
     """After every run's end (runs.py _finish). Sends no reporter (the owner, 2026-12-29: "no run sub agent for all
     plans, only active running plan got a sub agent to ask, the rest read from log, data and then report directly"):
