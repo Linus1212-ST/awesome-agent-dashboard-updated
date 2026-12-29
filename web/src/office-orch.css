@@ -6,7 +6,7 @@
 .oo-dock, .oo-panel, .oo-strip, .oo-hud, .start-dialog.office { font-family: var(--font, system-ui, sans-serif); font-size: clamp(15px, 2cqw, 0.6875rem); color: var(--fg); box-sizing: border-box; }
 .oo-dock *, .oo-panel *, .oo-strip * { box-sizing: border-box; }
 .oo-dock, .oo-panel, .start-dialog.office { background: var(--card); border: 1px solid var(--sky-edge); border-radius: 22px; box-shadow: var(--sky-glass), 0 16px 48px rgba(3, 6, 20, .28); }
-.ow-world :is(.oo-dock, .oo-strip.oo-panel, .oo-hud) { background: var(--sky-bg); backdrop-filter: blur(14px) saturate(1.3); }
+.ow-world :is(.oo-dock, .oo-strip.oo-panel, .oo-hud) { background: var(--sky-bar); backdrop-filter: blur(14px) saturate(1.3); }
 .oo-dock { position: absolute; z-index: 30; left: 14px; bottom: 18px; display: flex; gap: 6px; align-items: center; padding: 6px 8px; max-width: calc(100% - 28px - 6.8em); flex-wrap: wrap; }
 .oo-dock.oo-folded { padding: 4px; }
 .oo-b { border: 1px solid var(--line); border-radius: 999px; padding: 0.2em 0.6em; font: inherit; font-weight: 600; background: var(--bg); color: var(--fg); cursor: pointer; white-space: nowrap; min-height: 36px; }
@@ -19,7 +19,7 @@
 /* the dock: the two acts are filled, the counts are plain text on the glass until you point at one; a zero steps back */
 .oo-dock .oo-st:not([aria-expanded="true"]) { border-color: transparent; background: none; }
 .oo-dock .oo-st:hover { background: var(--bg); border-color: var(--line); box-shadow: none; }
-.oo-st b { font-weight: 700; font-variant-numeric: tabular-nums; } .oo-dock .oo-st.zero:not([aria-expanded="true"]) { color: color-mix(in srgb, var(--muted) 78%, var(--card)); } .oo-dock .oo-st.zero i { background: var(--line); }
+.oo-st b { font-weight: 700; font-variant-numeric: tabular-nums; } .oo-dock .oo-st.zero:not([aria-expanded="true"]) { color: color-mix(in srgb, var(--muted) 88%, var(--card)); } .oo-dock .oo-st.zero i { background: var(--line); }
 .oo-b, .oo-x, .ow-cm-b, .ow-cm-t, .ow-switch button, .ow-role, .ow-run { transition: background-color .15s, border-color .15s, color .15s, transform .1s; }
 :is(.oo-b, .oo-x, button.ow-cm-b, button.ow-cm-t, .ow-role, .ow-run):active { transform: translateY(1px); }
 .oo-stop { border-color: var(--bad); background: var(--danger-bg); color: var(--bad); }

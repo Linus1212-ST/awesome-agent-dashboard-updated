@@ -33,7 +33,7 @@
 .ow-legend { position: absolute; left: 0.75rem; bottom: 0.5rem; margin: 0; background: #2b3442; color: #fff; border-radius: 14px; padding: 0.05rem 0.6rem; font-size: max(13px, 0.55rem); }
 /* one of a few: a track with the picked one raised on it. Solid blue is kept for the one main act of a view (.oo-go) */
 .ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
-.ow-switch { align-self: flex-start; background: var(--sky-bg); border-color: var(--sky-edge); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); margin: 0 0 0.5rem; }
+.ow-switch { align-self: flex-start; background: var(--sky-bar); border-color: var(--sky-edge); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); margin: 0 0 0.5rem; }
 :is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind) button { border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 600; box-shadow: none; }
 :is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind) button:hover { color: var(--fg); filter: none; }
 :is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind) button:is(.on, [aria-pressed="true"], [aria-checked="true"]) { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 3px rgba(3, 6, 20, .3); }
@@ -98,7 +98,7 @@
 .ow-head-c { flex-wrap: nowrap; } .ow .ow-head-c { pointer-events: none; } .ow .ow-head-c > * { pointer-events: auto; } /* its empty part lies over the Fullscreen button */
 .ow-head-c .ow-cm { position: relative; }
 .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t { font: inherit; font-weight: 600; border: 1px solid var(--sky-edge); border-radius: 999px; min-height: 36px; cursor: pointer;
-  background: var(--sky-bg); color: var(--sky-fg); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); }
+  background: var(--sky-bar); color: var(--sky-fg); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); }
 .ow-head-c .ow-cm-b { width: 44px; padding: 0; font-size: 1.1rem; position: relative; }
 .ow-head-c .ow-cm-t { padding: 0 0.9rem; font-size: 1rem; text-align: left; }
 .ow-head-c .ow-cm-b i { position: absolute; right: -7px; top: -7px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--ow-wait); color: #fff; font: bold 12px/20px Tahoma, sans-serif; font-style: normal; }
@@ -226,20 +226,26 @@
    too"; pick "A. Frosted glass"): light glass by day, dark glass at night, grey-blue in rain, ice blue in snow; the text
    flips to stay at 4.5:1 or more on its plate. office3d/styles.ts sets html[data-ow-sky] = <noon|night>-<clear|rain|snow>. */
 /* depth comes from light and shadow, not from outlines: --sky-edge is a hairline, --sky-glass its shadow with a lit top edge,
-   --sky-lead the line from a name to its house, --sky-dim the scene's soft shade under the controls */
-html { --sky-glass: inset 0 1px 0 #fff, 0 1px 2px rgba(20, 33, 61, .18), 0 6px 18px rgba(20, 33, 61, .2); --sky-lead: rgba(255, 255, 255, .95); --sky-dim: transparent; --sky-page: var(--sky-in);
-  --sky-bg: rgba(255, 255, 255, .9); --sky-fg: #14213d; --sky-fg2: #33415c; --sky-edge: rgba(20, 33, 61, .16); --sky-work: #7a4f00; --sky-card: #ffffff; --sky-in: #eef2f9; --sky-line: #c5cfe0; }
-html[data-ow-sky="noon-rain"] { --sky-bg: rgba(214, 224, 236, .92); --sky-fg: #13233a; --sky-fg2: #2c3b52; --sky-edge: rgba(56, 84, 118, .32); --sky-work: #6e4700; --sky-card: #dfe7f0; --sky-in: #eef3f8; --sky-line: #9fb2c9; }
-html[data-ow-sky="noon-snow"] { --sky-bg: rgba(236, 245, 255, .93); --sky-fg: #0f2f57; --sky-fg2: #2a4466; --sky-edge: rgba(52, 104, 168, .3); --sky-work: #6e4700; --sky-card: #f0f7ff; --sky-in: #e0ecf9; --sky-line: #b4cbe6; }
-html[data-ow-sky^="night"] { --sky-glass: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(3, 6, 20, .5), 0 8px 24px rgba(3, 6, 20, .38); --sky-lead: rgba(214, 224, 255, .7); --sky-dim: rgba(5, 9, 26, .5); --sky-page: color-mix(in srgb, var(--sky-card) 70%, #04060f); }
+   --sky-lead the line from a name to its house, --sky-dim the scene's soft shade under the controls, --sky-bar the dock and
+   the corner buttons. Cream (the user, 2026-12-29: "in the light theme keep the beige background"): all the Office opens is
+   cream by day, and in the page's light theme at night too, where only the names and the corner buttons turn dark */
+html, html[data-ow-light] .ow-world :is(.oo-dock, .oo-panel, .oo-strip, .oo-hud, .ow-panel, .ow-window, .ow-cm-p, .ow-over-f[data-view="list"]), html[data-ow-light] .start-dialog.office { --sky-glass: inset 0 1px 0 #fff, 0 1px 2px rgba(20, 33, 61, .18), 0 6px 18px rgba(20, 33, 61, .2); --sky-lead: rgba(255, 255, 255, .95); --sky-dim: transparent; --sky-page: #fbf1e1; --sky-bar: rgba(255, 250, 242, .94);
+  --sky-bg: rgba(255, 255, 255, .9); --sky-fg: #14213d; --sky-fg2: #33415c; --sky-edge: rgba(122, 84, 40, .28); --sky-work: #7a4f00; }
+html[data-ow-sky="noon-rain"] { --sky-bg: rgba(214, 224, 236, .92); --sky-fg: #13233a; --sky-fg2: #2c3b52; --sky-edge: rgba(56, 84, 118, .32); --sky-work: #6e4700; }
+html[data-ow-sky="noon-snow"] { --sky-bg: rgba(236, 245, 255, .93); --sky-fg: #0f2f57; --sky-fg2: #2a4466; --sky-edge: rgba(52, 104, 168, .3); --sky-work: #6e4700; }
+html[data-ow-sky^="night"] { --sky-glass: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(3, 6, 20, .5), 0 8px 24px rgba(3, 6, 20, .38); --sky-lead: rgba(214, 224, 255, .7); --sky-dim: rgba(5, 9, 26, .5); --sky-page: color-mix(in srgb, var(--sky-card) 70%, #04060f); --sky-bar: var(--sky-bg); }
 html[data-ow-sky="night-clear"] { --sky-bg: rgba(16, 22, 44, .84); --sky-fg: #f2f5ff; --sky-fg2: #c9d3ee; --sky-edge: rgba(172, 188, 255, .26); --sky-work: #ffc94d; --sky-card: #121931; --sky-in: #1d2747; --sky-line: #3d4a7d; }
 html[data-ow-sky="night-rain"] { --sky-bg: rgba(20, 30, 42, .9); --sky-fg: #e6eef7; --sky-fg2: #c3d0de; --sky-edge: rgba(172, 204, 234, .26); --sky-work: #ffc94d; --sky-card: #16222f; --sky-in: #21313f; --sky-line: #3d566d; }
 html[data-ow-sky="night-snow"] { --sky-bg: rgba(28, 40, 64, .9); --sky-fg: #eef6ff; --sky-fg2: #c9daf0; --sky-edge: rgba(200, 226, 255, .3); --sky-work: #ffc94d; --sky-card: #1e2b44; --sky-in: #293a58; --sky-line: #4a6288; }
 /* everything the Office opens wears the same glass, solid so long text reads well and the town keeps its speed: the page's
-   colour names set to the sky's, so a page part inside a panel (an Inbox card, a run's replies) follows too */
-.ow-world, .start-dialog.office { color-scheme: light; --card: var(--sky-card); --bg: var(--sky-in); --fg: var(--sky-fg); --muted: var(--sky-fg2); --line: var(--sky-line); --second: var(--sky-fg2); --second-bg: var(--sky-in);
-  --accent: #1a5799; --accent-bg: #d9e7f8; --live: #2f6310; --bad: #a32020; --wait: #faeeda; --wait-fg: #7a4708; --danger-bg: #fbe4e4; }
-html[data-ow-sky^="night"] :is(.ow-world, .start-dialog.office) { color-scheme: dark; --accent: #a9ccf8; --accent-bg: #1d3f73; --live: #9fd163; --bad: #ff9f9f; --wait: #4a3706; --wait-fg: #ffc94d; --danger-bg: #43202b; }
+   colour names set to the Office's, so a page part inside a panel (an Inbox card, a run's replies) follows too */
+html[data-ow-sky^="night"] :is(.ow-world, .start-dialog.office) { color-scheme: dark; --card: var(--sky-card); --bg: var(--sky-in); --fg: var(--sky-fg); --muted: var(--sky-fg2); --line: var(--sky-line); --second: var(--sky-fg2); --second-bg: var(--sky-in);
+  --accent: #a9ccf8; --accent-bg: #1d3f73; --live: #9fd163; --bad: #ff9f9f; --wait: #4a3706; --wait-fg: #ffc94d; --danger-bg: #43202b; }
+/* the cream one last: in the light theme it wins over the night one above */
+.ow-world, .start-dialog.office, html[data-ow-light] .ow-world :is(.oo-dock, .oo-panel, .oo-strip, .oo-hud, .ow-panel, .ow-window, .ow-cm-p, .ow-over-f[data-view="list"]), html[data-ow-light] .start-dialog.office {
+  color-scheme: light; --card: #fffaf2; --bg: #fbf1e1; --fg: #2b1d14; --muted: #6b4f3a; --line: #e3c9a6; --second: #6b4f3a; --second-bg: #fbf1e1;
+  --accent: #1a5799; --accent-bg: #d9e7f8; --live: #2f6310; --bad: #a32020; --wait: #faeeda; --wait-fg: #7a4708; --danger-bg: #fbe4e4;
+  --ow-ink: var(--fg); --ow-soft: var(--muted); --ow-card: var(--card); --ow-line: var(--line); color: var(--fg); } /* .ow's names again: taken there, they would be the night's */
 .ow-label { transition: background .4s, color .4s, border-color .4s; }
 .ow .ow-tower-tag:not([data-dot]), .ow .ow-tower-tag[data-open] { font-size: clamp(14px, 2.2cqw, 0.86em); letter-spacing: .01em; padding: 0.1em 0.6em; line-height: 1.5;
   background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 1px solid var(--sky-edge); border-radius: 12px; box-shadow: var(--sky-glass); }
