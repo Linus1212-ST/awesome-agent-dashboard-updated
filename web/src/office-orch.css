@@ -71,7 +71,8 @@ section:first-child > .oo-sub { margin-top: 4px; }
 /* a box to write an order in, as a chat has it: the text, then on its last line what it runs on (one button each,
    RunsOn.tsx) and the button that sends it */
 .oo-box { border: 1px solid var(--line); border-radius: 22px; background: var(--bg); padding: 4px 8px 8px; transition: border-color .15s; }
-.oo-box:focus-within { border-color: var(--accent); } .oo-box:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--accent); }
+/* the form opens with the cursor in the text, so this shows most of the time: the panel's own line, only darker, no ring */
+.oo-box:has(textarea:focus) { border-color: color-mix(in srgb, var(--muted) 60%, var(--line)); }
 .oo-box > textarea, .oo-box > textarea:focus, .oo-panel .oo-box > textarea:not([class]) { display: block; margin: 0; padding: 8px; min-height: 5em; max-height: 40vh; border: 0; background: none; outline: none; resize: none; field-sizing: content; }
 .oo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } .oo-tools > .keep-session { margin: 0 8px 0 0; } .oo-box > .oo-tools { margin: 4px 0 0; }
 .start-dialog.office .start-form > :last-child { margin-bottom: 0; }
