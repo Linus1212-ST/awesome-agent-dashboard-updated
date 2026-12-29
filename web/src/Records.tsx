@@ -24,7 +24,18 @@ export type Rec = {
   important?: boolean; importantAt?: string; importantWords?: string; importantBy?: string;
   versions?: { v: number; text: string; words?: string; at: string; by?: string; note?: string }[];
   links?: { supersedes?: string[]; supersededBy?: string[]; duplicateOf?: string; duplicates?: string[]; retryOf?: string; newReason?: string };
+  ask?: Ask; askMore?: AskLite[];
 };
+// The question inside a record (bridge asks.py; the owner, 2026-12-29: "improve it by save the question inside so next
+// time query can understand what is the question and what is my answer"): the question whole, its options, what it
+// was asked about, the answer now, each answer before, and every ask of it. key "": the record only names the question.
+type AskEntry = { item?: string; at?: string; choice?: string; note?: string; said?: { text?: string; was?: string }[] };
+type AskLite = { item?: string; title?: string; choice?: string; note?: string };
+export type Ask = {
+  key?: string; item?: string; title?: string; question?: string; options?: { label?: string; detail?: string }[]; recommended?: string;
+  about?: Record<string, string>; askedAt?: string; now?: AskEntry; before?: AskEntry[]; asks?: AskEntry[];
+};
+export const answerLine = (e?: AskEntry | AskLite) => (e?.choice ?? "") + (e?.choice && e?.note ? "; note: " : "") + (e?.note ?? "");
 type RecType = "dec" | "att" | "les" | "rule" | "find";
 export const REC_TYPES: { id: RecType; name: string; color: string }[] = [
   { id: "dec", name: "decisions", color: "#5aa9e6" }, { id: "att", name: "attempts", color: "#f2a65a" },
@@ -174,6 +185,63 @@ const ImportantTag = () => <span style={IMPORTANT} data-important>important</spa
 const setImportant = (r: Rec, on: boolean) =>
   updateDoc(doc(db, "records", r.id), { important: on, importantAt: new Date().toISOString(), importantBy: "owner", importantWords: on ? "marked on the Knowledge page" : "mark taken off on the Knowledge page" });
 
+// The question of a record, as the owner picked it on the preview (2026-12-29, "B. Question as a fold"): one line
+// with the question and the answer under the record's text, the rest in a fold that starts closed.
+function AskFold({ r, ask }: { r: Rec; ask: Ask }) {
+  const now = ask.now ?? {}, before = ask.before ?? [], asks = ask.asks ?? [], more = r.askMore ?? [], names = !ask.key;
+  const picked = (l?: string) => !!l && (now.choice === l || (now.choice ?? "").split(" + ").some((p) => p.trim() === l));
+  const was = (l?: string) => !!l && before.some((b) => b.choice === l);
+  const about = Object.entries(ask.about ?? {}).filter(([k]) => k !== "session").map(([k, v]) => `${k} ${String(v).slice(0, 8)}`).join(" · ") || "no plan, no review";
+  return (
+    <>
+      <p className="small" data-ask-line>
+        <b>Question:</b> {ask.title || (ask.question ?? "").split("\n")[0]} · <b>your answer:</b> {answerLine(now)}
+        {before.length > 0 && <span className="muted"> · before: {answerLine(before[before.length - 1])}</span>}
+      </p>
+      <Section id="records.ask" title={`Question and answers (asked ${asks.length}, ${before.length} before)`} open={false}>
+        <div className="ask-q" data-ask-question>
+          <div className="ask-label">Question{names ? " this record names" : ""}</div>
+          <b>{ask.title}</b>
+          <div className="muted small">asked {dd(ask.askedAt ?? "")} · about {about} · asked {asks.length} time{asks.length === 1 ? "" : "s"}</div>
+        </div>
+        <div className="ask-a" data-ask-answer>
+          <div className="ask-label">Your answer{names ? " to that question" : ""} · {dd(now.at ?? "")}</div>
+          <b>{answerLine(now)}</b>
+        </div>
+        {before.map((b, i) => <div key={i} className="ask-b small" data-ask-before>Before · {dd(b.at ?? "")}: {answerLine(b)}</div>)}
+        {names && <p className="muted small">This record names the question; it may not be the record of its answer.</p>}
+        {ask.question && <Md text={ask.question} cwd="" />}
+        {(ask.options ?? []).length > 0 && (
+          <ul className="ask-opts small" data-ask-options>
+            {(ask.options ?? []).map((o, i) => (
+              <li key={i} className={picked(o.label) ? "picked" : was(o.label) ? "was" : ""}>
+                {picked(o.label) && <span className="ask-mark ok">your pick</span>}{!picked(o.label) && was(o.label) && <span className="ask-mark">before</span>}
+                <b>{o.label}</b>{o.label === ask.recommended && <span className="muted"> (recommended)</span>}
+                {o.detail && <div className="muted">{o.detail}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="small"><b>Each ask ({asks.length})</b></p>
+        <ol className="small" data-ask-asks>
+          {asks.map((a, i) => (
+            <li key={i}>
+              {dd(a.at ?? "")} · question {(a.item ?? "").slice(0, 8)} · <b>{answerLine(a)}</b>
+              {(a.said ?? []).map((s, k) => <div key={k} className="muted">written{s.was ? ` as ${s.was}` : ""}: {(s.text ?? "").split("\n")[0]}</div>)}
+            </li>
+          ))}
+        </ol>
+        {more.length > 0 && (
+          <>
+            <p className="small"><b>Other questions it names ({more.length})</b></p>
+            <ul className="small">{more.map((m, i) => <li key={i}><b>{m.title}</b>: {answerLine(m)}</li>)}</ul>
+          </>
+        )}
+      </Section>
+    </>
+  );
+}
+
 function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: string) => void }) {
   const L = r.links ?? {};
   const link = (id: string) => <button key={id} className="linkish" onClick={() => onPick(id)}>{id}</button>;
@@ -193,6 +261,7 @@ function RecordCard({ r, rows, onPick }: { r: Rec; rows: Rec[]; onPick: (id: str
       {r.words && <p className="small"><b>The owner's words:</b> {r.words}</p>}
       {r.why && <p className="small"><b>Why:</b> <Md line text={r.why} /></p>}
       {r.source && <p className="muted small">source: {r.source}</p>}
+      {r.ask && <AskFold r={r} ask={r.ask} />}
       <Section id="records.versions" title={`Versions (${r.versions?.length ?? 1})`} extra={<span className="guide">the owner&apos;s words per version</span>} open>
         <ol className="rec-versions" data-rec-versions>
           {(r.versions ?? []).map((v) => (

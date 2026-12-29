@@ -170,6 +170,8 @@ def kb_decision(store, by: str = "bridge"):
     def add(text: str, words: str, plan: str, source: str) -> str:
         from .records import Records, ollama_embed
         rec = Records(store, lambda t, k="document": ollama_embed(t, k, timeout=30), by=by)
+        from .asks import teller
+        rec.notify = teller(store)
         return rec.add("dec", text, words_=words, plan=plan, source=source, area="ledger", check=False)
     return add
 

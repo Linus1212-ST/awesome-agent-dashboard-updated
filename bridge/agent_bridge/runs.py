@@ -1524,7 +1524,10 @@ class Runs:
             rules = rec.sync_rules(claude_md or RULES_MD)  # rule records are synced across every project
             try:  # the feedback logs' new rows become records first (records.py import_new_rows); never stops a run
                 from .records import import_new_rows
-                import_new_rows(Records(self.store, rec.embed, by="import"))
+                from .asks import teller
+                imp = Records(self.store, rec.embed, by="import")
+                imp.notify = teller(self.store)  # a changed answer is told to the owner (asks.py)
+                import_new_rows(imp)
             except Exception:  # noqa: BLE001
                 pass
             # a start from Present names its project (Present.tsx): with no plan, its records come from that project

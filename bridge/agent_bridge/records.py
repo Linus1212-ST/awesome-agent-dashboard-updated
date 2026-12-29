@@ -163,6 +163,10 @@ class Records:
 
     def __init__(self, store, embed=ollama_embed, by: str = "", project: str = ""):
         self.store, self.embed, self.by, self.project = store, embed, by, project
+        # asks.py: notify(record, the answer before, the answer now) tells the owner of a changed answer (asks.teller
+        # in the bridge and the inbox server; None: no note, as in tests); last: what the last add did when it made
+        # no new record
+        self.notify, self.last = None, ""
 
     # -- reading ----------------------------------------------------------------------------------------------------
     def get(self, rid: str) -> dict | None:
@@ -213,7 +217,8 @@ class Records:
             sims = {r["id"]: dot(q, vecs[r["id"]]) for r in rows if r["id"] in vecs}
         except OSError:
             how = WORDS_ONLY
-        lex = {r["id"]: len(qw & words(r.get("text", "") + " " + r.get("words", ""))) / len(qw) for r in rows}
+        from .asks import read_text
+        lex = {r["id"]: len(qw & words(r.get("text", "") + " " + r.get("words", "") + " " + read_text(r))) / len(qw) for r in rows}
         by_sem = {rid: i for i, rid in enumerate(sorted(sims, key=lambda x: -sims[x]))}
         by_lex = {rid: i for i, rid in enumerate(sorted(lex, key=lambda x: -lex[x]))}
         def fuse(rid):
@@ -242,9 +247,11 @@ class Records:
             n += 1
         return f"{type_}:{n}"
 
-    def _vec(self, rid: str, text: str, words_: str = "") -> None:
+    def _vec(self, rid: str, text: str, words_: str = "", ask: dict | None = None) -> None:
+        """ask: the record's question (asks.py); its title and text are embedded with the owner's words."""
+        from .asks import vec_words
         try:
-            self.store.put_many({f"recordVecs/{rid}": self._vec_docs([{"text": text, "words": words_}])[0]}, log=False)
+            self.store.put_many({f"recordVecs/{rid}": self._vec_docs([{"text": text, "words": vec_words({"words": words_, "ask": ask})}])[0]}, log=False)
         except OSError:
             pass  # embedded later by reindex(); search falls back to words for it
 
@@ -292,8 +299,16 @@ class Records:
                 ids = ", ".join(f"{r['id']} ({s:.2f})" for s, r in near[:3])
                 raise Refused(f"Refused: near-duplicate of {ids}. Read them first; pass duplicate_of=<id> when it is the "
                               f"same fact, conditions and outcome, or new=true when it is distinct.")
-        rid = self._next_id(type_)
         at = now_iso()
+        self.last, asked = "", {}
+        if not duplicate_of and not supersedes:
+            # the question this record names is copied in; a decision that is one more record of a question another
+            # record holds goes into that record (asks.py, the owner's picks of 2026-12-29)
+            from . import asks
+            asked, into = asks.place(self, type_, text, words_, source, at, extra)
+            if into:
+                return into
+        rid = self._next_id(type_)
         doc = {"id": rid, "type": type_, "n": int(rid.split(":")[1]), "text": text, "title": text.split("\n")[0][:200],
                "words": words_, "why": why, "source": source, "area": area or "general", "plan": plan, "step": step,
                "files": files or [], "status": (outcome or "open") if type_ == "att" else "active",
@@ -303,8 +318,9 @@ class Records:
                "cited": 0, "createdAt": at, "updatedAt": at, "by": self.by, "project": self._project_for(plan), **(extra or {})}
         if duplicate_of:
             doc["status"] = "duplicate"
+        doc.update(asked)
         self.store.put_many({f"records/{rid}": doc})
-        self._vec(rid, text, words_)
+        self._vec(rid, text, words_, doc.get("ask"))
         if duplicate_of:
             old = self.get(duplicate_of)
             self.store.update(f"records/{duplicate_of}", {"links": {**old["links"], "duplicates": old["links"].get("duplicates", []) + [rid]},
@@ -334,6 +350,9 @@ class Records:
         if r.get("heading"):
             raise ValueError(f"{rid} is the owner's CLAUDE.md section \"{r['heading']}\": it changes only there; the next run "
                              f"makes its next version from the file")
+        if note.strip().lower() == "answer back":  # the owner takes a changed answer back (asks.py)
+            from . import asks
+            return asks.back(self, rid, words_)
         if r["type"] in ("rule", "dec") and not words_.strip():
             raise ValueError(f"{rid} is a {TYPES[r['type']]}: a new version needs the owner's words for it (words=...)")
         if outcome and (r["type"] != "att" or outcome not in OUTCOMES):
@@ -348,7 +367,7 @@ class Records:
             fields.update(status=outcome, why=why or r.get("why", ""))
         self.store.update(f"records/{rid}", fields)
         if text != r["text"] or fields["words"] != r.get("words", ""):
-            self._vec(rid, text, fields["words"])
+            self._vec(rid, text, fields["words"], r.get("ask"))
         return n
 
     def mark(self, rid: str, important: bool, words_: str = "") -> None:
@@ -384,8 +403,9 @@ class Records:
     def reindex(self) -> int:
         """Embeds every record whose vector is missing or older than its text. Returns how many."""
         have = {d["__id"]: (d.get("hash"), d.get("whash")) for d in self._every("recordVecs", order="hash")}
+        from .asks import vec_words
         want = lambda r: (key_of(r["text"]), key_of(vec_text(r["text"], r["words"])) if (r.get("words") or "").strip() else None)
-        todo = [r for r in self.all() if have.get(r["id"]) != want(r)]
+        todo = [r for r in ({**x, "words": vec_words(x)} for x in self.all()) if have.get(r["id"]) != want(r)]
         for i in range(0, len(todo), 32):
             part = todo[i:i + 32]
             self.store.put_many({f"recordVecs/{r['id']}": d for r, d in zip(part, self._vec_docs(part))}, log=False)
@@ -419,11 +439,12 @@ class Records:
         if not give:
             return {"ids": [], "how": got["how"], "block": f"<kb-records>\n{head}</kb-records>" if head else ""}
         lines = []
+        from .asks import line as ask_line
         for r in give:
             extra = f"; outcome {r['status']}" + (f", why: {r['why']}" if r.get("why") else "") if r["type"] == "att" else ""
             ver = f" v{len(r.get('versions') or [1])}" if len(r.get("versions") or []) > 1 else ""
             part = f" (part of {r['parent']})" if r.get("parent") else ""
-            lines.append(f"- {r['id']}{ver} [{TYPES[r['type']]}{extra}] {r['title'][:300]}{part}" + (f" (source: {r['source']})" if r.get("source") else ""))
+            lines.append(f"- {r['id']}{ver} [{TYPES[r['type']]}{extra}] {r['title'][:300]}{part}{ask_line(r)}" + (f" (source: {r['source']})" if r.get("source") else ""))
         block = ("<kb-records>\n" + head + "KB first: these records match this run (the dashboard's knowledge base). Read them before "
                  "you design or build. Never repeat a rejected attempt without a new reason. " + cite +
                  ": how you used it, or why it does not apply. Add what you decide, try or find with "
@@ -761,6 +782,7 @@ def import_feedback(rec: Records, path: Path, area: str, project: str = "", same
     made = skipped = 0
     before = [r for r in rec.all() if r.get("status") != "duplicate"]
     have = {r.get("importKey") for r in before if r["type"] == "dec"}
+    have |= {k for r in before for k in r.get("importKeys") or []}  # rows that went into a record of the same question (asks.py)
     by_date: dict[str, list[tuple[str, str]]] = {}
     for r in before:
         blob = r.get("text", "") + " " + r.get("words", "")

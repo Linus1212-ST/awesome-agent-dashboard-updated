@@ -2612,6 +2612,8 @@ def server(slog=None):
     from .records import Records, Refused, TYPES as RECORD_TYPES
 
     records = Records(store, by=inbox.session_id)
+    from . import asks as _asks
+    records.notify = _asks.teller(store)  # a changed answer is told to the owner (asks.py)
 
     def scoped() -> Records:
         """This session's KB: the project of its open plan, or the default project (plan 54825b10, wall 2)."""
@@ -2645,7 +2647,7 @@ def server(slog=None):
                                           duplicate_of=duplicate_of, new=new, new_reason=new_reason))
         except (Refused, ValueError) as e:
             return str(e)
-        return f"Saved {rid}."
+        return f"Saved {rid}." if not records.last else f"Not a new record: {records.last}. Read it with record_query(id=\"{rid}\")."
 
     @mcp.tool()
     async def ux_app_result(app: str, walls: int, taps: int = -1, note: str = "", by: str = "") -> str:
@@ -2675,7 +2677,9 @@ def server(slog=None):
         Cite the ids you reuse (dec:41) in your reports.
         project: only for a free session (no plan, no project): read another project's knowledge base, read-only, by
         its id from the project map; project="?" returns the map. A session that works for a plan or a project is
-        refused: real work on a project stays inside that project."""
+        refused: real work on a project stays inside that project.
+        ask (on a record made from the owner's answer to a question): the question, its options, what it was asked
+        about, the owner's answer now, each answer before it, and how many times it was asked."""
         if project:
             reader = await asyncio.to_thread(asked, project)
             if isinstance(reader, str):
@@ -2688,7 +2692,7 @@ def server(slog=None):
         got = await asyncio.to_thread(lambda: (reader or scoped()).search(about, type, max(1, min(k, 50)), status))
         rows = [{"id": r["id"], "type": RECORD_TYPES[r["type"]], "status": r.get("status"), "v": len(r.get("versions") or [1]),
                  "text": r["text"][:500], "words": r.get("words", "")[:300], "why": r.get("why", ""), "source": r.get("source", ""),
-                 "meaning": r.get("meaning")} for r in got["results"]]
+                 "meaning": r.get("meaning"), **({"ask": _asks.short(r)} if r.get("ask") else {})} for r in got["results"]]
         return json.dumps({"how": got["how"], "results": rows}, ensure_ascii=False)
 
     @mcp.tool()
@@ -2724,6 +2728,7 @@ def server(slog=None):
                           important: str = "") -> str:
         """A new version of a record, v(n+1); the old versions stay. A rule or a decision needs the owner's exact words
         for this version (words). An attempt's outcome: open, accepted or rejected, with why.
+        note "answer back" with the owner's words: a record whose answer changed gets the answer before it back.
         important: "yes" or "no" sets or takes off the important mark (every run of the project gets its important
         records first); only with the owner's exact words that approve it for this record (words); with it alone no
         new version is made."""
