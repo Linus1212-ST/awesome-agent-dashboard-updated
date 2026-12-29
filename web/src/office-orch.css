@@ -220,7 +220,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 @container office (max-width: 339px) { .ow-world .oo-dock:not(.oo-folded) > .oo-b:has(~ .oo-narrow):not(.oo-go, .oo-go2) { flex: 0 1 auto; } .ow-world .oo-dock:not(.oo-folded) > .oo-narrow { flex: 1 1 0; } } /* the smallest phone: the counts take two lines, the dock stays two rows */
 /* a finger needs 44 px: the dock, the panels, the corner buttons, the ≡ menu */
 @media (pointer: coarse) {
-  .ow-world :is(.oo-b, .oo-x, .oo-find .lf-btn, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
+  .ow-world :is(.oo-b, .oo-x, .oo-find .lf-btn, .of-review .actions button, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
   .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b) { min-width: 44px; } .ow-world .oo-b { flex-shrink: 0; } /* never narrower than its words */ .ow-head-c .ow-tc-t { line-height: 42px; }
 }
 .oo-strip.oo-inline { position: relative; z-index: auto; max-height: none; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; } /* z: the ≡ menu opens over it */
