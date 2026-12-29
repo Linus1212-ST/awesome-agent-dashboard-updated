@@ -204,6 +204,9 @@ You can use the whole page with the keyboard. One box opens every tab and action
    same way. Runs, Report and Home open with no item popup.
 5. `Ctrl + Backspace` opens the item popup again. It works outside a text box.
 
+The menu marks the current tab and shows a message above the list when there are no matches. On a smaller screen,
+use **Change** beside the current tab to open the same picker.
+
 Keys inside a popup list:
 
 | Key | It does |
