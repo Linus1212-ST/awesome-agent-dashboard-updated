@@ -207,6 +207,8 @@ You can use the whole page with the keyboard. One box opens every tab and action
 The menu marks the current tab and shows a message above the list when there are no matches. On a smaller screen,
 use **Change** beside the current tab to open the same picker.
 
+![Navigation menu showing the current tab and keyboard hints](img/navigation-menu.png)
+
 Keys inside a popup list:
 
 | Key | It does |
