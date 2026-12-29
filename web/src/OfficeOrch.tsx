@@ -2,21 +2,22 @@
 // dashboard currently have, can start session plan run and check status with least steps as possible and see the status
 // direcly"; picked "A. All 4 parts", note "has a button to hide the HUD ... all the run new menu and list need to have hide
 // button, the two + button remove the word "here""; "Keep Rerun only"). Four parts over the live town, each with its own
-// hide: the order dock (+ Session, + Plan, live counts, Now), the Now panel (every live run and every plan with steps
-// left, each with its own button), the Start sheet (a house fills in its folder and project) and the floor's run strip
+// hide: the order dock (+ Session, + Plan: the page's own Start form, live counts, Now), the Now panel (every live run and
+// every plan with steps left, each with its own button), the ask boxes of the two halls and the floor's run strip
 // (Run the next step, Run all, Rerun failed, Stop, a live line). Each button sends the same order as the Plan page.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Popup } from "./Popup";
 import { runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
   usePlanVersions, useRunById, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Project, type Run, type UiApp } from "./data";
-import { PlanSetupHints, RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
-import { planPrompt } from "./Runs";
+import { useRunTarget } from "./runTarget";
+import { RunsOn } from "./RunsOn";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { buildNote } from "./harness";
 import { needsOf } from "./needs";
 import { pickOf } from "./PlanParts";
 import { phaseName, phaseOf } from "./phases";
 import { announce } from "./announce";
+import { ago, cutAt } from "./fmt";
 import type { Tower } from "./office3d/model";
 import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList, type Asked } from "./reportLeader";
 import { appState, checkPrompt } from "./ProjectApps";
@@ -26,9 +27,9 @@ import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
 /** a folded part stays folded on the next visit */
-export function useFold(key: string): [boolean, (v: boolean) => void] {
+export function useFold(key: string, first = false): [boolean, (v: boolean) => void] {
   const k = "aad.office.fold." + key;
-  const [v, setV] = useState(() => { try { return localStorage.getItem(k) === "1"; } catch { return false; } });
+  const [v, setV] = useState(() => { try { return (localStorage.getItem(k) ?? (first ? "1" : "0")) === "1"; } catch { return first; } });
   return [v, (x) => { setV(x); try { localStorage.setItem(k, x ? "1" : "0"); } catch { /* no storage */ } }];
 }
 /** a text box keeps its draft in this browser until it is sent (the owner, 2026-12-20: "This textbox in the office view need
@@ -42,18 +43,20 @@ export function useDraft(key: string): [string, (v: string) => void] {
 // need to list in there too, not paused not waiting ... the paused and waiting need another place to show")
 export const RUN_AT_WORK = new Set(["new", "running", "stopping"]), RUN_HELD = new Set(["paused", "waiting"]);
 export type FreeLive = { id: string; t: string };
+/** a run's state and its time: "failed 3h ago", "running, started 5m ago" */
+export const runTime = (r: Run, word: string = r.status) => (r.endedAt ? `${word} ${ago(r.endedAt)}` : `${word}, started ${ago(r.startedAt ?? r.createdAt)}`);
 const err = (e: unknown) => String((e as { code?: string })?.code ?? e);
 // a run is named by its plan and step, else by its session's title (which follows the last work), never by a notice's text
 const runTitle = (r: Run, plans: Plan[], names: Map<string, string>) => {
   const p = r.planId ? plans.find((x) => x.id === r.planId) : undefined;
-  if (p) return `${p.title}${r.stepId ? ` · ${r.stepId}` : ""}`;
+  if (p) return p.title;
   return (r.sessionId && names.get(r.sessionId)) || (r.ownerText || r.prompt || "Session").split(/\s+/).slice(0, 8).join(" ");
 };
 
-export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "start"; plan: boolean } | { kind: "ask" } | { kind: "uxask" } | { kind: "report"; project: string } | null;
+export type Panel = { kind: "now"; show: "live" | "held" | "failed" | "all" } | { kind: "ask" } | { kind: "uxask" } | { kind: "report"; project: string } | null;
 
 /** The order dock: + Session, + Plan, the live counts, Now; "–" folds it to one chip of counts. */
-export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits }: { live: number; held: number; waits: number; failed: number; panel: Panel;
+export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits, waitsOpen, onStart }: { waitsOpen: boolean; onStart?: (plan: boolean) => void; live: number; held: number; waits: number; failed: number; panel: Panel;
   setPanel: (p: Panel) => void; onWaits: () => void }) {
   const [fold, setFold] = useFold("dock");
   // the dock's height goes to its parent as --oo-dock-h, so an open panel stands above the dock and never covers it (phone)
@@ -65,73 +68,93 @@ export function OrderDock({ live, held, waits, failed, panel, setPanel, onWaits 
   }, [fold]);
   if (fold) return (
     <div ref={ref} className="oo-dock oo-folded" role="toolbar" aria-label="Orders">
-      <button className="oo-b oo-st" title="Show the order dock" onClick={() => setFold(false)}>▴ {live} live · {held} held · {waits} wait · {failed} fail</button>
+      <button className="oo-b oo-st" title="Show the buttons" onClick={() => setFold(false)}>▴ {counts([live, "running"], [held, "on hold"], [waits, "waiting"], [failed, "failed"])}</button>
     </div>
   );
+  const showing = (show: string) => panel?.kind === "now" && panel.show === show;
   const tog = (p: Exclude<Panel, null>) => setPanel(panel && panel.kind === p.kind && JSON.stringify(panel) === JSON.stringify(p) ? null : p);
   return (
     <div ref={ref} className="oo-dock" role="toolbar" aria-label="Orders">
-      <button className="oo-b oo-go" onClick={() => tog({ kind: "start", plan: false })}>+ Session</button>
-      <button className="oo-b oo-go2" onClick={() => tog({ kind: "start", plan: true })}>+ Plan</button>
-      <span className="oo-sep" aria-hidden="true" />
-      <button className="oo-b oo-st oo-wide" title="At work now: running runs and live free sessions" onClick={() => tog({ kind: "now", show: "live" })}><i style={{ background: "#2e7d4f" }} />{live} live</button>
-      <button className="oo-b oo-st oo-wide" title="Runs on hold: paused or waiting" onClick={() => tog({ kind: "now", show: "held" })}><i style={{ background: "#5a6677" }} />{held} held</button>
-      <button className="oo-b oo-st oo-wide" title="What waits for you" onClick={onWaits}><i style={{ background: "#c77d0a" }} />{waits} wait you</button>
-      <button className="oo-b oo-st oo-wide" title="Runs that failed in the last 24 hours" onClick={() => tog({ kind: "now", show: "failed" })}><i style={{ background: "#b3261e" }} />{failed} failed 24 h</button>
-      <button className="oo-b oo-st oo-narrow" title="Live, held (paused or waiting), wait you, failed" onClick={() => tog({ kind: "now", show: "live" })}>{live} live · {held} held · {waits} wait · {failed} fail</button>
-      <button className="oo-b oo-st" aria-expanded={panel?.kind === "now" && panel.show === "all"} onClick={() => tog({ kind: "now", show: "all" })}>Now ▴</button>
-      <button className="oo-b oo-st oo-hide" title="Hide the order dock" aria-label="Hide the order dock" onClick={() => { setPanel(null); setFold(true); }}>–</button>
+      {onStart && <><button className="oo-b oo-go" title="Start a session" onClick={() => { setPanel(null); onStart(false); }}>+ Session</button>
+        <button className="oo-b oo-go2" title="Start a plan" onClick={() => { setPanel(null); onStart(true); }}>+ Plan</button>
+        <span className="oo-sep" aria-hidden="true" /></>}
+      <button className={"oo-b oo-st oo-wide" + (live ? "" : " zero")} aria-expanded={showing("live")} title="At work now: running runs and live free sessions" onClick={() => tog({ kind: "now", show: "live" })}><i className="live" /><b>{live}</b> running</button>
+      {(held > 0 || showing("held")) && <button className="oo-b oo-st oo-wide" aria-expanded={showing("held")} title="Runs on hold: paused or waiting" onClick={() => tog({ kind: "now", show: "held" })}><i /><b>{held}</b> on hold</button>}
+      <button className={"oo-b oo-st" + (waits ? "" : " zero")} aria-expanded={waitsOpen} title="Questions and results that wait for you" onClick={onWaits}><i className="wait" /><b>{waits}</b> waiting</button>
+      {(failed > 0 || showing("failed")) && <button className="oo-b oo-st oo-wide" aria-expanded={showing("failed")} title="Runs that failed in the last 24 hours" onClick={() => tog({ kind: "now", show: "failed" })}><i className="bad" /><b>{failed}</b> failed</button>}
+      <button className="oo-b oo-st oo-narrow" aria-expanded={showing("all")} title="Every run, and every plan with steps left" onClick={() => tog({ kind: "now", show: "all" })}>{counts([live, "running"], [held, "on hold"], [failed, "failed"])}</button>
+      <button className="oo-b oo-st oo-wide" aria-expanded={showing("all")} title="Every run, and every plan with steps left" onClick={() => tog({ kind: "now", show: "all" })}>All work</button>
+      <button className="oo-b oo-st" title="Fold this bar" aria-label="Fold this bar" onClick={() => { setPanel(null); setFold(true); }}>▾</button>
     </div>
   );
 }
 
-/** Now: every live run, the failed runs of the last 24 h and every open plan with steps left, one row each with its button. */
-export function NowPanel({ names, show, live, free, held, failed, plans, steps, towers, waits, onClose, onFloor, onOpenSession }: { names: Map<string, string>; show: "live" | "held" | "failed" | "all"; live: Run[]; free: FreeLive[]; held: Run[]; failed: Run[];
-  plans: Plan[]; steps: PlanStep[]; towers: Tower[]; waits: number; onClose: () => void; onFloor: (project: string, plan: string) => void; onOpenSession?: (id: string) => void }) {
-  const open = plans.filter((p) => p.status === "open" && phaseOf(p) !== "done").sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+/** "1 running · 4 failed": the counts that are not zero, the first one always */
+const counts = (...n: [number, string][]) => n.filter(([k], i) => k || !i).map(([k, w]) => `${k} ${w}`).join(" · ");
+const TITLE = { all: "All work", live: "Running now", held: "On hold", failed: "Failed in the last 24 hours" };
+/** The head of every Office panel: its title, a count, and the way out */
+export const PanelHead = ({ title, n, onClose }: { title: React.ReactNode; n?: number; onClose: () => void }) => (
+  <h3><span>{title}{!!n && <i className="oo-n">{n}</i>}</span><button className="oo-x" aria-label="Close" title="Close (Esc)" onClick={onClose}>✕</button></h3>
+);
+/** One run, session or plan in an Office panel, the same everywhere: a state dot, its title, one line of facts, why it failed, its buttons */
+export function Row({ dot, title, facts, why, bar, children, ...data }: { dot: "live" | "wait" | "bad" | "done" | ""; title: string; facts: (string | false | undefined | null)[]; why?: string; bar?: React.ReactNode; children?: React.ReactNode } & Record<`data-${string}`, string | undefined>) {
+  return (
+    <div className="oo-row" {...data}>
+      <i className={"oo-dot " + dot} aria-hidden="true" />
+      <div className="oo-what"><b>{title}</b><em>{facts.filter(Boolean).join(" · ")}</em>{why && <span className="oo-bad">{why}</span>}</div>
+      {bar}
+      <div className="oo-acts">{children}</div>
+    </div>
+  );
+}
+
+/** Every live run, the failed runs of the last 24 h and every open plan with steps left, in groups, one row each with its button. */
+export function NowPanel({ names, show, live, free, held, failed, plans, steps, towers, onClose, onFloor, onOpenSession }: { names: Map<string, string>; show: "live" | "held" | "failed" | "all"; live: Run[]; free: FreeLive[]; held: Run[]; failed: Run[];
+  plans: Plan[]; steps: PlanStep[]; towers: Tower[]; onClose: () => void; onFloor: (project: string, plan: string) => void; onOpenSession?: (id: string) => void }) {
   const where = (planId?: string) => towers.find((t) => t.plans.some((p) => p.id === planId));
-  const runRow = (r: Run, bad: boolean) => {
-    const t = where(r.planId), hold = RUN_HELD.has(r.status);
+  // a plan of an archived project has no house, so it is not offered here
+  const open = plans.filter((p) => p.status === "open" && phaseOf(p) !== "done" && where(p.id)).sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+  const boxes = new Set([...live, ...held, ...failed].map((r) => r.machine)).size > 1; // the box is a fact only when there is more than one
+  const runRow = (r: Run) => {
+    const t = where(r.planId), bad = r.status === "failed";
     return (
-      <div key={r.id} className="oo-row" data-run={r.id}>
-        <div><span className={"oo-ph " + (bad ? "failed" : hold ? "held" : "live")}>{bad ? "failed" : hold ? "⏸ " + r.status : "● " + (r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
-          <br /><em>{r.machine}{r.headline?.now ? ` · ${r.headline.now}` : ""}</em></div>
-        <div className="oo-acts">
-          {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open</button>
-            : r.sessionId && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(r.sessionId!)}>Open</button> : null}
-          {!bad && <StopRun run={r} />}
-        </div>
-      </div>
+      <Row key={r.id} data-run={r.id} dot={bad ? "bad" : RUN_HELD.has(r.status) ? "wait" : "live"} title={runTitle(r, plans, names)}
+        facts={[t?.name ?? (r.planId ? "" : "No plan"), r.stepId && `step ${r.stepId}`, runTime(r), boxes && r.machine, r.headline?.now]} why={bad && r.error ? cutAt(r.error, 160) : ""}>
+        {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open plan</button>
+          : r.sessionId && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(r.sessionId!)}>Open session ↗</button> : null}
+        {!bad && <StopRun run={r} />}
+      </Row>
     );
   };
+  const all = show === "all";
+  const group = (kind: "live" | "held" | "failed", n: number, none: string, rows: React.ReactNode) => (all ? n > 0 : show === kind) && (
+    <section key={kind}>{all && <h4 className="oo-sub">{TITLE[kind]}<i className="oo-n">{n}</i></h4>}{rows}{!n && <p className="oo-none">{none}</p>}</section>);
+  const count = { live: live.length + free.length, held: held.length, failed: failed.length, all: 0 };
   return (
-    <Popup className="oo-panel oo-now" label="Now" onClose={onClose}>
-      <h3>Now · {live.length + free.length} live · {held.length} held · {waits} wait · {failed.length} failed 24 h <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
+    <Popup className="oo-panel oo-now" label={TITLE[show]} onClose={onClose}>
+      <PanelHead title={TITLE[show]} n={count[show]} onClose={onClose} />
       <div className="oo-scroll">
-        {(show === "live" || show === "all") && live.map((r) => runRow(r, false))}
-        {(show === "live" || show === "all") && free.map((f) => (
-          <div key={f.id} className="oo-row" data-free={f.id}>
-            <div><span className="oo-ph live">● free</span><b>{names.get(f.id) || f.t}</b><br /><em>Free session, no plan</em></div>
-            <div className="oo-acts">{onOpenSession && <button className="oo-b oo-st" onClick={() => onOpenSession(f.id)}>Open</button>}</div>
-          </div>))}
-        {(show === "held" || show === "all") && held.length > 0 && show === "all" && <p className="oo-sub">On hold · paused or waiting</p>}
-        {(show === "held" || show === "all") && held.map((r) => runRow(r, false))}
-        {(show === "failed" || show === "all") && failed.map((r) => runRow(r, true))}
-        {show === "all" && open.map((p) => <PlanRow key={p.id} plan={p} steps={steps} tower={where(p.id)} onFloor={onFloor} />)}
-        {show === "live" && !live.length && !free.length && <p className="oo-none">Nothing runs now.</p>}
-        {show === "held" && !held.length && <p className="oo-none">No run is paused or waiting.</p>}
-        {show === "failed" && !failed.length && <p className="oo-none">No run failed in the last 24 hours.</p>}
+        {group("live", count.live, "Nothing runs now.", <>{live.map(runRow)}{free.map((f) => (
+          <Row key={f.id} data-free={f.id} dot="live" title={names.get(f.id) || f.t} facts={["No plan", "running"]}>
+            {onOpenSession && <button className="oo-b oo-st" onClick={() => onOpenSession(f.id)}>Open session ↗</button>}
+          </Row>))}</>)}
+        {group("held", held.length, "No run is paused or waiting.", held.map(runRow))}
+        {group("failed", failed.length, "No run failed in the last 24 hours.", failed.map(runRow))}
+        {all && open.length > 0 && <section><h4 className="oo-sub">Plans with steps left</h4>{open.map((p) => <PlanRow key={p.id} plan={p} steps={steps} tower={where(p.id)} onFloor={onFloor} />)}</section>}
+        {all && !count.live && !held.length && !failed.length && !open.length && <p className="oo-none">No work yet. Start a session or a plan below.</p>}
       </div>
     </Popup>
   );
 }
 
+/** Stop asks once more on the same button; leaving the button takes the question back */
 function StopRun({ run }: { run: Run }) {
   const [armed, setArmed] = useState(false), [note, setNote] = useState("");
   if (note) return <span className="oo-note">{note}</span>;
-  return <button className="oo-b oo-stop" onClick={() => (armed ? stopRun(run.machine, run.id).then(() => setNote("Stop sent"), (e) => setNote(err(e))) : setArmed(true))}>{armed ? "Press again" : "Stop"}</button>;
+  return <button className="oo-b oo-stop" onBlur={() => setArmed(false)} onClick={() => (armed ? stopRun(run.machine, run.id).then(() => setNote("Stop sent"), (e) => setNote(err(e))) : setArmed(true))}>{armed ? "Yes, stop it" : "Stop"}</button>;
 }
 
+const stepsText = (n: number) => `${n} step${n === 1 ? "" : "s"}`;
 function PlanRow({ plan, steps, tower, onFloor }: { plan: Plan; steps: PlanStep[]; tower?: Tower; onFloor: (project: string, plan: string) => void }) {
   const list = useVersionSteps(plan.id, plan.current);
   const chain = usePlanChain(plan.id);
@@ -143,62 +166,13 @@ function PlanRow({ plan, steps, tower, onFloor }: { plan: Plan; steps: PlanStep[
   if (!explore && (!list.length || !left)) return null;
   const on = chain?.state === "on";
   return (
-    <div className="oo-row" data-plan={plan.id}>
-      <div><span className={"oo-ph " + ph}>{phaseName(ph)}</span><b>{plan.title}</b>
-        <br /><em>{explore ? "Explore · runs off" : `${done} of ${list.length} done${bad ? ` · ${bad} failed` : ""}${on ? " · running" : ""}`}{note ? ` · ${note}` : ""}</em></div>
-      {!explore && list.length > 0 && <div className="oo-bar" title={`${done} done, ${bad} failed, ${list.length} steps`}><s style={{ width: `${(done / list.length) * 100}%` }} /><u style={{ width: `${(bad / list.length) * 100}%` }} /></div>}
-      <div className="oo-acts">
-        {!explore && (on ? <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).then(() => setNote("stop sent"), (e) => setNote(err(e)))}>Stop all</button>
-          : <button className="oo-b oo-go2" onClick={() => runAllSteps(plan).then(() => { setNote("Run all sent"); announce(`Run all sent: ${plan.title}`); }, (e) => setNote(err(e)))}>Run all ({left})</button>)}
-        {tower && <button className="oo-b oo-st" onClick={() => onFloor(tower.id, plan.id)}>Open</button>}
-      </div>
-    </div>
-  );
-}
-
-/** Start a session or a plan; in a house its folder (the one its plans use most) and its project come filled in. */
-export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: Tower; onClose: () => void }) {
-  const { t, setRaw, bridges } = useRunTarget("", plan);
-  const [text, setText] = useDraft(`start.${plan ? "plan" : "session"}.${tower?.id ?? "town"}`);
-  const [change, setChange] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
-  const folders = t.bridge?.folders ?? [];
-  const local = t.provider === "local";
-  const home = useMemo(() => {
-    const n = new Map<string, number>(); for (const p of tower?.plans ?? []) if (p.cwd) n.set(p.cwd.replace(/\\/g, "/").toLowerCase(), (n.get(p.cwd.replace(/\\/g, "/").toLowerCase()) ?? 0) + 1);
-    const best = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-    return folders.find((f) => f.path.replace(/\\/g, "/").toLowerCase() === best)?.path ?? "";
-  }, [tower?.id, folders.map((f) => f.path).join("|")]);
-  const path = folders.some((f) => f.path === folder) ? folder : home || folders[0]?.path || "";
-  const go = async () => {
-    if (t.why) return setError(t.why);
-    if (local) return setError("A local model run starts from + Start in the header.");
-    if (!text.trim()) return setError(plan ? "Write what the plan should be about first." : "Write what the session should do first.");
-    if (!path) return setError(`No work folder on ${t.box}. Add one in its bridge settings.`);
-    setBusy(true);
-    try {
-      await startRun(t.box, path, plan ? planPrompt(text.trim()) : text.trim(), { model: t.model, effort: t.effort }, true, false, tower ? { project: tower.id } : undefined);
-      announce(plan ? "Plan started" : "Session started"); setText(""); onClose();
-    } catch (e) { setError(err(e)); }
-    setBusy(false);
-  };
-  return (
-    <Popup className="oo-panel oo-start" label={`Start a ${plan ? "plan" : "session"}`} focus={false} onClose={onClose}>
-      <h3>Start a {plan ? "plan" : "session"}{tower ? ` in ${tower.name}` : ""} <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
-      <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
-        <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
-      {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly={plan ? "a plan is a Claude session" : ""} compact />
-        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
-          {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
-          {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
-        </select></div>}
-      <div className="oo-field"><label>Folder</label><span className="oo-pill" title={path}>{path || "none"}</span>{home && path === home && <em>from this house's plans</em>}</div>
-      {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
-      {plan && t.why && <p className="oo-bad">{t.why}</p>}
-      <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`${plan ? "What should the plan be about?" : "What should the session do?"} (${sendKeyHint()})`}
-        onKeyDown={onSendKey(go, busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
-      {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em>{plan ? "A new floor goes up in Explore" : "A new worker walks in"}</em><button className="oo-b oo-go" disabled={busy} onClick={go}>{busy ? "Starting" : "Start ⏎"}</button></div>
-    </Popup>
+    <Row data-plan={plan.id} dot={on ? "live" : bad ? "bad" : ""} title={plan.title}
+      facts={[tower?.name, phaseName(ph), explore ? "runs start in Build" : `${done} of ${list.length} done`, !explore && bad > 0 && `${bad} failed`, on && "running", note]}
+      bar={!explore && <div className="oo-bar" title={`${done} done, ${bad} failed, ${stepsText(list.length)}`}><s style={{ width: `${(done / list.length) * 100}%` }} /><u style={{ width: `${(bad / list.length) * 100}%` }} /></div>}>
+      {!explore && (on ? <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).then(() => setNote("stop sent"), (e) => setNote(err(e)))}>Stop all</button>
+        : <button className="oo-b oo-st" title="Run every step that is left, one after the other" onClick={() => runAllSteps(plan).then(() => { setNote("Run all sent"); announce(`Run all sent: ${plan.title}`); }, (e) => setNote(err(e)))}>▶ Run {stepsText(left)}</button>)}
+      {tower && <button className="oo-b oo-st" onClick={() => onFloor(tower.id, plan.id)}>Open plan</button>}
+    </Row>
   );
 }
 
@@ -209,7 +183,7 @@ export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: To
 export function AskSheet({ items, onClose, onOpenItem, onOpenSession }: { items: InboxItem[]; onClose: () => void; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
   const { t, setRaw, bridges } = useRunTarget("", true);
   const [text, setText] = useDraft("ask.report");
-  const [change, setChange] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [folder, setFolder] = useState("");
   const [asked, setAsked] = useState<Asked[]>(askedList);
   const folders = t.bridge?.folders ?? [];
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path || "";
@@ -227,21 +201,19 @@ export function AskSheet({ items, onClose, onOpenItem, onOpenSession }: { items:
   };
   return (
     <Popup className="oo-panel oo-start oo-ask" label="Ask the Report leader" focus={false} onClose={onClose}>
-      <h3>Ask the Report leader <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
-      <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
-        <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
-      {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly="the leader is a Claude session" compact />
-        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
-          {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
-          {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
-        </select></div>}
-      <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`What do you want to know from your projects? (${sendKeyHint()})`}
-        onKeyDown={onSendKey(() => go(), busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
+      <PanelHead title="Ask the Report leader" onClose={onClose} />
+      <div className="oo-box">
+        <textarea rows={3} autoFocus value={text} placeholder={`What do you want to know from your projects? (${sendKeyHint()})`}
+          onKeyDown={onSendKey(() => go(), busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
+        <div className="oo-tools">
+          <RunsOn t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly folders={folders} path={path} onFolder={setFolder} />
+          <button className="primary" disabled={busy || !text.trim()} title={text.trim() ? undefined : "Write what you want to know first"} onClick={() => go()}>{busy ? "Asking" : "Ask"}</button>
+        </div>
+      </div>
       {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em className="guide">One run reads the projects' records, read-only; the report comes as a card</em>
-        <span className="oo-acts"><button className="oo-b oo-go2" disabled={busy} title={STATUS_ASK} onClick={() => go(STATUS_ASK)}>Status report</button>
-          <button className="oo-b oo-go" disabled={busy} onClick={() => go()}>{busy ? "Asking" : "Ask ⏎"}</button></span></div>
-      {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
+      <div className="ask-end"><button className="oo-b oo-st" disabled={busy} title={STATUS_ASK} onClick={() => go(STATUS_ASK)}>Report on every project</button></div>
+      <em className="guide">One run reads the projects' records, read-only; the report comes as a card</em>
+      {asked.length > 0 && <h4 className="oo-sub">Asked before<i className="oo-n">{asked.length}</i></h4>}
       {asked.slice(0, 5).map((a) => <AskRow key={a.id} a={a} items={items} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />)}
     </Popup>
   );
@@ -252,7 +224,7 @@ export function AskSheet({ items, onClose, onOpenItem, onOpenSession }: { items:
  * writes its measure on the app's row. The checks asked from this browser stand under the list, each with its state. */
 export function UxAskSheet({ projects, items, onClose, onOpenItem, onOpenSession }: { projects: Project[]; items: InboxItem[]; onClose: () => void; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
   const { t, setRaw, bridges } = useRunTarget("", true);
-  const [change, setChange] = useState(false), [busy, setBusy] = useState(""), [error, setError] = useState(""), [folder, setFolder] = useState("");
+  const [busy, setBusy] = useState(""), [error, setError] = useState(""), [folder, setFolder] = useState("");
   const [asked, setAsked] = useState<Asked[]>(uxAskedList);
   const folders = t.bridge?.folders ?? [];
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path || "";
@@ -269,25 +241,17 @@ export function UxAskSheet({ projects, items, onClose, onOpenItem, onOpenSession
   };
   return (
     <Popup className="oo-panel oo-start oo-ask oo-uxask" label="Ask the UI/UX leader" focus={false} onClose={onClose}>
-      <h3>Ask the UI/UX leader <button className="oo-b oo-st" onClick={onClose}>Hide</button></h3>
-      <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
-        <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
-      {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly="the checker is a Claude session" compact />
-        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
-          {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
-          {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
-        </select></div>}
-      <p className="oo-sub oo-uxsub">Apps with UI · {rows.length}</p>
-      {!rows.length && <p className="oo-sub oo-uxsub">No apps yet. Mark a project's apps on the Projects page, fold "Apps with UI".</p>}
+      <PanelHead title="Ask the UI/UX leader" onClose={onClose} />
+      {!rows.length && <p className="oo-none">No apps yet. Mark a project's apps on the Projects page, fold "Apps with UI".</p>}
       {rows.map(({ p, a }) => { const [txt, cls] = appState(a); return (
-        <div className="oo-row" key={p.id + ":" + a.name} data-uxapp={a.name}>
-          <div><span className={"oo-ph " + (cls === "ux-fail" ? "failed" : cls === "ux-clear" ? "live" : "held")}>{txt}</span><b>{a.name}</b><br /><em>{p.name}</em></div>
-          <div className="oo-acts">{a.kind === "build" ? <em>a build has no measure yet</em>
-            : <button className="oo-b oo-go" disabled={!!busy} title={`Start one check of ${a.name} inside ${p.name}`} onClick={() => go(p, a)}>{busy === p.id + ":" + a.name ? "Asking" : "Check"}</button>}</div>
-        </div>); })}
+        <Row key={p.id + ":" + a.name} data-uxapp={a.name} dot={cls === "ux-fail" ? "bad" : cls === "ux-clear" ? "done" : ""} title={a.name} facts={[p.name, txt, a.kind === "build" && "a build has no measure yet"]}>
+          {a.kind !== "build" && <button className="oo-b oo-st" disabled={!!busy} title={`Start one check of ${a.name} inside ${p.name}`} onClick={() => go(p, a)}>{busy === p.id + ":" + a.name ? "Asking" : "Check it"}</button>}
+        </Row>); })}
       {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em className="guide">One run checks the app inside its project; the measure lands on the app's row</em></div>
-      {asked.length > 0 && <p className="oo-sub">Asked · {asked.length}</p>}
+      <div className="oo-tools"><span className="muted">A check runs with</span>
+        <RunsOn t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly folders={folders} path={path} onFolder={setFolder} /></div>
+      <em className="guide">One run checks the app inside its project; the measure lands on the app's row</em>
+      {asked.length > 0 && <h4 className="oo-sub">Asked before<i className="oo-n">{asked.length}</i></h4>}
       {asked.slice(0, 5).map((a) => <AskRow key={a.id} a={a} items={items} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />)}
     </Popup>
   );
@@ -300,20 +264,16 @@ function AskRow({ a, items, onOpenItem, onOpenSession }: { a: Asked; items: Inbo
   const r = useRunById(a.id), sid = r?.sessionId;
   const card = sid ? items.filter((x) => x.kind === "result" && x.sessionId === sid && (x.createdAt ?? "") >= a.at.slice(0, 19)).sort((x, y) => (y.createdAt ?? "").localeCompare(x.createdAt ?? ""))[0] : undefined;
   const live = !!r && LIVE.has(r.status), bad = !!r && (r.status === "failed" || r.status === "lost" || r.status === "stopped" || r.status === "cancelled");
-  const state = card ? "answered" : r === undefined ? "reading" : !r ? "sent" : live ? (r.status === "paused" || r.status === "waiting" ? r.status : "at work") : bad ? r.status : "no report";
+  const state = card ? "answered" : r === undefined ? "reading" : !r ? "sent" : live ? (r.status === "paused" || r.status === "waiting" ? r.status : "running") : bad ? r.status : "no report";
   const more = card ? card.title : r === undefined ? "" : !r ? "the bridge has not taken it yet" : live ? r.headline?.now ?? "" : bad ? r.error ?? "" : "the run ended with no result card";
   const waiting = !!card && card.status === "open";
   const [shut, setShut] = useState<boolean | null>(null), open = !!card && (shut === null ? !waiting : shut) === false;
   return (<>
-    <div className="oo-row" data-ask={a.id} data-state={state}>
-      <div><span className={"oo-ph " + (card ? "live" : bad ? "failed" : live ? "build" : "held")}>{state}</span><b>{a.q}</b>
-        <br /><em>{agoShort(a.at)}{more ? ` · ${more}` : ""}</em></div>
-      <div className="oo-acts">
-        {card ? <button className={"oo-b " + (open ? "oo-st" : "oo-go")} aria-expanded={open} data-act="details" onClick={() => setShut(open)}>{open ? "Hide details" : "Details"}</button>
-          : sid && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(sid)}>Open</button> : null}
-        {live && r && <StopRun run={r} />}
-      </div>
-    </div>
+    <Row data-ask={a.id} data-state={state} dot={card ? (waiting ? "wait" : "done") : bad ? "bad" : live ? (r.status === "paused" || r.status === "waiting" ? "wait" : "live") : ""} title={a.q} facts={[`${state} · asked ${ago(a.at)}`, !bad && more]} why={bad ? more : ""}>
+      {card ? <button className="oo-b oo-st" aria-expanded={open} data-act="details" onClick={() => setShut(open)}>{open ? "Hide the report" : "Read the report"}</button>
+        : sid && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(sid)}>Open session ↗</button> : null}
+      {live && r && <StopRun run={r} />}
+    </Row>
     {/* the agents the leader's run sent (reporters, subagents), the rows of the run view (the owner, 2026-12-27: "I doubt
         leader in office view won't have it too", his pick "A. All 4 parts") */}
     {r && <div className="oo-agents"><RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={live} id="leader.agents" title="Agents it sent"
@@ -322,11 +282,10 @@ function AskRow({ a, items, onOpenItem, onOpenSession }: { a: Asked; items: Inbo
       <InboxView item={card} items={items} office={{ onOpen: onOpenItem ? () => onOpenItem(card.id) : undefined }} /></div>}
   </>);
 }
-const agoShort = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 1 ? "now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 
 /** The floor's run strip: the plan's phase and steps, Run the next step, Run all, Rerun failed, Stop; a live line. "–" folds it. */
 export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolean }) {
-  const [fold, setFold] = useFold("strip");
+  const [fold, setFold] = useFold("strip", (document.querySelector(".split-office")?.clientHeight ?? window.innerHeight) < 500); // a low Office (a phone on its side, Present on a phone): folded at first, open it hides the floor
   const versions = usePlanVersions(plan.id), stepRows = usePlanSteps(plan.id), ticks = useHarness(plan.id), picks = usePlanPicks(plan.id), prefs = useRunPrefs();
   const chain = usePlanChain(plan.id), runs = usePlanRuns(plan.id);
   const [note, setNote] = useState(""), [starting, setStarting] = useState("");
@@ -344,7 +303,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   const fail = (e: unknown) => setNote(err(e));
   const head = `${done} of ${rows.length} done${failed.length ? ` · ${failed.length} failed` : ""}${checking.length ? ` · ${checking.map((r) => r.id).join(", ")} checking` : ""}`;
   if (fold) return (
-    <div className={"oo-strip oo-folded" + (inline ? " oo-inline" : "")}><button className="oo-b oo-st" title="Show the run strip" onClick={() => setFold(false)}>▾ {phaseName(ph)} · {head}{on || going.length ? " · running" : ""}</button></div>
+    <div className={"oo-strip oo-folded" + (inline ? " oo-inline" : "")}><button className="oo-b oo-st" title="Show the run bar" onClick={() => setFold(false)}>▾ {phaseName(ph)} · {head}{on || going.length ? " · running" : ""}</button></div>
   );
   if (!versions || !stepRows) return <div className={"oo-strip oo-panel" + (inline ? " oo-inline" : "")}><em>Reading the plan</em></div>;
   const runNext = () => {
@@ -358,19 +317,20 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   const lead = going.find((g) => g.headline?.now);
   return (
     <div className={"oo-strip oo-panel" + (inline ? " oo-inline" : "")} role="toolbar" aria-label="Run this plan">
-      <span className={"oo-ph " + ph}>{phaseName(ph)}</span><b>{head}</b>
-      {!runsOn ? <em>Run is off in {phaseName(ph)}: move the plan on its page</em> : on ? (
+      <span className="pill phase">{phaseName(ph)}</span><b>{head}</b>
+      <span className="oo-steps" aria-hidden="true">{rows.map((r) => <i key={r.id} data-st={going.some((g) => g.stepId === r.id) ? "now" : st(r.id)} title={`${r.id}: ${r.title}`} />)}</span>
+      {!runsOn ? <em>{ph === "explore" ? "Runs start in Build" : `No runs in ${phaseName(ph)}`}: move the phase on the Plans tab</em> : on ? (
         <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).catch(fail)}>■ {chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (<>
-        {next && <button className="oo-b oo-go" disabled={starting === next.id} onClick={runNext}>{starting === next.id ? `Starting ${next.id}` : `▶ Run ${next.id}`}</button>}
-        <button className="oo-b oo-go2" disabled={!left} onClick={() => runAllSteps(plan).then(() => announce("Run all sent"), fail)}>⏩ Run all ({left} left)</button>
+        {next && <button className="oo-b oo-go" disabled={starting === next.id} title={`Run step ${next.id}: ${next.title}`} onClick={runNext}>{starting === next.id ? `Starting ${next.id}` : <>▶ Run {next.id}<span className="oo-long">: {cutAt(next.title, 28)}</span></>}</button>}
+        {left > 0 && <button className="oo-b oo-st" title="Run every step that is left, one after the other" onClick={() => runAllSteps(plan).then(() => announce("Run all sent"), fail)}>Run all {stepsText(left)} left</button>}
         {failed.length > 0 && <button className="oo-b oo-st" title={"Run selected on the failed steps: " + failed.map((r) => r.id).join(", ")}
-          onClick={() => runSelected(plan, failed.map((r) => r.id)).then(() => announce("Rerun of the failed steps sent"), fail)}>↻ Rerun {failed.length} failed</button>}
+          onClick={() => runSelected(plan, failed.map((r) => r.id)).then(() => announce("Rerun of the failed steps sent"), fail)}>Rerun {failed.length} failed</button>}
       </>)}
-      <button className="oo-b oo-st oo-hide" title="Hide the run strip" aria-label="Hide the run strip" onClick={() => setFold(true)}>–</button>
+      <button className="oo-b oo-st" title="Fold the run bar" aria-label="Fold the run bar" onClick={() => setFold(true)}>▴</button>
       <div className="oo-live">
         {ids.length ? <><span className="dot" /><b>Running {ids.join(", ")}</b>{chain?.left ? ` · ${chain.left} left` : ""}{lead ? ` · ${lead.stepId}: "${lead.headline!.now}"` : ""}</>
-          : <em>{[chain && chain.state !== "on" && chain.reason ? `last run all: ${chain.state}, ${chain.reason}` : "", next ? `${next.id} next` : left ? "no step can start now" : "every step done", "nothing running"].filter(Boolean).join(" · ")}</em>}
+          : <em>{["Nothing running", next ? "" : left ? "no step can start now" : "every step done", chain && chain.state !== "on" && chain.reason ? `last Run all: ${chain.state}, ${chain.reason}` : ""].filter(Boolean).join(" · ")}</em>}
         {note && <span className="oo-bad"> {note}</span>}
       </div>
     </div>

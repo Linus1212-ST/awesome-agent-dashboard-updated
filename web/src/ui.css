@@ -206,7 +206,7 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
 [data-kind="result"] { --kind: #1f6feb; }
 [data-kind="suggestion"] { --kind: #8957e5; }
 [data-kind="approval"] { --kind: #d29922; }
-.kind-chip { display: inline-block; margin-right: 0.4rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem;
+.kind-chip { display: inline-block; white-space: nowrap; margin-right: 0.4rem; padding: 0 0.5rem; border-radius: 999px; font-size: 0.75rem;
   font-weight: 700; vertical-align: middle; background: var(--kind); color: #0b0b0a; text-transform: uppercase; }
 /* P2: dark text on the green question chip; white stays on the blue result and purple suggestion chips (the ui-ux agent's measure: dark on blue is 4.25) */
 .kind-chip[data-kind="result"], .kind-chip[data-kind="suggestion"] { color: #fff; }
@@ -591,6 +591,10 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 .start-dialog-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; }
 .start-dialog-head h2 { margin: 0; font-size: 1.25rem; flex: 1 1 auto; }
 .start-kind { display: flex; gap: 0.5rem; }
+/* Start stays in sight at the bottom of the form, however tall the form is */
+.start-end { position: sticky; bottom: 0; background: var(--bg); padding: 0.5rem 0 1rem; margin-bottom: -1rem; }
+.start-dialog[open], .start-dialog[open]::backdrop { animation: pop-in 0.18s ease-out; }
+@keyframes pop-in { from { opacity: 0; } }
 .tab-menu-item:not(.action) + .tab-menu-item.action { border-top: 1px solid var(--line); }
 
 /* s11 (the owner, 2026-12-14: "use Ctrl + Space to open the popup search tab and search action ... the popup to choose

@@ -134,7 +134,7 @@ export function ModalPopup({ open, onClose, className, labelledBy, children }: {
   useEffect(() => {
     const d = box.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) { d.showModal(); d.querySelector<HTMLElement>("[data-first]")?.focus(); } // the field to fill in, not the first button
     else if (!open && d.open) d.close();
   }, [open]);
   return (

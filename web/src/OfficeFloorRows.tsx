@@ -15,7 +15,7 @@ export type HouseFloor = { plan: Plan; n: number; xp: number; working: number; w
 export type Anchors = (id: string, n: number, minX?: number) => { p: number[]; band: number[][] }[] | null;
 type Row = { f: HouseFloor | null; g?: { g: { key: GroupKey; name: string; col: string }; n: number }; y: number; a: number[]; band: number[][] };
 type Lay = { rows: Row[]; x: number; w: number; h: number; W: number; H: number; fs: number; phone: boolean };
-const VW = 1280, VH = 720;
+const VW = 1280, VH = 720, COL_TOP = 60;
 const COL: Record<string, string> = { work: "#ffc94d", wait: "#ff8a3d", idle: "#f4f1ea", done: "#7fe0a8", closed: "#a3abb5" };
 
 // the title, short (the owner, 2026-12-18: "no 2 line keep the title short so check if anything can be shorter then
@@ -58,7 +58,8 @@ function Warm({ p }: { p: Plan }) { useVersionSteps(p.id, p.current); return nul
 
 export function FloorRows({ id, floors, steps, anchors, canvasOf, onPick }: { id: string; floors: HouseFloor[]; steps: PlanStep[];
   anchors: Anchors; canvasOf: () => HTMLCanvasElement | null; onPick: (f: HouseFloor) => void }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), col = useRef<HTMLDivElement>(null);   // col: the rows' own scroll box, from under the corner down to the dock (office-warm.css)
+  const [scrolled, setScrolled] = useState(0);
   const [lay, setLay] = useState<Lay | null>(null);
   const [hl, setHl] = useState("");
   const [tod, setT] = useState<Tod>(todNow); useEffect(() => onTod(setT), []);
@@ -89,8 +90,8 @@ export function FloorRows({ id, floors, steps, anchors, canvasOf, onPick }: { id
       const W = r.width, H = r.height, phone = W < 700, colEnd = 12 + Math.min(phone ? W * 0.62 - 12 : W * 0.4, 560);
       const A = anchors(id, floors.length, (colEnd + 28 - ox) / kx); if (!A) return;
       // the column: left, under the corner (≡ and Back), above the dock at the bottom; rows stack top down
-      const top = 64, bot = H - (phone ? 64 : 84), n = Math.max(1, items.length);
-      const h = Math.max(26, Math.min(phone ? 34 : 42, (bot - top) / n - 4)), gap = h + 4;
+      const top = 64, room = (col.current?.clientHeight ?? H) - 8, n = Math.max(1, items.length);
+      const h = Math.max(26, Math.min(phone ? 34 : 42, room / n - 4)), gap = h + 4;
       const x = 12, w = Math.min(phone ? W * 0.62 - 12 : W * 0.4, 560), fs = Math.max(14, Math.min(20, h * 0.5));
       const rows: Row[] = items.map((it, i) => {
         const y = top + i * gap;
@@ -102,10 +103,11 @@ export function FloorRows({ id, floors, steps, anchors, canvasOf, onPick }: { id
     };
     // the camera has landed; the street frame follows the box (Split, fullscreen, a phone turned)
     const again = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => requestAnimationFrame(place)); };
-    again(); const ro = new ResizeObserver(again); ro.observe(el);
+    again(); const ro = new ResizeObserver(again); ro.observe(el); if (col.current) ro.observe(col.current);
     return () => { ro.disconnect(); cancelAnimationFrame(raf); };
   }, [id, floors.length, shape]);
-  const fl = lay ? lay.rows.filter((r): r is Row & { f: HouseFloor } => !!r.f) : [];
+  // the leads of the rows in sight only: a row scrolled away has none
+  const fl = lay ? lay.rows.filter((r): r is Row & { f: HouseFloor } => !!r.f).map((r) => ({ ...r, y: r.y - scrolled })).filter((r) => r.y >= COL_TOP && r.y + lay.h <= COL_TOP + (col.current?.clientHeight ?? lay.H)) : [];
   return (
     <div ref={box} className="ow-fr" data-floors={floors.length} data-tod={tod} data-group={openG}>
       {d.map((f) => <Probe key={f.plan.id} f={f} steps={steps} on={report} />)}
@@ -129,17 +131,19 @@ export function FloorRows({ id, floors, steps, anchors, canvasOf, onPick }: { id
       )}
       {lay && !ready && <div className="ow-fr-row ow-fr-group" role="status" style={{ left: lay.x, top: 64, width: lay.w, height: 42, fontSize: 20, ["--c" as string]: COL.idle }}>
         <span className="t">Reading {floors.length} floors</span></div>}
+      <div ref={col} className="ow-fr-col" style={{ top: COL_TOP, width: lay ? lay.x + lay.w + 8 : 0 }} onScroll={(e) => setScrolled(e.currentTarget.scrollTop)}>
       {lay && lay.rows.map((r) => { const G = r.g; return G ? (
         <button key={"g" + G.g.key} className={"ow-fr-row ow-fr-group" + (openG === G.g.key ? " open" : "")} data-group={G.g.key} aria-expanded={openG === G.g.key}
           title={`${G.g.name}: ${G.n} floor${G.n === 1 ? "" : "s"}`}
-          style={{ left: lay.x, top: r.y, width: lay.w, height: lay.h, fontSize: lay.fs, ["--c" as string]: G.g.col }}
+          style={{ left: lay.x, top: r.y - COL_TOP, width: lay.w, height: lay.h, fontSize: lay.fs, ["--c" as string]: G.g.col }}
           onClick={(e) => { e.stopPropagation(); setOpen(openG === G.g.key ? "" : G.g.key); }}>
           <span className="t">{G.g.name}</span><span className="s">{G.n} {openG === G.g.key ? "▾" : "▸"}</span>
         </button>
       ) : (
-        <FloorRow key={r.f!.plan.id} f={r.f!} steps={steps} lay={{ ...lay, w: lay.w - (lay.phone ? 8 : 16) }} style={{ left: lay.x + (lay.phone ? 8 : 16), top: r.y, width: lay.w - (lay.phone ? 8 : 16), height: lay.h, fontSize: lay.fs }} on={hl === r.f!.plan.id}
+        <FloorRow key={r.f!.plan.id} f={r.f!} steps={steps} lay={{ ...lay, w: lay.w - (lay.phone ? 8 : 16) }} style={{ left: lay.x + (lay.phone ? 8 : 16), top: r.y - COL_TOP, width: lay.w - (lay.phone ? 8 : 16), height: lay.h, fontSize: lay.fs }} on={hl === r.f!.plan.id}
           onHover={(on) => setHl(on ? r.f!.plan.id : "")} onPick={onPick} />
       ); })}
+      </div>
     </div>
   );
 }

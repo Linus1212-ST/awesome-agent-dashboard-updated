@@ -6,12 +6,13 @@ import { StartForm } from "./Runs";
 // sat in the left panels of Inbox, Office, Runs, Sessions and Plans (s8 duplicates D1 and D2).
 export type StartKind = "session" | "plan";
 
-// project: opened by Start here on the Projects page: the form starts on that project
-export function StartDialog({ kind, onKind, onClose, project = "", text = "" }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void; personal?: boolean; project?: string; text?: string }) {
+// office: opened from the Office, so it takes the Office's look (office-orch.css)
+// project, folder: opened by Start here on the Projects page or from a house of the Office: the form starts on them
+export function StartDialog({ kind, onKind, onClose, project = "", folder = "", text = "", office = false }: { kind: StartKind | null; onKind: (k: StartKind) => void; onClose: () => void; personal?: boolean; project?: string; folder?: string; text?: string; office?: boolean }) {
   return (
     // a native modal dialog: focus stays inside, Escape closes it, focus goes back to the button that opened it; a press on
     // the dim backdrop (the dialog itself, outside its padded body) closes it too
-    <ModalPopup open={!!kind} className="start-dialog" labelledBy="start-dialog-title" onClose={onClose}>
+    <ModalPopup open={!!kind} className={"start-dialog" + (office ? " office" : "")} labelledBy="start-dialog-title" onClose={onClose}>
       {kind && (
         <div className="start-dialog-body">
           <div className="start-dialog-head">
@@ -23,9 +24,9 @@ export function StartDialog({ kind, onKind, onClose, project = "", text = "" }: 
                 </button>
               ))}
             </div>
-            <button className="start-dialog-close" onClick={onClose}>Close</button>
+            {office ? <button className="oo-x" aria-label="Close" title="Close (Esc)" onClick={onClose}>✕</button> : <button className="chip second" onClick={onClose}>Close</button>}
           </div>
-          <StartForm key={kind + project + text} plan={kind === "plan"} project={project} text={kind === "session" ? text : ""} />
+          <StartForm key={kind + project + text} plan={kind === "plan"} project={project} folder={folder} text={kind === "session" ? text : ""} office={office} onStarted={onClose} />
         </div>
       )}
     </ModalPopup>

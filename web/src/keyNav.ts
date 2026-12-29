@@ -270,3 +270,12 @@ export function loopAt(at: number, n: number, back: boolean): number {
   if (at < 0 || at >= n) return back ? n - 1 : 0;
   return back ? (at - 1 + n) % n : (at + 1) % n;
 }
+
+/** a plain key (no Ctrl, Alt, Cmd) pressed for the Office, not while typing and not from the work pane beside it: in Split
+ * a key pressed on the plan you read must not turn the town or hide its HUD. host: the Office's own box */
+export function plainKeyFor(e: KeyboardEvent, host: Element | null): boolean {
+  const el = e.target instanceof Element ? e.target : null;
+  if (e.ctrlKey || e.metaKey || e.altKey || !host || (el && ((el as HTMLElement).isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return false;
+  const pane = el?.closest("main, aside, dialog");
+  return !pane || pane.contains(host);
+}

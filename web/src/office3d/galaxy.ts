@@ -14,6 +14,7 @@
 // Movement (the owner's picks B and D, 2026-12-17): Drone, the arrows rise, fall and turn, W A S D fly level, R F tilt, the
 // horizon stays level, a held key speeds up; the Navigator panel (map, compass, Prev Next In Out) hides at the side until asked. Tags follow the owner's tag rule (lessons/CORE.md): at most
 // 6 words, in two columns outside the scene with leader lines, each a button; all, alerts or off; search, hide, pin.
+import { plainKeyFor } from "../keyNav";
 import { BGFS, PFS, QVS } from "./galaxyShaders";
 import { PH as PHS, PHI, PICKS, PICK_WHY, phenomenaGL } from "./phenomena";
 import { farStarsGL } from "./farStars";
@@ -429,7 +430,6 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   let V: V3 = [0, 0, 0], holdT = 0, mapFar = false, over = false, navOpen = false;
   const mine = () => { C.goal = null; held = false; };
   const FLY = ["w", "a", "s", "d", "r", "f", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"];
-  const typing = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
   const onScene = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; return !e.defaultPrevented && (!el || el === document.body || (root.contains(el) && !/^(BUTTON|A)$/.test(el.tagName))); };
   const planetsOf = (s: Sys) => [...s.list].sort((a, b) => a.orb - b.orb || a.a0 - b.a0);
   const farList = () => far.filter((g) => g.ph);
@@ -453,7 +453,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   }
   navTab.onclick = () => setNav(!navOpen); q<HTMLElement>('.gx-nav [data-a="close"]').onclick = () => setNav(false); setNav(false);
   const kd = (e: KeyboardEvent) => {
-    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
+    if (!plainKeyFor(e, root)) return; const k = e.key.toLowerCase();
     if (FLY.includes(k)) { keys.add(k); if (k !== "shift") { mine(); e.preventDefault(); } return; }
     if (k === "m") setNav(!navOpen); else if (k === "q") navStep(-1); else if (k === "e") navStep(1);
     else if (k === "enter" && onScene(e)) navIn(); else if (k === "backspace" && onScene(e)) navOut();
@@ -506,7 +506,7 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
   const deg = (r: number) => Math.round(r * 180 / Math.PI), sgn = (n: number) => (n > 0 ? "+" : "") + Math.round(n);
   function drawMove() {
     const hdg = (deg(Math.atan2(fw[0], fw[2])) + 360) % 360;
-    const tx = `HEIGHT <b>${sgn(C.p[1])}</b> ${C.p[1] >= 0 ? "above" : "below"} the disk · HEADING <b>${hdg}°</b> · TILT <b>${sgn(deg(Math.asin(fw[1])))}°</b> · SPEED <b>${Math.round(Math.hypot(...V))}</b>`;
+    const tx = `HEIGHT <b>${sgn(C.p[1])}</b> <span class="w">${C.p[1] >= 0 ? "above" : "below"} the disk </span>· HEADING <b>${hdg}°</b> · TILT <b>${sgn(deg(Math.asin(fw[1])))}°</b><span class="s"> · SPEED <b>${Math.round(Math.hypot(...V))}</b></span>`;
     if (tx !== hudT) { hudT = tx; hud.innerHTML = tx; }
     if (!navOpen) return;
     const L = sel && focus ? planetsOf(focus) : [];
@@ -647,13 +647,15 @@ export function runGalaxy(root: HTMLElement, data0: GData, hooks: GHooks) {
     raf = requestAnimationFrame(frame);
   }
   const ro = new ResizeObserver(() => { resize(); setCam(); }); ro.observe(root);
+  // narrow: the cards stand on the view buttons and the sticks on the cards, however many rows each takes (office-galaxy.css)
+  const foot = new ResizeObserver(() => { root.style.setProperty("--gx-ctl-h", q<HTMLElement>(".gx-ctl").offsetHeight + "px"); root.style.setProperty("--gx-chips-h", chips.offsetHeight + "px"); }); foot.observe(q(".gx-ctl")); foot.observe(chips);
   resize(); setCam(); load(data0); flyTo([0, 0, 0], 470); setMode("all");
   raf = requestAnimationFrame(frame);
   return {
     filterBox: () => q<HTMLElement>(".gx-filter"),
     setFilter: (pass: (p: GPlan) => boolean, take: ((text: string) => string) | null) => { passes = pass; typed = take; refresh(); },
     set: (d: GData) => load(d),
-    stop: () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener("keydown", kd); document.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
+    stop: () => { gone = true; cancelAnimationFrame(raf); ro.disconnect(); foot.disconnect(); document.removeEventListener("keydown", kd); document.removeEventListener("keyup", ku); window.removeEventListener("blur", blur);
       for (const g of [bgl, pgl, PG.gl, cardGL?.gl]) g?.getExtension("WEBGL_lose_context")?.loseContext(); root.innerHTML = ""; },
     nav: (v?: boolean) => { if (v !== undefined) setNav(v); return navOpen; },
     cam: () => ({ p: [...C.p], f: [...fw], u: [...up], speed: Math.hypot(...V), base: speed(), over }), dots: () => dots.map((d) => [d.x, d.y]), ends: () => ends.map((e) => [e.n, e.x, e.y]),

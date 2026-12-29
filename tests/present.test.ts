@@ -3,14 +3,16 @@
 // model, effort"; review 44c33a0a: "complete the functionals so this present view can send the message").
 import { describe, expect, it } from "vitest";
 import { pickFolder, sameThread, withPlanLine, type Thread } from "../web/src/Present";
-import { clampShare, PRESENT_NARROW, PRESENT_WIDE } from "../web/src/Split";
+import { clampShare, narrowStart, PRESENT_WIDE } from "../web/src/Split";
 
 const bridge = { name: "Republic-Gamer", folders: [{ workType: "cc", path: "K:/Projects/Claude/cc" }, { workType: "labs", path: "K:/labs" }] };
 
 describe("Present: the handle", () => {
   it("starts at 70/30 wide and 45 % high when narrow", () => {
     expect(PRESENT_WIDE).toBe(70);
-    expect(PRESENT_NARROW).toBe(45);
+    expect(narrowStart(844)).toBe(45);
+    expect(narrowStart(640)).toBe(57); // a low phone: 366 px, so the Office shows its dock
+    expect(narrowStart(300)).toBe(70);
   });
   it("keeps the Office between 40 and 85 % and the work side at 320 px or more", () => {
     expect(clampShare(70, false, 1920)).toBe(70);
