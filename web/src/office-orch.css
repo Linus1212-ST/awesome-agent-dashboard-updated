@@ -76,6 +76,14 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .oo-box > textarea, .oo-box > textarea:focus, .oo-panel .oo-box > textarea:not([class]) { display: block; margin: 0; padding: 8px; min-height: 5em; max-height: 40vh; border: 0; background: none; outline: none; resize: none; field-sizing: content; }
 .oo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } .oo-tools > .keep-session { margin: 0 8px 0 0; } .oo-box > .oo-tools { margin: 4px 0 0; }
 .start-dialog.office .start-form > :last-child { margin-bottom: 0; }
+/* Session or Plan: the mark slides to the pick and the session's own row folds, both in one time; the rest stands still */
+.oo-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .22s ease, opacity .22s ease, visibility .22s; } .oo-fold.shut { grid-template-rows: 0fr; opacity: 0; visibility: hidden; }
+.oo-fold > div { min-height: 0; overflow: hidden; margin: 0 -4px -4px; padding: 0 4px 4px; } .oo-fold .oo-tools { margin-bottom: 0; } /* the room at its sides is for the focus ring */
+/* [role]: these win over the pills' shared look in office-warm.css, which loads later */
+.start-dialog.office .start-kind[role] { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.start-dialog.office .start-kind::before { content: ""; position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 4px); border-radius: 999px; background: var(--accent-bg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 3px rgba(3, 6, 20, .3); transition: transform .22s ease; }
+.start-dialog.office .start-kind:has(> :last-child[aria-checked="true"])::before { transform: translateX(calc(100% + 2px)); }
+.start-dialog.office .start-kind[role] > button[role] { position: relative; background: none; box-shadow: none; transition: color .22s ease; }
 .oo-tools > .primary { margin-left: auto; align-self: stretch; min-height: 40px; padding: 0 1.1em; border-radius: 999px; font: inherit; font-weight: 700; }
 .oo-pill { max-width: 100%; } .oo-pill > .oo-b { display: inline-flex; align-items: center; gap: 0.5em; min-height: 40px; max-width: 100%; background: var(--card); white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .oo-pill em, .oo-panel .oo-pill em { font-style: normal; font-weight: 400; color: var(--muted); }
@@ -106,6 +114,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 @media (min-width: 861px) {
   .oo-box > .oo-tools { flex-wrap: nowrap; } .oo-box > .oo-tools > .primary { flex: none; }
   .oo-box .oo-pill { flex: 0 1 auto; min-width: 6em; max-width: 24em; } .oo-box .oo-pill:has(> :is([title="Model"], [title="Effort"])) { flex-shrink: 0; max-width: 12em; }
+  .oo-box .oo-pill[data-mark="project"] { min-width: 7.2em; } /* as wide as "No project": a short name leaves the picks beside it where they are */
   .oo-box .oo-pill > .oo-b { width: 100%; justify-content: space-between; } .oo-box .oo-pill > .oo-b > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 560px) {

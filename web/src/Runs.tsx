@@ -95,6 +95,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [prompt, setPrompt] = useKept(text ? "start.check" : plan ? "start.plan" : personal ? "start.personal" : "start.session");
   useEffect(() => { if (text) setPrompt(text); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState("");
+  useEffect(() => setError(""), [plan]); // the other kind's message
   const [busy, setBusy] = useState(false);
   const plainPath = (p: string) => p.replace(/\\/g, "/").toLowerCase(); // a plan keeps its folder as its own machine wrote it
   const path = (folder && folders.find((f) => plainPath(f.path) === plainPath(folder))?.path) || folders[0]?.path || "";
@@ -221,17 +222,17 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         </div>
       </div>
       {failed}{whyNot}{hints}{score}
-      {!plan && !local && (
-        <div className="oo-tools">
+      {!local && ( /* a session's own row; for a plan it folds away (office-orch.css), so the dialog glides to its new height */
+        <div className={"oo-fold" + (plan ? " shut" : "")}><div><div className="oo-tools">
           <label className="keep-session"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep the session</label>
-          {canAsk && (
+          {!!projects?.length && !projects.some((p) => p.id === pickedProject) && (
             <Pill label="Ask other projects" text={asked.length ? <><em>asks</em> {asked.map(nameOf).join(", ")}</> : "Ask other projects"}>
               {() => <Rows many label="Ask other projects" note="It reads what these projects know, read-only" value={asked} items={projects!.map((p) => ({ v: p.id, text: p.name })).sort((a, b) => a.text.toLowerCase().localeCompare(b.text.toLowerCase()))}
                 onPick={(id) => setAsk(asked.includes(id) ? asked.filter((x) => x !== id) : [...asked, id])} />}
             </Pill>
           )}
           {!keep && <span className="muted">One-off: nothing is saved, no session on the list, no message after</span>}
-        </div>
+        </div></div></div>
       )}
       {pickFiles}
     </>

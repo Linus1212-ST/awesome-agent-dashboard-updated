@@ -26,7 +26,8 @@ export function StartDialog({ kind, onKind, onClose, project = "", folder = "", 
             </div>
             {office ? <button className="oo-x" aria-label="Close" title="Close (Esc)" onClick={onClose}>✕</button> : <button className="chip second" onClick={onClose}>Close</button>}
           </div>
-          <StartForm key={kind + project + text} plan={kind === "plan"} project={project} folder={folder} text={kind === "session" ? text : ""} office={office} onStarted={onClose} />
+          {/* not keyed by kind: a new form reads its bridges again, so it stood empty for a moment and the dialog jumped */}
+          <StartForm key={project + text} plan={kind === "plan"} project={project} folder={folder} text={kind === "session" ? text : ""} office={office} onStarted={onClose} />
         </div>
       )}
     </ModalPopup>
