@@ -41,7 +41,7 @@
 /* an open panel sits above the dock, never on it, also when the dock wraps to two rows (Split): the dock's measured
    height (--oo-dock-h, OrderDock) sets its bottom */
 .oo-now, .oo-start { bottom: calc(28px + var(--oo-dock-h, 56px)); max-height: calc(100% - 92px - var(--oo-dock-h, 56px)); }
-.oo-now { left: 14px; width: min(760px, calc(100% - 28px)); display: flex; flex-direction: column; }
+.oo-now { left: 14px; width: calc(100% - 28px); display: flex; flex-direction: column; }
 .oo-now > * { flex: none; }
 .oo-scroll, .oo-now > .oo-scroll { flex: 0 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 0; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .oo-start { left: 14px; width: min(760px, calc(100% - 28px)); overflow: auto; }
@@ -213,7 +213,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 @container office (max-width: 339px) { .ow-world .oo-dock:not(.oo-folded) > .oo-b:has(~ .oo-narrow):not(.oo-go, .oo-go2) { flex: 0 1 auto; } .ow-world .oo-dock:not(.oo-folded) > .oo-narrow { flex: 1 1 0; } } /* the smallest phone: the counts take two lines, the dock stays two rows */
 /* a finger needs 44 px: the dock, the panels, the corner buttons, the ≡ menu */
 @media (pointer: coarse) {
-  .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
+  .ow-world :is(.oo-b, .oo-x, .oo-find .lf-btn, .ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t, .ow-head-c .ow-cm-p button, .ow-switch button) { min-height: 44px; }
   .ow-world :is(.oo-b, .oo-x, .ow-head-c .ow-cm-b) { min-width: 44px; } .ow-world .oo-b { flex-shrink: 0; } /* never narrower than its words */ .ow-head-c .ow-tc-t { line-height: 42px; }
 }
 .oo-strip.oo-inline { position: relative; z-index: auto; max-height: none; top: auto; left: auto; right: auto; margin: 0 0 0.5rem; } /* z: the ≡ menu opens over it */
@@ -225,7 +225,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .ow[data-theme="galaxy"] :is(.oo-dock, .oo-panel, .oo-b) { border-radius: 4px; }
 .ow[data-theme="galaxy"] .oo-dock { left: 56px; bottom: 80px; }
 .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { bottom: calc(90px + var(--oo-dock-h, 56px)); max-height: calc(100% - 170px - var(--oo-dock-h, 56px)); }
-.ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { left: 56px; width: min(760px, calc(100% - 70px)); }
+.ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { left: 56px; width: calc(100% - 70px); }
 .ow[data-theme="galaxy"][data-hud="off"] :is(.oo-dock, .oo-panel, .gx-labels, .gx-hud, .gx-menu, .gx-ctl, .gx-hint, .gx-navw, .gx-card, .gx-readout, .gx-mvhud, .gx-where, .gx-chips, .gx-stick) { display: none !important; }
 /* without the side panels (galaxy.ts data-wide, up to 1100 px) the phase cards, the sticks and the view buttons take the
    bottom: the dock stands at the top, Hide HUD under it, an open panel under both */
