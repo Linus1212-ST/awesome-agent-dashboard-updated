@@ -840,7 +840,7 @@ export const startRun = (machine: string, folder: string, prompt: string, w?: Ru
 // An app with a UI of a project: the unit of the UI/UX Hall (projects.py apps); walls is missing until its first measure
 export type UiApp = { name: string; kind: "url" | "file" | "build"; target: string; walls?: number; by?: Record<string, number>; taps?: number; checkedAt?: string; note?: string };
 // builtIn: made by the bridge at start and locked (never renamed, deleted or the default)
-export type Project = { id: string; name: string; builtIn?: boolean; apps?: UiApp[] };
+export type Project = { id: string; name: string; archivedAt?: string; builtIn?: boolean; apps?: UiApp[] };
 export const useProjects = () => useCollection<Project>("projects");
 export type ProjectSettings = { defaultProject?: string; costCap?: number; contextLimit?: number };
 export function useProjectSettings(): ProjectSettings | null | undefined {

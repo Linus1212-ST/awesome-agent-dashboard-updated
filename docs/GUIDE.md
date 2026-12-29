@@ -126,6 +126,39 @@ against its page and marks any that differ; the run shows how many it checked an
 - **Examples:** every option of a plan question carries one: before and after pictures, a code diff with benchmarks
   marked measured or estimated, or a draft. A plan question without one is refused.
 
+## Projects and archive
+
+- A plan belongs to one project; a project is one house in the Office. Make, rename, archive and delete one on the
+  Projects tab.
+- **Archive** (Projects tab, on the project's card) puts a project away. Its house leaves the Office, and it leaves every
+  list new work picks from. Plans, sessions, records and costs stay as they are, and its name stays taken.
+- **Unarchive** (the fold Archived, at the end of the Projects tab) brings it back to the same place with the same colour.
+- Archive is refused for the default project, for a built-in project, while a run in it goes or waits, and while Run all is
+  on for one of its plans. The page says why.
+- An archived project takes no new plan, no moved plan and no moved session. You can still open its plans and sessions.
+  When you run one of them, its house is back in the Office until the run ends.
+- An open question of an archived project still counts under "waiting for you", so no answer gets lost.
+- Delete is for an empty project only. A project with plans is archived, not deleted.
+
+### How many projects the Office takes
+
+Measured on a Mac in Chrome, night town, 1600 x 1000 window, at the top count of each row (frames per second, Split /
+fullscreen); a phone was not measured:
+
+| Projects in use | Frames | What you see | Do |
+|---|---|---|---|
+| up to 13 | 88 / 78 | every name; the first 8 projects have their own colour | nothing |
+| 14 to 40 | 82 / 69 | names for the busy and the nearest houses, dots for the rest | archive what had no run for 30 days |
+| 41 to 80 | 62 / 49 | the land grows, mostly dots | archive until 40 or fewer are left |
+| 81 to 120 | 51 / 40 | a crowd of dots | too many: archive now |
+| over 120 | same as 120 | the town has 120 places: a project past them has no house | it works from the Projects tab only |
+
+- The Report hall seats 32 projects; one past that has no avatar there.
+- The town never becomes a picture of itself. From far, only the houses with work or a question and the nearest ones keep
+  their names (one name per 72 px of width: about 14 in Split, 25 on a full screen). The rest are dots: grey is quiet,
+  blue is at work, a red ! needs you. Zoom in and the names are back; a press on a dot opens its name, a second press
+  goes in.
+
 ## Notifications on your phone
 
 The bridge sends a Web Push when a run needs your approval, when a run ends (done or failed), for each question
@@ -218,6 +251,7 @@ Keys inside a popup list:
 - One popup shows at a time. `Ctrl + Space` does nothing while another popup is open. From the item popup it jumps to
   the box.
 - The actions in the box: Start a session, Start a plan, Split: Office + work, Present, Office fullscreen.
+- A tab picked in Office fullscreen ends the fullscreen and shows the tab.
 - The page has one view. Every tab is in the box. Work that started from the old Personal view is listed with the
   rest, with a green Personal tag.
 - A phone or a window under 900 px has no popup. The ☰ button opens the same box, and the list panel stays on the

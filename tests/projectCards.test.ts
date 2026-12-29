@@ -61,6 +61,21 @@ describe("the Projects tab", () => {
   });
 });
 
+describe("Archive", () => {
+  const draw = (archivedAt: string) => {
+    const list: Project[] = [projects[0], { ...projects[1], archivedAt }];
+    return renderToStaticMarkup(createElement(ProjectsBody, { groups: groupProjects(list, plans, [], "kai"), projects: list, recsLoaded: true, picked: "", onPick: () => undefined, press: () => undefined }));
+  };
+  it("an archived project is in the fold Archived, not between the others", () => {
+    const html = draw("2026-12-16T00:00:00+00:00");
+    expect(html).toContain("1 project · 1 archived");
+    expect(html.indexOf(">Archived<")).toBeGreaterThan(html.indexOf("kai (default)"));
+    expect(html).not.toContain("ChoiNao</span>"); // folded away
+    expect(draw("")).toContain("ChoiNao</span>");
+    expect(draw("")).not.toContain(">Archived<");
+  });
+});
+
 describe("Settings, group Projects and jobs", () => {
   const draw = (settings: { defaultProject?: string; costCap?: number } | null) =>
     renderToStaticMarkup(createElement(ProjectsAndJobsBody, { projects, settings, press: () => undefined }));

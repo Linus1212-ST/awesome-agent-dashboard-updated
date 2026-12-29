@@ -12,7 +12,7 @@ import { where } from "./fs";
 import { usePager, useCommand, type Project } from "./data";
 import { useBridges } from "./runTarget";
 import { ago, cutAt } from "./fmt";
-import { sendProjects, sessionState, usd2, type ProjectStats, type SessionLink } from "./projectData";
+import { inUse, sendProjects, sessionState, usd2, type ProjectStats, type SessionLink } from "./projectData";
 
 export type MoveTo = (sessionId: string, project: string, title: string) => void;
 
@@ -99,7 +99,7 @@ export function MoveSession({ projects, current, onMove, label, chip = false, to
         <Popup as="span" role="menu" className="more-menu sp-menu" label="Move this session to" leave outside="press" within={box} returnTo={btn} quiet boxRef={menu} onClose={() => setOpen(false)}
           onKeyDown={menuKeys}>
           <span className="muted small sp-head">Move this session to</span>
-          {projects.filter((p) => p.id !== current).map((p) => <button key={p.id} role="menuitem" data-to={p.id} onClick={pick(() => onMove(p.id))}>{p.name}</button>)}
+          {inUse(projects).filter((p) => p.id !== current).map((p) => <button key={p.id} role="menuitem" data-to={p.id} onClick={pick(() => onMove(p.id))}>{p.name}</button>)}
           {current !== "" && toNone && <button role="menuitem" data-to="" onClick={pick(() => onMove(""))}>No project</button>}
           {extra && <button role="menuitem" className="sp-extra" onClick={pick(extra.onClick)}>{extra.label}</button>}
         </Popup>
