@@ -33,7 +33,10 @@ async function current(): Promise<PushState> {
 // Must run from a tap: iOS asks for permission only on a user gesture.
 export async function turnOn(): Promise<PushState> {
   if (Notification.permission === "denied") return "denied";
-  if (Notification.permission !== "granted" && (await Notification.requestPermission()) !== "granted") return "denied";
+  if (Notification.permission !== "granted") {
+    const answer = await Notification.requestPermission();
+    if (answer !== "granted") return answer === "denied" ? "denied" : "off";
+  }
   const key = (await getDoc(doc(db, "meta", "push"))).data()?.publicKey as string | undefined;
   if (!key) return "no-key";
   const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
