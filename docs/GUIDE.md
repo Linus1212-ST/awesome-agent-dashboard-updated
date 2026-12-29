@@ -82,6 +82,30 @@ time, the session's own question box opens. Add it once to `~/.claude/settings.j
   "hooks": [ { "type": "command", "command": "python -m agent_bridge ask-hook", "timeout": 660 } ] } ] } }
 ```
 
+### The sub agent cap
+
+One session has one main agent; it thinks first. A hook counts the sub agents it starts and refuses one too many:
+
+- at most 3 sub agents on Opus at one time, for the hand work;
+- at most 1 sub agent on Fable at one time, for a second think job;
+- a small model (Sonnet, Haiku) only for a get-data helper (the Explore and web-fetch agent types); every other sub
+  agent runs on Opus;
+- the Workflow tool is locked, since it starts many agents outside the count.
+
+A refused call tells the agent why. The switch is on the Settings tab, group Runs, "Sub agent cap": On or Off, read by
+the hook on every call. A box gets the hook from the right panel: Bridge health, pick the box, "Sub agent hook",
+"Copy the hook to this box". That writes these entries into the box's `~/.claude/settings.json` (the file before the
+change is kept beside it as `settings.json.before-agentcap`):
+
+```json
+{ "hooks": {
+  "PreToolUse": [ { "matcher": "Agent|Workflow", "hooks": [ { "type": "command", "command": "python -m agent_bridge.agentcap", "timeout": 10 } ] } ],
+  "PostToolUse": [ { "matcher": "Agent", "hooks": [ { "type": "command", "command": "python -m agent_bridge.agentcap", "timeout": 10 } ] } ],
+  "PostToolUseFailure": [ { "matcher": "Agent", "hooks": [ { "type": "command", "command": "python -m agent_bridge.agentcap", "timeout": 10 } ] } ],
+  "SubagentStart": [ { "hooks": [ { "type": "command", "command": "python -m agent_bridge.agentcap", "timeout": 10 } ] } ],
+  "SubagentStop": [ { "hooks": [ { "type": "command", "command": "python -m agent_bridge.agentcap", "timeout": 10 } ] } ] } }
+```
+
 ### Plans
 
 For planning with rounds of questions, a session opens a plan with `plan_start` (or the page starts one: "Start a

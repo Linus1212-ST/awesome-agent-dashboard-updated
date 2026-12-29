@@ -18,6 +18,11 @@ export function ModeSwitch() {
         title="On: in Auto, a delete runs without asking you; Claude's own auto check decides it. Money still asks.">On</button>
       <button className={prefs?.autoDelete ? "tab" : "tab on"} onClick={() => setRunPrefs({ autoDelete: false })}
         title="Off: every delete asks you in the inbox, Auto or Manual">Off</button>
+      <span className="label">Sub agent cap</span>
+      <button className={prefs?.subAgentCap !== false ? "tab on" : "tab"} onClick={() => setRunPrefs({ subAgentCap: true })}
+        title="On: at most 3 Opus sub agents and 1 Fable sub agent run at one time in a session; the Workflow tool is locked">On</button>
+      <button className={prefs?.subAgentCap !== false ? "tab" : "tab on"} onClick={() => setRunPrefs({ subAgentCap: false })}
+        title="Off: sub agents are not limited">Off</button>
       <span className="label">Fresh with a handoff over</span>
       <select value={prefs?.freshOver ?? 300000} onChange={(e) => setRunPrefs({ freshOver: Number(e.target.value) })} aria-label="fresh session over"
         title="A message to a session whose context is over this size goes to a fresh session with a handoff: faster turns, less of your 5-hour window">

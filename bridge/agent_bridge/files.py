@@ -38,6 +38,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
+from . import agentcap
+
 TICKET_SECONDS = 600
 JWK_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com"
 CHUNK = 64 * 1024
@@ -393,7 +395,7 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                     return self._json(400, {"error": str(e)})
                 except Exception as e:
                     return self._json(500, {"error": f"the pack store refused: {type(e).__name__}"})
-            if self.path not in ("/ticket", "/list", *(("/send",) if sends is not None else ()), "/text", "/usage", "/health", "/restart", "/host", "/cleanup") or (self.path == "/text" and texts is None) or (self.path == "/usage" and usage is None) or (self.path in ("/health", "/restart", "/host", "/cleanup") and health is None):
+            if self.path not in ("/ticket", "/list", *(("/send",) if sends is not None else ()), "/text", "/usage", "/health", "/restart", "/host", "/cleanup", "/hooks") or (self.path == "/text" and texts is None) or (self.path == "/usage" and usage is None) or (self.path in ("/health", "/restart", "/host", "/cleanup", "/hooks") and health is None):
                 size = int(self.headers.get("Content-Length") or 0)
                 self.rfile.read(min(size, 4 * 1024 * 1024))  # an unread body is taken as the next request on this connection
                 self.close_connection = self.close_connection or size > 4 * 1024 * 1024
@@ -409,8 +411,10 @@ def handler(files: Files, origins: list[str], texts=None, usage=None, health=Non
                 if self.path == "/usage":
                     files.verify(auth[7:])
                     return self._json(200, usage.answer(body))
-                if self.path in ("/health", "/restart", "/host", "/cleanup"):  # step i10: the health panel; the sign-in is the owner's
+                if self.path in ("/health", "/restart", "/host", "/cleanup", "/hooks"):  # step i10: the health panel; the sign-in is the owner's
                     files.verify(auth[7:])
+                    if self.path == "/hooks":  # the sub agent hook of this box: its state, and the copy button (agentcap.py)
+                        return self._json(200, agentcap.hooks_answer(body))
                     if self.path == "/cleanup":  # the Temp clean-up section (cleanup.py)
                         return self._json(200, health.cleanup.answer(body, "the owner"))
                     if self.path == "/host":  # a STATUS_HOSTS box: look or sleep (hostbox.py)
