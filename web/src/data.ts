@@ -750,8 +750,12 @@ export async function setTemp(item: InboxItem, items: InboxItem[], back = false)
 export const useHeld = () => useCollection<InboxItem>("inbox@held", where("status", "==", "held"));
 // Close or reopen a plan: only the owner, on the page (2026-11-09, choice "Only you"). Closed is a label; nothing on
 // the plan stops ("make the close plan is just a status ... no blocking my action").
-export const setPlanStatus = (planId: string, status: "open" | "closed") =>
+// Archived (the owner, 2026-12-29: "make a button for plan page"): also a label, set here; an archived plan is in no
+// report and gets no reporter (bridge projects.py PLAN_ARCHIVED). Open takes it out of the archive.
+export const setPlanStatus = (planId: string, status: "open" | "closed" | "archived") =>
   updateDoc(doc(db, "plans", planId), { status, updatedAt: new Date().toISOString() });
+export const isArchived = (p: Pick<Plan, "status">) => p.status === "archived";
+export const statusWord = (p: Pick<Plan, "status">) => (isArchived(p) ? "Archived" : p.status !== "open" ? "Closed" : "Open");
 // Rename a plan: only the owner, on the page (planName.ts renameFields)
 export const renamePlan = (planId: string, fields: { title: string; firstTitle: string }) => updateDoc(doc(db, "plans", planId), fields);
 export const isClosed = (p: Pick<Plan, "status">) => p.status !== "open";
