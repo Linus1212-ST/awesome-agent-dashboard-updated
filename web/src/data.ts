@@ -1115,7 +1115,8 @@ export const sendLedger = async (plan: Pick<Plan, "id" | "machine">, op: LedgerO
 // step run beside other ticked steps, each in its own fresh session; heavy makes it run alone. maxTogether: N (default 2).
 // optional (needs.ts optionalOf): the owner's tick; true makes the step optional, false keeps it required.
 export type StepPick = RunWith & { runner?: "claude"; together?: boolean; heavy?: boolean; needs?: OwnNeeds; optional?: boolean };
-// autoTick (C, the owner's pick 2026-11-25: "for c default is off"): the bridge ticks the check a session proposes.
+// autoTick (C): the bridge ticks the check a session proposes, after one dry run in the plan's folder; missing = on
+// (the owner's pick 2026-12-28 "On by default + dry run first", replacing 2026-11-25 "for c default is off").
 export type PlanPicks = { planId: string; steps: Record<string, StepPick>; maxTogether?: number; autoTick?: boolean; lead?: boolean };
 // B, the room lead decides (the owner, 2026-12-08: "then B is an option to trigger on or off for which room"; bridge
 // chain.py): with it on, Run all steps asks the plan's own session which ready step starts

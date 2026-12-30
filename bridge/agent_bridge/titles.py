@@ -19,7 +19,7 @@ import re
 
 MAX = 120
 SHORT_WORDS = 4  # a message under this many words is a go word on the work before, not a new work
-_BLOCKS = re.compile(r"<(beside-turn|run-scope|kb-records|system-reminder)>.*?</\1>", re.S)
+_BLOCKS = re.compile(r"<(beside-turn|run-scope|kb-records|usage-window|system-reminder)>.*?</\1>", re.S)
 _HANDOFF = "This is a fresh session that continues session"
 _NOW = "## The owner's message now\n"
 _ANSWER = re.compile(r'The owner answered your (?:question|result|suggestion) "(.*?)" on the dashboard\.'

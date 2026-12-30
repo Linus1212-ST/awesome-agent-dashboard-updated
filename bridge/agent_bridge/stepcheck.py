@@ -131,30 +131,65 @@ def inside(cwd: str, roots: list[tuple[str, str]]) -> bool:
     return False
 
 
-def auto_tick(store, plan_id: str, step_id: str) -> bool:
-    """C, the plan's Auto-tick switch (planPicks/<plan id>.autoTick; the owner's pick 2026-11-25 "for c default is
-    off"): when on, the step's command is ticked by the bridge (tick.by "auto"). Returns True when it ticked now."""
-    if not (store.get(f"planPicks/{plan_id}") or {}).get("autoTick"):
+DRY_TIMEOUT_S = 120
+
+
+class DryRunFailed(ValueError):
+    """The proposed check could not pass in the plan's folder: the done report goes back to the session."""
+
+
+def auto_on(store, plan_id: str) -> bool:
+    """The plan's Auto-tick switch (planPicks/<plan id>.autoTick). On unless the owner turned it off: the owner's pick
+    2026-12-28 "On by default + dry run first" (plan 8e077bed, question 52b5e2d2) replaces "for c default is off"
+    (2026-11-25)."""
+    return (store.get(f"planPicks/{plan_id}") or {}).get("autoTick") is not False
+
+
+def auto_tick(store, plan_id: str, step_id: str, run=None, cwd: str = "", roots=None) -> bool:
+    """C, Auto-tick: on a done report the step's proposed command is ticked by the bridge (tick.by "auto"). With run
+    (the runner) and the plan's folder, the command is first run once there (dry run, DRY_TIMEOUT_S): a non-zero
+    exit raises DryRunFailed, nothing is ticked, and the session fixes the check or the work and reports again (the
+    owner's pick "On by default + dry run first", 2026-12-28; the IVSS s1 check named a file with no folder, exit 2,
+    and stopped the whole chain). A dry run stopped at its time limit, or a folder outside WORK_ROOTS, ticks as
+    before; the real run decides. Returns True when it ticked now."""
+    if not auto_on(store, plan_id):
         return False
     path = f"planChecks/{plan_id}_{step_id}"
     rec = store.get(path) or {}
     cmd = str(rec.get("command") or "").strip()
     if not cmd or ticked(rec):
         return False
-    store.update(path, {"tick": {"ok": True, "hash": check_hash(cmd), "at": now_iso(), "by": "auto"}, "updatedAt": now_iso()})
+    dry = None
+    if run is not None and cwd and (roots is None or inside(cwd, roots)):
+        try:
+            code, out, secs = run(cmd, cwd, DRY_TIMEOUT_S)
+        except OSError as e:
+            code, out, secs = -1, f"could not start: {e}", 0.0
+        dry = {"at": now_iso(), "exit": code, "seconds": secs, "command": cmd, "cwd": cwd, "timedOut": code is None,
+               "tail": tail(out)}
+        if code not in (0, None):
+            store.update(path, {"dry": dry, "updatedAt": now_iso()})
+            lines = "\n".join(dry["tail"].split("\n")[-15:])
+            raise DryRunFailed(
+                f"Not saved as done: the proposed check exits {code} when run once in the plan's folder {cwd} "
+                f"(Auto-tick dry run, the owner's pick 2026-12-28 \"On by default + dry run first\").\n"
+                f"Command: {cmd}\nOutput:\n{lines}\n"
+                "Fix the check (full paths; it runs in the plan's folder) or the work, then report done again.")
+    store.update(path, {"tick": {"ok": True, "hash": check_hash(cmd), "at": now_iso(), "by": "auto"},
+                        **({"dry": dry} if dry else {}), "updatedAt": now_iso()})
     return True
 
 
 def propose(store, plan_id: str, step_id: str, command: str) -> None:
     """The session's proposal (step_update's check_command). A changed command keeps the old tick, which no longer
-    matches its hash, so it shows unticked until the owner ticks it."""
+    matches its hash, so it shows unticked until the owner ticks it, or until Auto-tick ticks it on the done report
+    after its dry run (step_update); a proposal made before done is not ticked here, since its work is not built yet."""
     path = f"planChecks/{plan_id}_{step_id}"
     old = store.get(path) or {}
     if str(old.get("command") or "") != command:
         store.put_many({path: {**old, "id": f"{plan_id}_{step_id}", "planId": plan_id, "stepId": step_id, "command": command,
                                "proposedBy": "session", "proposedAt": now_iso(), "state": old.get("state") or "idle",
                                "updatedAt": now_iso()}})
-    auto_tick(store, plan_id, step_id)
 
 
 def queue(store, plan: dict, step_id: str, trigger: str, machine: str, rid: str = "") -> str | None:

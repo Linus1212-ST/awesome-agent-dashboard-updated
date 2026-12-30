@@ -221,12 +221,25 @@ def system_args(kind: str = "", step: str = "") -> list[str]:
     return ["--append-system-prompt", STYLE, *extra]
 
 
+# How a working run uses subagents (the owner's pick, 2026-12-28, plan 8e077bed s17: "F1 + F2 + F3"). F2 time: 4 of 5
+# stops in the IVSS run were the 5-hour usage limit, hit while 4 agents worked at once, and each stopped step waited
+# about 4 hours; F3 cost: each chapter writer was told to read every earlier chapter (about 0.3M tokens per chapter).
+AGENTS_RULE = (
+    "Subagents: run at most 3 at once. Start a new one only while the 5-hour window in this message (usage-window) is "
+    "under 80% used; past that, let the running ones finish and do the rest yourself. Brief each from one short "
+    "handoff file or prompt that names only the files and the sections it needs, never \"read every earlier part\"."
+)
+
+
 def scope_text(kind: str = "", step: str = "", model: str = "") -> str:
-    """This message's own scope: a plan message's kind prompt, or a Run step's scope, then the run's model note (s7)."""
+    """This message's own scope: a plan message's kind prompt, or a Run step's scope, then the run's model note (s7).
+    A working run (an action, a Run step) also gets the subagent rule (AGENTS_RULE)."""
     if kind in KIND_PROMPTS:
         s = KIND_PROMPTS[kind] + EXAMPLES
     else:
         s = STEP_SCOPE.format(step=step) if step else ""
+    if s and (kind == "action" or (step and kind not in KIND_PROMPTS)):
+        s = f"{s}\n{AGENTS_RULE}"
     note = model_note(model) if s else ""
     return f"{s}\n{note}" if note else s
 
