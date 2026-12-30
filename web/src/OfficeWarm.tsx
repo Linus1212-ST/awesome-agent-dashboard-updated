@@ -37,7 +37,7 @@ import { AskSheet, UxAskSheet, NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunSt
 import { ProjectReport } from "./ProjectReport";
 import { OfficeNavProvider, useOfficeNav, type OfficeNav, type Pane } from "./OfficePane";
 import { ItemPane } from "./OfficeItem";
-import { RunPane, SessionPane } from "./OfficeSession";
+import { RunPane, SessionPane, SessionSearch } from "./OfficeSession";
 import { PlanPane } from "./OfficePlan";
 import { ProjectsPane } from "./OfficeProjects";
 import { RecordsPane } from "./OfficeRecords";
@@ -718,6 +718,8 @@ export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind:
     <Popup key="hall" className="ow-free-card" label="Free work hall" focus="box" onClose={onClose} data-card="hall">
       <div className="ow-panel-head"><b>Free work hall · {n} ended</b><button onClick={onClose}>Close</button></div>
       <p className="muted small"><span className="guide">Sessions with no plan that ended in the last 24 hours, newest first. </span>{free.filter((f) => f.live).length} at work now walk the streets.</p>
+      {/* G6 (the owner, 2026-12-30: "A. Build in the Office"): the Sessions tab's search over every session of every box, not only the last 24 h; a hit opens its session */}
+      {onOpenSession && <SessionSearch onOpen={(id) => { onOpenSession(id); onClose(); }} />}
       {n > 0 && <input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(typedInto(lf, fields, all)(e.target.value))} aria-label="Search the ended sessions" />}
       {n > 0 && <ListFilter f={lf} fields={fields} rows={all} what="ended sessions" q={q} onQ={setQ} text={freeText} />}
       <ul className="ow-free-list">
