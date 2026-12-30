@@ -17,7 +17,7 @@
 //    SendMessage, when it takes the message); a reporter is a run of its own and is stopped as a run.
 import { useEffect, useState } from "react";
 import { bridgePostAny } from "./bridge";
-import { sendMessage, stopRun } from "./data";
+import { sendMessage, stopRun, useAgentsAtWork, type Run } from "./data";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { nf } from "./fmt";
@@ -25,7 +25,7 @@ import { nf } from "./fmt";
 export type PcAgent = {
   id: string; kind: "agent" | "reporter"; desc: string; type: string; background: boolean; prompt: string;
   tools: Record<string, number>; calls: number; state: string; report: string; now: string;
-  tokens: number | null; ms: number | null; later: boolean; run?: string;
+  tokens: number | null; ms: number | null; later: boolean; run?: string; why?: string;
 };
 export type PcLiveAgent = { desc: string; type: string; calls: number; state: string; now: string };
 export type AgentMark = { n: number; done: number; work: number; bad: number };
@@ -142,7 +142,8 @@ function AgentRow({ a, cwd, owner }: { a: PcAgent; cwd: string; owner?: AgentOwn
         <span className="small muted ag-meta">{meta.join(" · ")}</span>
       </summary>
       <div className="ag-body">
-        {a.later && <p className="small muted">Ended after this run; its end and report are read from its own log.</p>}
+        {a.why ? <p className="small" data-agent-why>Stopped: {a.why}, so it no longer works.</p>
+          : a.later && <p className="small muted">Ended after this run; its end and report are read from its own log.</p>}
         <div className={"ag-rep" + (first ? "" : " none")} data-result>
           <p className="small"><b>Result</b></p>
           {first ? <Md text={first} cwd={cwd} /> : <p className="small muted">{word === "at work" ? "At work: the report comes when it ends." : "No report."}</p>}
@@ -223,6 +224,29 @@ export function RunAgents({ run, cwd, live, id = "run.board", title = "Agents", 
           {note && <p className="small ag-note" data-agent-note>{note}</p>}
         </div>
         {rows.map((a) => <AgentRow key={a.id} a={a} cwd={cwd} owner={owner} />)}
+      </div>
+    </Section>
+  );
+}
+
+/** The agents still at work from the other runs of a session (the owner, 2026-12-30: "on dashboard I don't see the
+ *  sub-agents working, thread or inside the main run"; his pick "A. All 3 fixes", fix 2 "the thread and its newest run
+ *  show the live agents of every run of the session"). One board per run whose turn ended while its agents work
+ *  (agentsAtWork, bridge agentswork.py); nothing is drawn when none works. */
+export function ThreadAgents({ sessionId, except, cwd, id = "thread.agents" }: { sessionId?: string; except?: string; cwd: string; id?: string }) {
+  const atWork = useAgentsAtWork();
+  if (!sessionId) return null;
+  const runs = atWork.filter((r) => r.sessionId === sessionId && r.id !== except);
+  if (!runs.length) return null;
+  const n = runs.reduce((k, r) => k + (r.agentsAtWork ?? 0), 0);
+  const what = (r: Run) => (r.ownerText || r.prompt || "").split("\n")[0].slice(0, 70);
+  return (
+    <Section id={id} title={except ? "Agents at work from earlier runs of this thread" : "Agents at work in this thread"} extra={`${n} at work`}>
+      <div data-thread-agents={n}>
+        {runs.map((r) => (
+          <RunAgents key={r.id} run={r.id} cwd={r.cwd ?? r.folder ?? cwd} live id={`${id}.${r.id}`}
+            title={`Run ${r.id.slice(0, 8)}${what(r) ? ` · ${what(r)}` : ""}`} owner={{ machine: r.machine, sessionId: r.sessionId, cwd: r.cwd ?? r.folder ?? cwd }} />
+        ))}
       </div>
     </Section>
   );

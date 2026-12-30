@@ -617,6 +617,7 @@ class Runs:
         self.chunks = FirstChunk(out_dir)
         # F8: claims across boxes (claims.py); set by the CLI when a control plane (Firestore) is reachable
         self.claims = None
+        self.agents_work = None  # agentswork.AgentsAtWork, set by cli.py watch: runs that ended with agents at work
         # step i4: a work folder added on the page joins self.roots in place (the same list the sync and the inbox
         # read); on_roots tells the others that keep their own copy (the file viewer); env_path is where WORK_ROOTS lives
         self.on_roots: list = []
@@ -2658,6 +2659,8 @@ class Runs:
             n = agent_count(out)
             if n:
                 fields["subagents"] = n
+                if self.agents_work is not None:  # its background agents may work on after this end (agentswork.py)
+                    self.agents_work.add(cid)
         except Exception:  # noqa: BLE001: the count never stops a run's end from being written
             pass
         first_chunk = self.chunks.take(cid)

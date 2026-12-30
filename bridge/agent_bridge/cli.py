@@ -297,6 +297,14 @@ def main(argv: list[str] | None = None) -> None:
 
         runs = Runs(store, cfg.machine, cfg.roots, claude, data_dir() / "runs", logs=cfg.logs,
                     push=pusher(store, cfg.owner_email))
+        # runs whose turn ended while their agents still work stay in the running list (agentswork.py; the owner,
+        # 2026-12-30: "A. All 3 fixes")
+        from .agentswork import AgentsAtWork
+        from .logbackup import backup_root as _backup_root
+        from .texts import Texts as _Texts
+
+        runs.agents_work = AgentsAtWork(store, cfg.machine, _Texts(cfg.logs, data_dir() / "runs", None, store, backup=_backup_root()),
+                                        data_dir() / "runs")
         # a box that changed its name keeps its runs, plans and questions (identity.py)
         from .identity import settle
 
@@ -482,6 +490,9 @@ def main(argv: list[str] | None = None) -> None:
             if runs is not None:
                 for line in runs.step(feed.current() if feed is not None else None):
                     print(f"{stamp()} run {line}", flush=True)
+                if runs.agents_work is not None:
+                    for line in runs.agents_work.step():
+                        print(f"{stamp()} agents {line}", flush=True)
                 if store is not None and is_local(store):  # the Projects page: sessions, runs and cost per project
                     from .projects import publish_stats
 
