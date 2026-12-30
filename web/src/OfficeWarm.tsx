@@ -657,7 +657,11 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
   const onPanel = (t: EventTarget) => !!(t as Element).closest(".oo-panel");
   const down = (e: React.PointerEvent) => { if (onPanel(e.target)) return; pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; panMode.current = e.shiftKey || e.button === 2; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const move = (e: React.PointerEvent) => {
-    const was = pts.current.get(e.pointerId), u = unit(); if (!was || !u) return;
+    const was = pts.current.get(e.pointerId), u = unit();
+    // a mouse with no button down: the house under or near it shows its name (the owner, 2026-12-30: "when mouse close to building then the building name show up like hover")
+    if (!was && u && e.pointerType === "mouse" && !pts.current.size) { if (onPanel(e.target)) scene.current?.hover(null); else scene.current?.hover((e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.ky); return; }
+    if (!was || !u) return;
+    if (dragged.current) scene.current?.hover(null);
     if (dragged.current) moved.current[here()] = true;
     if (pts.current.size >= 2) { const [a0, b0] = [...pts.current.values()]; pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.ky); pinch.current = d; dragged.current = true;
@@ -674,7 +678,7 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, []);
   return (
-    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => scene.current?.hover(null)}>
       {menu && atTown && (
         <div className="ow-head-c ow-tc">
           {menu}
