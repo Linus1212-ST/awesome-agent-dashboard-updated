@@ -15,7 +15,7 @@ import { db } from "./firebase";
 import { useActive } from "./pageReads";
 import {
   answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendHeld, sendMissed, setTemp,
-  tempGroup, usePlan, type InboxItem, type Plan,
+  tempGroup, usePlan, sendBatch, useVersionLog, readVersionBody, VERSION_PAGE, type InboxItem, type Plan, type VersionBody, type VersionHead,
 } from "./data";
 import { approvesNote, cancelPending, generatedApproval, heldFor, isTemp, quoteRows, reportStatus, reviewQuestions, runTime, statusText, toHold } from "./Inbox";
 import { callTitle, fieldName, readCall } from "./readCall";
@@ -24,7 +24,8 @@ import { Md } from "./Markdown";
 import { PcText, fileName, openFile } from "./FileView";
 import { MISSED_KINDS, type MissedKind } from "./Missed";
 import { PHASES, phaseName, phaseOf, type Phase } from "./phases";
-import { ago } from "./fmt";
+import { ago, dd, tm } from "./fmt";
+import { dotState, isSaved, nextTodo, step, swipeDir, usePhone } from "./phone";
 import { GrowText, Part, TwoPress, errWords, useBoxDraft } from "./OfficeB1Bits";
 
 const KIND = { question: "Question", suggestion: "Suggestion", result: "Review", approval: "Approval" } as const;
@@ -109,12 +110,49 @@ function ItemBody({ item }: { item: InboxItem }) {
 // ---- G2: the questions ------------------------------------------------------------------------------------------
 
 function Questions({ batch }: { batch: InboxItem[] }) {
+  const phone = usePhone();
   const left = batch.filter((q) => q.status === "open" && !q.draft).length;
+  if (phone && batch.length > 1) return <PhoneBatch batch={batch} />;
   return (
     <>
       {batch.length > 1 && <p className="ob1-note" data-batch={batch.length}>{batch.length} questions, sent together when each has an answer{left ? ` (${left} without one)` : ""}.</p>}
       {batch.map((q, k) => <QCard key={q.id} q={q} batch={batch} k={k} titled={batch.length > 1} />)}
     </>
+  );
+}
+
+/** the phone (the Inbox's PhoneBatch, step i7, the owner's pick "One card per screen, swipe + dots", "Tap = save, go to
+ *  next; Send at the end"): one question per screen, swipe or Prev / Next, a dot per question; a tap on a pick saves it
+ *  and goes to the next one; the batch goes only by Send, once every question is saved */
+function PhoneBatch({ batch }: { batch: InboxItem[] }) {
+  const first = batch.findIndex((q) => !isSaved(q));
+  const [k, setK] = useState(first < 0 ? 0 : first);
+  const [saved, setSaved] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [said, setSaid] = useState("");
+  const [start, setStart] = useState<{ x: number; y: number } | null>(null);
+  const open = batch.filter((q) => q.status === "open");
+  const ready = open.length > 0 && open.every((q) => q.draft || saved.has(q.id));
+  const go = (by: number) => setK((x) => step(x, batch.length, by));
+  const onSaved = (id: string) => { const s = new Set(saved).add(id); setSaved(s); const j = nextTodo(batch, k, s); if (j >= 0) setK(j); };
+  const send = async () => { setBusy(true); setError(""); try { await sendBatch(batch); setSaid("Answers sent"); } catch (e) { setError(errWords(e)); } setBusy(false); };
+  const dots = dotState(batch, k);
+  return (
+    <div className="ob1-pbatch" data-pbatch={batch.length}
+      onTouchStart={(e) => setStart({ x: e.touches[0].clientX, y: e.touches[0].clientY })}
+      onTouchEnd={(e) => { if (!start) return; const d = swipeDir(e.changedTouches[0].clientX - start.x, e.changedTouches[0].clientY - start.y); setStart(null); if (d) go(-d); }}>
+      <div className="ob1-pbar">
+        <button className="oo-b oo-st" data-act="prev" disabled={k === 0} onClick={() => go(-1)} aria-label="Previous question">‹</button>
+        <span className="ob1-dots" aria-label={`question ${k + 1} of ${batch.length}`}>
+          {dots.map((d, n) => <button key={n} className={"ob1-dot " + d} aria-label={`question ${n + 1}, ${d}`} onClick={() => go(n - k)} />)}
+        </span>
+        <span className="ob1-muted">{k + 1} of {batch.length}</span>
+        {ready ? <button className="oo-b oo-go" data-act="sendbatch" disabled={busy} onClick={send}>{open.length === 1 ? "Send answer" : `Send ${open.length} answers`}</button>
+          : <button className="oo-b oo-st" data-act="next" disabled={k === batch.length - 1} onClick={() => go(1)} aria-label="Next question">›</button>}
+      </div>
+      <QCard key={batch[k].id} q={batch[k]} batch={batch} k={k} titled onSaved={onSaved} />
+      {said && <p className="ob1-ok" role="status">{said}</p>}
+      {error && <p className="ob1-bad" role="alert">{error}</p>}
+    </div>
   );
 }
 
@@ -145,7 +183,7 @@ const Said = ({ choice, text, cwd }: { choice?: string | null; text?: string | n
 );
 
 /** one question: its options (one pick, or several), the drawings, a written answer, Ask back, the thread */
-function QCard({ q, batch, k, titled }: { q: InboxItem; batch: InboxItem[]; k: number; titled: boolean }) {
+function QCard({ q, batch, k, titled, onSaved }: { q: InboxItem; batch: InboxItem[]; k: number; titled: boolean; onSaved?: (id: string) => void }) {
   const open = q.status === "open";
   const [choice, setChoice] = useState(q.draft?.choice ?? "");
   const [text, setText] = useBoxDraft(`item.${q.id}`);
@@ -178,7 +216,11 @@ function QCard({ q, batch, k, titled }: { q: InboxItem; batch: InboxItem[]; k: n
             const on = q.multi ? picked.includes(o.label) : shown === o.label;
             return (
               <div key={n} className="ob1-opt-wrap">
-                <button className={"ob1-opt" + (on ? " on" : "")} aria-pressed={on} disabled={!open || busy} data-act="pick" onClick={() => pick(o.label, on)}>
+                <button className={"ob1-opt" + (on ? " on" : "")} aria-pressed={on} disabled={!open || busy} data-act="pick" onClick={() => {
+                  // phone batch: a tap on a single pick saves it and goes to the next question (the Inbox's PhoneBatch)
+                  if (onSaved && !q.multi && open) { setChoice(o.label); void run(() => saveDraft(q, batch, o.label, text.trim(), false), "Saved").then(() => onSaved(q.id)); return; }
+                  pick(o.label, on);
+                }}>
                   <span className="ob1-opt-head">{q.multi ? (on ? "☑ " : "☐ ") : ""}({letter(n)}) {o.label}{q.recommended === n && <em className="ob1-tag">Recommended</em>}</span>
                   {o.detail && <Md line className="ob1-opt-sub" text={o.detail} />}
                   {o.differs && <span className="ob1-opt-sub">≠ <Md line text={o.differs} /></span>}
@@ -196,8 +238,9 @@ function QCard({ q, batch, k, titled }: { q: InboxItem; batch: InboxItem[]; k: n
           <div className="ob1-acts">
             <button className="oo-b oo-go" disabled={busy} data-act="save"
               onClick={() => (!choice && !text.trim() ? setError("Pick an option or write something first.")
+                : onSaved ? run(() => saveDraft(q, batch, choice, text.trim(), false), "Saved").then(() => onSaved(q.id))
                 : run(() => saveDraft(q, batch, choice, text.trim()), left ? "Saved; it goes with the others" : "Sent"))}>
-              {left ? (q.draft ? "Change answer" : "Save answer") : "Send answer"}
+              {onSaved ? "Save, next" : left ? (q.draft ? "Change answer" : "Save answer") : "Send answer"}
             </button>
             {q.via !== "hook" && (
               <button className="oo-b oo-st" disabled={busy} data-act="askback" title="Sends the text in the box to the session as a question; it replies in the thread"
@@ -293,6 +336,7 @@ function ResultBody({ item, items }: { item: InboxItem; items: InboxItem[] }) {
         </>
       )}
       {item.text.trim() && <Part title="Done" band="go" extra={(item.version ?? 1) > 1 ? `v${item.version}` : undefined} data="done"><Md lines text={item.text} cwd={item.cwd} /></Part>}
+      {(item.version ?? 1) > 1 && <History item={item} version={item.version!} />}
       {r && changes > 0 && (
         <Part title="Changes" band="info" extra={changes} data="changes">
           {r.created.length > 0 && <><p className="ob1-sub">Created</p><Rows rows={r.created} /></>}
@@ -331,6 +375,39 @@ function ResultBody({ item, items }: { item: InboxItem; items: InboxItem[] }) {
         </Part>
       )}
     </>
+  );
+}
+
+/** the card's earlier versions (the Inbox's VersionLog; the owner, 2026-12-19: "Log list, 5 per page", "use the list but
+ *  only load title, the body will load only when clicked"): newest first, 5 a page by a button, a row's work read when opened */
+function History({ item, version }: { item: InboxItem; version: number }) {
+  const log = useVersionLog(item.id, version);
+  const oldest = log.rows[log.rows.length - 1]?.n ?? version;
+  return (
+    <Part title="History" band="hold" extra={`${version - 1} earlier`} data="history">
+      <ul className="ob1-rows" data-result-versions>{log.rows.map((r) => <VersionRow key={r.id} r={r} cwd={item.cwd} />)}</ul>
+      {log.done
+        ? <p className="ob1-muted" data-log-end>{log.rows.length === 0 ? (log.loading ? "loading" : "no earlier version kept") : oldest > 1 ? `v1 to v${oldest - 1} not kept (cards kept 20 before 2026-12-19)` : "v1 is the first"}</p>
+        : <button className="oo-b oo-st" data-act="history-more" disabled={log.loading} onClick={log.more}>{log.loading ? "Loading" : `Load ${VERSION_PAGE} older`}</button>}
+    </Part>
+  );
+}
+function VersionRow({ r, cwd }: { r: VersionHead; cwd: string }) {
+  const [body, setBody] = useState<VersionBody | null | undefined>(undefined);
+  const [asked, setAsked] = useState(false);
+  return (
+    <li data-version={r.n}>
+      <details className="ob1-fold" onToggle={(e) => { if (!(e.currentTarget as HTMLDetailsElement).open || asked) return; setAsked(true); readVersionBody(r.id).then(setBody, () => setBody(null)); }}>
+        <summary>v{r.n} · {dd(r.at)} {tm(r.at)} · {r.title}{r.answer && <> · your review: {r.answer.choice || "Reviewed"}</>}</summary>
+        {asked && r.answer?.text && <p><b>Your note:</b> {r.answer.text}</p>}
+        {!asked ? null : body === undefined ? <p className="ob1-muted">loading</p> : body === null ? <p className="ob1-muted">this version's work is not found</p> : (
+          <>
+            {body.text?.trim() ? <Md lines text={body.text} cwd={cwd} /> : <p className="ob1-muted">no text</p>}
+            {(body.files ?? []).map((f) => <div key={f}><button className="ob1-file" title={f} onClick={() => openFile(f, cwd)}>{fileName(f)}</button></div>)}
+          </>
+        )}
+      </details>
+    </li>
   );
 }
 

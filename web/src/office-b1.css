@@ -102,3 +102,9 @@
 /* an approval's Allow / Deny stay in view while the call scrolls (the Inbox's ApproveBar does the same) */
 .oo-pane .ob1-card[data-kind="approval"] > [data-part="answer"] { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -6px 14px rgba(120, 60, 20, 0.18); }
 .ow[data-theme="galaxy"] .oo-pane .ob1-card[data-kind="approval"] > [data-part="answer"] { background: #0b1d3a; }
+/* the phone batch: one question a screen, a bar with Prev, a dot per question, Next or Send */
+.oo-pane .ob1-pbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.oo-pane .ob1-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.oo-pane .ob1-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #8a6a48; background: #fff; padding: 0; cursor: pointer; }
+.oo-pane .ob1-dot.saved { background: #2e7d4f; border-color: #2e7d4f; }
+.oo-pane .ob1-dot.now { background: #1d5fa8; border-color: #1d5fa8; }
