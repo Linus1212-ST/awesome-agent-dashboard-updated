@@ -7,10 +7,10 @@
 // (Run the next step, Run all, Rerun failed, Stop, a live line). Each button sends the same order as the Plan page.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Popup } from "./Popup";
-import { runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
-  usePlanVersions, useRunById, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Project, type Run, type UiApp } from "./data";
+import { localRun, runAllSteps, runSelected, runStep, startRun, stopChain, stopRun, useHarness, usePlanChain, usePlanPicks, usePlanRuns, usePlanSteps,
+  usePlanVersions, useProjects, useProjectSettings, useRunById, useRunPrefs, useVersionSteps, type InboxItem, type Plan, type PlanStep, type Project, type Run, type UiApp } from "./data";
 import { PlanSetupHints, RunTargetPicker, folderShort, useRunTarget } from "./runTarget";
-import { planPrompt } from "./Runs";
+import { planPrompt, scoreText } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { buildNote } from "./harness";
 import { needsOf } from "./needs";
@@ -22,6 +22,11 @@ import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList,
 import { appState, checkPrompt } from "./ProjectApps";
 import { InboxView } from "./Inbox";
 import { RunAgents } from "./RunAgents";
+import { useOfficeNav } from "./OfficePane";
+import { RunActs } from "./OfficeSession";
+import { AddFolderPart, AskChips, FilePick } from "./OfficeB2Start";
+import { defaultOf } from "./projectData";
+import { keepFolder } from "./codes";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -90,6 +95,9 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
   plans: Plan[]; steps: PlanStep[]; towers: Tower[]; waits: number; onClose: () => void; onFloor: (project: string, plan: string) => void; onOpenSession?: (id: string) => void }) {
   const open = plans.filter((p) => p.status === "open" && phaseOf(p) !== "done").sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   const where = (planId?: string) => towers.find((t) => t.plans.some((p) => p.id === planId));
+  // G7 (the owner, 2026-12-30: "A. Build in the Office"): Open goes to the run's own pane (its live text, jobs, agents,
+  // Continue, Stop); a paused run has Continue on its row, a waiting one Cancel and Send anyway (Runs.tsx RunList)
+  const nav = useOfficeNav();
   const runRow = (r: Run, bad: boolean) => {
     const t = where(r.planId), hold = RUN_HELD.has(r.status);
     return (
@@ -97,8 +105,10 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
         <div><span className={"oo-ph " + (bad ? "failed" : hold ? "held" : "live")}>{bad ? "failed" : hold ? "⏸ " + r.status : "● " + (r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
           <br /><em>{r.machine}{r.headline?.now ? ` · ${r.headline.now}` : ""}</em></div>
         <div className="oo-acts">
-          {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open</button>
+          {nav ? <button className="oo-b oo-st" data-act="open" onClick={() => nav.openRun(r.id)}>Open</button>
+            : t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open</button>
             : r.sessionId && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(r.sessionId!)}>Open</button> : null}
+          {hold && <RunActs r={r} stop={false} />}
           {!bad && <StopRun run={r} />}
         </div>
       </div>
@@ -112,7 +122,7 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
         {(show === "live" || show === "all") && free.map((f) => (
           <div key={f.id} className="oo-row" data-free={f.id}>
             <div><span className="oo-ph live">● free</span><b>{names.get(f.id) || f.t}</b><br /><em>Free session, no plan</em></div>
-            <div className="oo-acts">{onOpenSession && <button className="oo-b oo-st" onClick={() => onOpenSession(f.id)}>Open</button>}</div>
+            <div className="oo-acts">{onOpenSession && <button className="oo-b oo-st" data-act="open" onClick={() => onOpenSession(f.id)}>Open</button>}</div>
           </div>))}
         {(show === "held" || show === "all") && held.length > 0 && show === "all" && <p className="oo-sub">On hold · paused or waiting</p>}
         {(show === "held" || show === "all") && held.map((r) => runRow(r, false))}
@@ -169,15 +179,32 @@ export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: To
     return folders.find((f) => f.path.replace(/\\/g, "/").toLowerCase() === best)?.path ?? "";
   }, [tower?.id, folders.map((f) => f.path).join("|")]);
   const path = folders.some((f) => f.path === folder) ? folder : home || folders[0]?.path || "";
+  // G5 (the owner, 2026-12-30: "A. Build in the Office"): the rest of the backoffice Start form (Runs.tsx StartForm): a
+  // local model run with its files, the project picked in the town too (a house fills it in), the projects a free session
+  // asks, keep the session, add a work folder. The project rule is the Start form's: a plan always has one (the Settings
+  // default until another is picked); a session has "No project" first until one is picked
+  const projects = useProjects(), settings = useProjectSettings();
+  const [picked, setPicked] = useState(tower?.id ?? "");
+  const fallback = defaultOf(settings, projects ?? []);
+  const sessionProject = !plan && !local && projects?.some((p) => p.id === picked) ? picked : "";
+  const project = plan ? (projects?.some((p) => p.id === picked) ? picked : fallback) : sessionProject;
+  const [ask, setAsk] = useState<string[]>([]), [keep, setKeep] = useState(true), [files, setFiles] = useState<string[]>([]);
+  const canAsk = !plan && !local && !sessionProject && !!projects?.length;
+  const asked = canAsk ? ask.filter((id) => projects!.some((p) => p.id === id)) : [];
+  const m = t.models.find((x) => x.name === t.model);
   const go = async () => {
     if (t.why) return setError(t.why);
-    if (local) return setError("A local model run starts from + Start in the header.");
-    if (!text.trim()) return setError(plan ? "Write what the plan should be about first." : "Write what the session should do first.");
-    if (!path) return setError(`No work folder on ${t.box}. Add one in its bridge settings.`);
+    if (!text.trim()) return setError(plan ? "Write what the plan should be about first." : local ? "Write what the local model should do first." : "Write what the session should do first.");
+    if (!local && !path) return setError(`No work folder on ${t.box}. Add one below.`);
     setBusy(true);
     try {
-      await startRun(t.box, path, plan ? planPrompt(text.trim()) : text.trim(), { model: t.model, effort: t.effort }, true, false, tower ? { project: tower.id } : undefined);
-      announce(plan ? "Plan started" : "Session started"); setText(""); onClose();
+      if (local) await localRun(t.box, t.model, text.trim(), files, t.server, t.effort, false);
+      else {
+        await startRun(t.box, path, plan ? planPrompt(text.trim()) : text.trim(), { model: t.model, effort: t.effort }, plan || keep, false,
+          plan && projects?.length ? { project } : sessionProject ? { project: sessionProject } : asked.length ? { askProjects: asked } : undefined);
+        keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts), as the Start form does
+      }
+      announce(plan ? "Plan started" : local ? "Local run started" : "Session started"); setText(""); setAsk([]); setFiles([]); onClose();
     } catch (e) { setError(err(e)); }
     setBusy(false);
   };
@@ -187,17 +214,33 @@ export function StartSheet({ plan, tower, onClose }: { plan: boolean; tower?: To
       <div className="oo-field"><label>Runs on</label><span className="oo-pill">{[t.box, t.provider === "claude" ? "Claude" : t.provider, t.model, t.effort].filter(Boolean).join(" · ") || "no bridge online"}</span>
         <button className="oo-b oo-st oo-small" aria-expanded={change} onClick={() => setChange(!change)}>{change ? "Done" : "Change"}</button></div>
       {change && <div className="oo-change"><RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""))} claudeOnly={plan ? "a plan is a Claude session" : ""} compact />
-        <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
+        {!local && <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
           {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
           {folders.map((f) => <option key={f.path} value={f.path}>{folderShort(f)}</option>)}
-        </select></div>}
-      <div className="oo-field"><label>Folder</label><span className="oo-pill" title={path}>{path || "none"}</span>{home && path === home && <em>from this house's plans</em>}</div>
+        </select>}</div>}
+      {local ? (<>
+        {m && <div className="oo-field" data-part="score"><label>Model</label><span className="oo-pill">{[m.name, m.server, m.quant, scoreText(m)].filter(Boolean).join(" · ")}</span></div>}
+        {t.box && <FilePick key={t.box} machine={t.box} picked={files} onChange={setFiles} />}
+      </>) : <div className="oo-field"><label>Folder</label><span className="oo-pill" title={path}>{path || "none"}</span>{home && path === home && <em>from this house's plans</em>}</div>}
+      {!local && !!projects?.length && (
+        <div className="oo-field" data-part="project"><label htmlFor="oo-start-project">Project</label>
+          <select id="oo-start-project" className="ob2-select" value={project} onChange={(e) => setPicked(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
+            {!plan && <option value="">No project</option>}
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{plan && p.id === fallback ? " (default)" : ""}</option>)}
+          </select>{tower && picked === tower.id && <em>this house</em>}</div>
+      )}
+      {canAsk && <AskChips projects={projects!} picked={asked} onChange={setAsk} />}
+      {!plan && !local && <label className="ob2-check" data-part="keep" title="Untick for a one-off job: nothing is saved, no session on the list, no message after">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep the session</label>}
       {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
-      {plan && t.why && <p className="oo-bad">{t.why}</p>}
-      <textarea className="oo-ta" rows={3} autoFocus value={text} placeholder={`${plan ? "What should the plan be about?" : "What should the session do?"} (${sendKeyHint()})`}
+      {(plan || local) && t.why && <p className="oo-bad">{t.why}</p>}
+      <textarea className="oo-ta" rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} autoFocus value={text} aria-label={plan ? "What the plan is about" : "What the session does"}
+        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer?" : "What should the session do?"} (${sendKeyHint()})`}
         onKeyDown={onSendKey(go, busy)} onChange={(e) => { setText(e.target.value); setError(""); }} />
       {error && <p className="oo-bad">{error}</p>}
-      <div className="oo-field oo-end"><em>{plan ? "A new floor goes up in Explore" : "A new worker walks in"}</em><button className="oo-b oo-go" disabled={busy} onClick={go}>{busy ? "Starting" : "Start ⏎"}</button></div>
+      <div className="oo-field oo-end"><em>{plan ? "A new floor goes up in Explore" : local ? `No tools · $0 · ${files.length} files` : keep ? "A new worker walks in" : "One-off job"}</em>
+        <button className="oo-b oo-go" data-act="start" disabled={busy} onClick={go}>{busy ? "Starting" : local ? "Run locally ⏎" : "Start ⏎"}</button></div>
+      {!plan && !local && <AddFolderPart machines={bridges.map((b) => b.name)} />}
     </Popup>
   );
 }
@@ -330,6 +373,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   const versions = usePlanVersions(plan.id), stepRows = usePlanSteps(plan.id), ticks = useHarness(plan.id), picks = usePlanPicks(plan.id), prefs = useRunPrefs();
   const chain = usePlanChain(plan.id), runs = usePlanRuns(plan.id);
   const [note, setNote] = useState(""), [starting, setStarting] = useState("");
+  const nav = useOfficeNav();
   const v = versions?.filter((x) => x.parts).sort((a, b) => b.n - a.n)[0];
   const rows = v?.parts?.steps ?? [];
   const st = (id: string) => stepRows?.find((s) => s.stepId === id)?.state as string | undefined;
@@ -359,7 +403,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   return (
     <div className={"oo-strip oo-panel" + (inline ? " oo-inline" : "")} role="toolbar" aria-label="Run this plan">
       <span className={"oo-ph " + ph}>{phaseName(ph)}</span><b>{head}</b>
-      {!runsOn ? <em>Run is off in {phaseName(ph)}: move the plan on its page</em> : on ? (
+      {!runsOn ? <><em>Run is off in {phaseName(ph)}</em>{nav && <button className="oo-b oo-st" data-act="phase" onClick={() => nav.openPlan(plan.id, "phase")}>Move the phase</button>}</> : on ? (
         <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).catch(fail)}>■ {chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (<>
         {next && <button className="oo-b oo-go" disabled={starting === next.id} onClick={runNext}>{starting === next.id ? `Starting ${next.id}` : `▶ Run ${next.id}`}</button>}

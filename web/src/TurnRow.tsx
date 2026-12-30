@@ -6,6 +6,7 @@ import { answerItem, batchOf, saveDraft, type InboxItem, type Plan } from "./dat
 import { ApproveLists, InboxView } from "./Inbox";
 import { Md } from "./Markdown";
 import { dur, type OAsk } from "./office";
+import { useOfficeNav } from "./OfficePane";
 
 // What the buttons of Your turn do, and what they need. The tab passes the real writes; a check passes its own.
 export type TurnActs = { answer: (q: InboxItem, batch: InboxItem[], choice: string) => Promise<unknown>; approve: (r: InboxItem) => Promise<unknown> };
@@ -15,6 +16,7 @@ export const ACTS: TurnActs = { answer: (q, batch, choice) => saveDraft(q, batch
 /** One line of Your turn on Now, with its buttons. A pick is sent only by its own Send press; Approve takes two presses. */
 export function TurnRow({ x, T, turn }: { x: OAsk; T: number; turn: Turn }) {
   const item = turn.items.find((i) => i.id === x.id);
+  const nav = useOfficeNav();
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,7 +57,7 @@ export function TurnRow({ x, T, turn }: { x: OAsk; T: number; turn: Turn }) {
         {item.text && item.text !== item.title && <Md text={item.text} cwd={item.cwd} />}
         <ApproveLists q={item} />
         {item.options.map((o, n) => (
-          <div key={n} className="small"><b>({String.fromCharCode(97 + n)}) {o.label}</b>{o.detail ? " · " + o.detail : ""}{o.differs ? " · ≠ " + o.differs : ""}{o.example ? " · drawing in the Inbox" : ""}</div>
+          <div key={n} className="small"><b>({String.fromCharCode(97 + n)}) {o.label}</b>{o.detail ? " · " + o.detail : ""}{o.differs ? " · ≠ " + o.differs : ""}{o.example ? (nav ? " · drawing in its card" : " · drawing in the Inbox") : ""}</div>
         ))}
       </details>
       <div className="of-acts">
@@ -65,9 +67,18 @@ export function TurnRow({ x, T, turn }: { x: OAsk; T: number; turn: Turn }) {
           </button>
         ))}
         {plain && pick && <button className="primary" disabled={busy} data-act="send" onClick={() => run(() => turn.acts.answer(item, batch, pick)).then(() => setPick(""))}>{left ? "Save answer" : "Send answer"}: {pick}</button>}
+        {plain && nav && <button disabled={busy} data-act="card" title="The whole card: drawings, a written answer, Ask back, Temp, Hold" onClick={() => nav.openItem(item.id)}>Card</button>}
         {open}
       </div>
-      {!plain && <p className="muted small">{item.multi ? "This question takes several picks" : "This question takes a written answer"}: answer it in the Inbox.</p>}
+      {/* the rest is answered in the Office's own card (the owner, 2026-12-30, G2 "A. Build in the Office", "B. Office-made
+          controls per gap"): several picks, a written answer, Allow / Deny, Accept / Decline open the card pane */}
+      {!plain && (nav ? (
+        <div className="of-acts">
+          <button className="primary" data-act="answer-here" onClick={() => nav.openItem(item.id)}>
+            {item.kind === "approval" ? "Allow or Deny" : item.kind === "suggestion" ? "Accept or Decline" : item.multi ? "Pick several" : "Write the answer"}
+          </button>
+        </div>
+      ) : <p className="muted small">{item.multi ? "This question takes several picks" : "This question takes a written answer"}: answer it in the Inbox.</p>)}
       {saved && <p className="muted small">Saved: {saved}.{left ? ` ${left} more question${left > 1 ? "s" : ""} of this batch wait${left > 1 ? "" : "s"} for an answer; all go together.` : ""}</p>}
       {plain && pick && left > 0 && <p className="muted small">This question is 1 of {batch.length} asked together: the answers go when every one has an answer ({left} left after this).</p>}
       {error && <p className="bad small">{error}</p>}
