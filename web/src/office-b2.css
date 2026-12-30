@@ -1,0 +1,107 @@
+/* Builder 2's parts of the frontoffice panes (G1, G5, G6, G7, G13, G14): session, run, cost, bridges, the Start sheet's
+   new rows and the hall's search. Warm cream like the dock; the galaxy theme by .ow[data-theme="galaxy"]. */
+.ob2-row { grid-template-columns: 1fr auto; }
+.ob2-acts { flex-wrap: wrap; align-items: center; }
+.oo-part > h4 .ob2-acts { font-size: 17px; }
+.ob2-more { margin-top: 6px; }
+.ob2-line { margin: 4px 0; color: #4a3020; overflow-wrap: anywhere; }
+.ob2-path { margin: 6px 0 0; color: #6b4c30; font-size: 15px; overflow-wrap: anywhere; }
+.ob2-status { color: #6b4c30; font-size: 15px; flex: 1 1 260px; overflow-wrap: anywhere; }
+.ob2-ta { min-height: 3.2em; }
+.ob2-pick { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ob2-pick .run-with { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: #3b2414; }
+.ob2-pick select { font-size: 16px; }
+.ob2-pick .muted, .ob2-pick .pick-full { color: #6b4c30; font-size: 15px; }
+.ob2-move select { max-width: 100%; }
+.ob2-links { justify-content: flex-start; flex-wrap: wrap; margin-top: 6px; }
+.ob2-text { font-size: 16px; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
+.ob2-text .muted, .ob2-text .small { color: #6b4c30; }
+.ob2-text pre, .ob2-text code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ob2-board { font-size: 16px; }
+.ob2-fold > summary, .ob2-intent > summary { cursor: pointer; font-weight: bold; font-size: 18px; }
+.ob2-fold[open] > summary { margin-bottom: 6px; }
+.ob2-intent { margin: 6px 0; }
+.ob2-int { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: start; margin: 4px 0; }
+.ob2-int > span { color: #6b4c30; padding-top: 4px; }
+.ob2-bj { border-top: 1px solid #efdcc0; padding: 6px 0; }
+.ob2-bj p { margin: 3px 0; overflow-wrap: anywhere; }
+.ob2-part { font-size: 15px; color: #4a3020; }
+.ob2-group .ob2-money { font-weight: bold; white-space: nowrap; }
+/* the hall's search over every session */
+.ob2-search { margin: 6px 0 8px; }
+.ob2-search-row { display: flex; gap: 6px; align-items: center; }
+.ob2-search-row input { flex: 1 1 auto; min-width: 0; font: 16px Tahoma, sans-serif; color: #3b2414; background: #fff; border: 1px solid #cfae86; border-radius: 8px; padding: 5px 8px; }
+.ob2-hits { list-style: none; margin: 6px 0 0; padding: 0; max-height: 300px; overflow: auto; }
+.ob2-hits li { border-top: 1px solid #efdcc0; }
+.ob2-hits button { all: unset; display: block; cursor: pointer; padding: 6px 2px; width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.ob2-hits button:focus-visible { outline: 3px solid #1d5fa8; }
+.ob2-hits em { display: block; font-style: normal; color: #6b4c30; font-size: 14px; }
+/* the Start sheet's new rows */
+.ob2-select { background: #fff; color: #3b2414; border: 1px solid #e2c9a6; border-radius: 8px; font: 17px Tahoma, sans-serif; padding: 2px 6px; max-width: 100%; }
+.ob2-check { display: flex; gap: 8px; align-items: center; margin: 6px 0; cursor: pointer; }
+.ob2-check em { font-style: normal; color: #6b4c30; }
+.ob2-fold2 { margin: 6px 0; }
+.ob2-fold2 > .oo-b { white-space: normal; text-align: left; }
+.ob2-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ob2-files { max-height: 220px; overflow: auto; margin-top: 6px; border: 1px solid #e2c9a6; border-radius: 10px; padding: 4px 8px; background: #fff; }
+.ob2-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.ob2-add input, .ob2-add select { font: 16px Tahoma, sans-serif; color: #3b2414; background: #fff; border: 1px solid #cfae86; border-radius: 8px; padding: 4px 8px; min-width: 0; flex: 1 1 160px; }
+/* the cost chart */
+.ob2-chart { width: 100%; min-height: 40px; }
+.ob2-chart svg { display: block; }
+.ob2-grid { stroke: #e2c9a6; stroke-width: 1; }
+.ob2-axis { fill: #4a3020; font: 14px Tahoma, sans-serif; }
+.ob2-dot { fill: #3b2414; stroke: #fffdf8; stroke-width: 1.5; }
+.ob2-legend { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; color: #3b2414; }
+.ob2-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.ob2-legend .ob2-dotkey { border-radius: 50%; background: #3b2414; }
+.ob2-legend .ob2-ok { background: #2e7d4f; } .ob2-legend .ob2-warm { background: #c77d0a; } .ob2-legend .ob2-hot { background: #b3261e; }
+/* the bridges */
+.ob2-chip { position: absolute; z-index: 32; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); white-space: normal; text-align: center; box-shadow: 0 4px 12px rgba(80, 30, 10, 0.35); }
+.ob2-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.ob2-host { border-top: 1px solid #efdcc0; margin-top: 6px; padding-top: 4px; }
+.ob2-host em { font-style: normal; color: #6b4c30; overflow-wrap: anywhere; }
+.ob2-usage { margin: 6px 0; }
+.ob2-usage > p { margin: 4px 0; }
+.ob2-bar { margin: 6px 0; }
+.ob2-bar-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ob2-track { height: 12px; border-radius: 6px; background: #efdcc0; overflow: hidden; }
+.ob2-fill { height: 100%; }
+.ob2-fill.ob2-ok { background: #2e7d4f; } .ob2-fill.ob2-warm { background: #c77d0a; } .ob2-fill.ob2-hot { background: #b3261e; }
+@media (max-width: 900px) {
+  .ob2-int { grid-template-columns: 1fr; gap: 2px; }
+  .ob2-text { max-height: 260px; }
+  .ob2-chip { top: 56px; font-size: 16px; }
+}
+/* galaxy */
+.ow[data-theme="galaxy"] :is(.ob2-line, .ob2-path, .ob2-status, .ob2-part, .ob2-int > span, .ob2-hits em, .ob2-check em, .ob2-host em, .ob2-text .muted, .ob2-text .small, .ob2-pick .muted, .ob2-pick .pick-full) { color: #b9d6f2; }
+.ow[data-theme="galaxy"] :is(.ob2-pick .run-with, .ob2-legend, .ob2-hits button) { color: #e8f4ff; }
+.ow[data-theme="galaxy"] :is(.ob2-search-row input, .ob2-add input, .ob2-add select, .ob2-select, .ob2-files) { background: #0b1d3a; color: #e8f4ff; border-color: rgba(111, 231, 255, 0.55); }
+.ow[data-theme="galaxy"] :is(.ob2-bj, .ob2-hits li, .ob2-host) { border-top-color: rgba(111, 231, 255, 0.25); }
+.ow[data-theme="galaxy"] .ob2-axis { fill: #b9d6f2; }
+.ow[data-theme="galaxy"] .ob2-grid { stroke: rgba(111, 231, 255, 0.3); }
+.ow[data-theme="galaxy"] .ob2-dot, .ow[data-theme="galaxy"] .ob2-legend .ob2-dotkey { fill: #6fe7ff; background: #6fe7ff; }
+.ow[data-theme="galaxy"] .ob2-track { background: rgba(111, 231, 255, 0.2); }
+/* the cost pane's picks are toggle buttons: the pressed one in the tab colours */
+.oo-pane .oo-tabs button[aria-pressed="true"] { background: #3b2414; color: #fffaf2; }
+.ow[data-theme="galaxy"] .oo-pane .oo-tabs button[aria-pressed="true"] { background: #6fe7ff; color: #04101f; }
+/* the hall's search sits in the Free work hall card, which takes the page's own colours (office-warm.css .ow-free-card) */
+.ow-free-card .ob2-search-row input { background: var(--card); color: var(--fg); border-color: var(--line); }
+.ow-free-card .ob2-hits li { border-top-color: var(--line); }
+.ow-free-card .ob2-hits button { color: var(--fg); }
+.ow-free-card :is(.ob2-hits em, .ob2-search .oo-note) { color: var(--muted); }
+.ow-free-card .ob2-search .oo-bad { color: var(--fg); font-weight: bold; }
+/* the Start sheet's Change row (RunTargetPicker): its label and its line in the sheet's own brown */
+.oo-start .run-target :is(.label, .muted, .pick-full) { color: #6b4c30; }
+.ow[data-theme="galaxy"] .oo-start .run-target :is(.label, .muted, .pick-full) { color: #b9d6f2; }
+/* the leaf pickers (RunWithPicker, RunTargetPicker) in the Office's own size */
+.oo-pane .ob2-pick :is(.run-with, .family-kept, select) { font-size: 16px; }
+.oo-pane .ob2-pick select { width: auto; max-width: 100%; }
+.oo-start .run-target, .oo-start .run-target :is(select, button) { font-size: 16px; }
+.ob2-move select { width: auto; flex: 1 1 220px; }
+/* a phone has no room beside a pane or a sheet: the bridge chip waits under them (the ≡ menu row Bridges still opens the pane) */
+@media (max-width: 900px) {
+  body:has(.oo-pane, .oo-start, .oo-now, .ow-free-card, .ow-cm-p) .ob2-chip { display: none; }
+}
+/* state badges never under the 13 px floor (the Now panel's rows on a phone were 12.75 px) */
+:is(.oo-panel, .oo-pane) .oo-ph { font-size: max(13px, 0.85em); }
