@@ -69,3 +69,10 @@
   .b3-body .oo-tile b { font-size: 17px; }
   .oo-pane[data-pane="plan"] .oo-tabs .oo-b { font-size: 14px; padding: 4px 9px; }
 }
+/* the run-with picker (Runs.tsx RunWithPicker, the same as the Plans page): in the pane's words and colours */
+.b3-with { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 15px; color: #3b2414; }
+.b3-with .run-with { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.b3-with :is(.muted, .small, .family-kept, .pick-full, span) { color: #5a3d24; font-size: 15px; }
+.ow[data-theme="galaxy"] .b3-with :is(.muted, .small, .family-kept, .pick-full, span) { color: #b9d6f2; }
+.b3-with { flex: 1 1 100%; }
+.b3-with select { width: auto; max-width: 100%; }

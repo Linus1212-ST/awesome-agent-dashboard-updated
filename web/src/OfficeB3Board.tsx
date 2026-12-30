@@ -21,6 +21,8 @@ import { openFile, PcText } from "./FileView";
 import { Md } from "./Markdown";
 import { dt } from "./fmt";
 import { useDraft } from "./OfficeOrch";
+import { RunWithPicker } from "./Runs";
+import type { RunWith } from "./data";
 import { useOfficeNav } from "./OfficePane";
 import { Armed, Grow, Note, Part, Tiles, errText } from "./OfficeB3Bits";
 
@@ -107,6 +109,7 @@ export function FilesTab({ plan, runs, items, versions, v }: { plan: Plan; runs:
   const [note, setNote] = useDraft(`b3.generate.${plan.id}`);
   const [c, setC] = useState<GenerateCheck | null>(null), [ticked, setTicked] = useState<string[]>([]);
   const [said, setSaid] = useState(""), [bad, setBad] = useState("");
+  const [w, setW] = useState<RunWith>({}); // the run-with pick, as the Plans page's GenerateBox
   const gen = usePlanGenerated(plan.id);
   const done = approvedFiles(gen);
   const going = runs.some((r) => r.planId === plan.id && (r.generate || r.planCheck) && (r.status === "new" || r.status === "running"));
@@ -119,7 +122,7 @@ export function FilesTab({ plan, runs, items, versions, v }: { plan: Plan; runs:
   const run = (ks: Kind[], n: string, fs: Format[], b: Base) => {
     const cb = compareBase(b, plan.current, versions);
     const text = generatePrompt(ks, n, generateFolder(plan), { formats: fs, current: plan.current, base: b, baseSays: cb.says, baseDiff: cb.diff });
-    return sendGenerate(plan, ks, n, text, {}, fs, b).then(() => (setC(null), setNote(""), setSaid("Generate sent")), (e) => setBad(errText(e)));
+    return sendGenerate(plan, ks, n, text, w, fs, b).then(() => (setC(null), setNote(""), setSaid("Generate sent")), (e) => setBad(errText(e)));
   };
   const generate = (ks: Kind[], n: string, fs: Format[], b: Base) => (slim ? setWaiting({ ks, n, fs, b }) : void run(ks, n, fs, b));
   useEffect(() => { const q = kept.current; if (!q || slim || !versions) return; kept.current = null; setWaiting(null); void run(q.ks, q.n, q.fs, q.b); }, [waiting, slim]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -147,6 +150,7 @@ export function FilesTab({ plan, runs, items, versions, v }: { plan: Plan; runs:
         </div>
         <Grow label="What it is for" value={note} onChange={setNote} placeholder="What it is for (optional), e.g. the delete flow, phone width" />
         <div className="b3-row">
+          <span className="b3-with" data-b3-with="generate"><RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} /></span>
           <button className="oo-b oo-go" data-b3="generate" disabled={going || !!waiting || !kinds.length} onClick={() => generate(kinds, note, formats, base)}>{going ? "Sent" : waiting ? "Waiting" : "Generate"}</button>
           <button className="oo-b oo-st" data-b3="generate-check" disabled={!order} onClick={() => order && setC(checkGenerate(plan, order, items))}>Check</button>
           <Note text={said} /> <Note text={bad} bad />
@@ -308,11 +312,12 @@ export function MessageTab({ plan, runs }: { plan: Plan; runs: Run[] }) {
   const [text, setText] = useDraft(`b3.msg.${plan.id}`);
   const [beside, setBeside] = useState(true), [busy, setBusy] = useState(false), [said, setSaid] = useState(""), [bad, setBad] = useState("");
   const [count, setCount] = useState(PAGE), [reply, setReply] = useState("");
+  const [w, setW] = useState<RunWith>({}); // the run-with pick, as the Plans page's PlanMessage
   const name = Object.fromEntries(PLAN_KINDS) as Record<PlanKind, string>;
   const send = () => {
     if (!text.trim()) return setBad("Write a message first");
     setBusy(true); setBad("");
-    sendPlanMessage(plan, kind, text.trim(), undefined, {}, beside).then(() => (setText(""), setBusy(false), setSaid(`${name[kind]} sent`)), (e) => (setBusy(false), setBad(errText(e))));
+    sendPlanMessage(plan, kind, text.trim(), undefined, w, beside).then(() => (setText(""), setBusy(false), setSaid(`${name[kind]} sent`)), (e) => (setBusy(false), setBad(errText(e))));
   };
   const msgs = runs.filter((r) => r.planId === plan.id && r.action === "message" && !r.stepId && !r.answerStep).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   return (
@@ -324,6 +329,7 @@ export function MessageTab({ plan, runs }: { plan: Plan; runs: Run[] }) {
         <Grow label="Message on this plan" value={text} onChange={(x) => (setText(x), setBad(""))} placeholder={HINT[kind]} rows={3} />
         <div className="b3-row">
           {BESIDE_KINDS.includes(kind) && <label className="b3-lab" title="While a step runs: its own session; waits only if it touches a running step's work or files"><input type="checkbox" checked={beside} onChange={(e) => setBeside(e.target.checked)} /> Run beside the steps</label>}
+          <span className="b3-with" data-b3-with="message"><RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} /></span>
           <button className="oo-b oo-go" data-b3="send-message" disabled={busy} onClick={send}>Send as {name[kind]}</button>
           <Note text={said} /> <Note text={bad} bad />
         </div>
