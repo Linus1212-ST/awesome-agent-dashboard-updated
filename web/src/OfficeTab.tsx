@@ -2,8 +2,9 @@
 // anymore, try to do a 2.5D with smooth and vibrant texture"; "ok great, start working on this look and all the building
 // and office plan"). Town -> building -> floor (OfficeWarm.tsx). The Split pane shows the same Office.
 import type { Plan } from "./data";
+import type { Bridges } from "./Health";
 import { OfficeWarm } from "./OfficeWarm";
 
-export function OfficeTab({ plans, onOpenItem, onOpenSession, full }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean; full?: boolean }) {
-  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} onOpenSession={onOpenSession} full={full} />;
+export function OfficeTab({ plans, onOpenItem, onOpenSession, full, bridges }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean; full?: boolean }) {
+  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} onOpenSession={onOpenSession} full={full} bridges={bridges as Bridges | undefined} />;
 }

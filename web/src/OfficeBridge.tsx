@@ -5,7 +5,7 @@
 // Bridge health and Usage check in the backoffice (Health.tsx useBridges restart / plug, /host; UsageCheck.tsx /usage).
 import { useCallback, useState } from "react";
 import { OfficePane } from "./OfficePane";
-import { useBridges, wifiWakeOn, type HealthState, type HostLook } from "./Health";
+import { wifiWakeOn, type Bridges, type HealthState, type HostLook } from "./Health";
 import { dataOf, otherName, summary, wordOf } from "./bridgeHealth";
 import { bridgePostEach, postTo, type Box } from "./bridge";
 import { useLooks } from "./boxLook";
@@ -28,9 +28,8 @@ const ago = (iso?: string) => {
 const span = (sec: number) => (sec < 3600 ? `${Math.round(sec / 60)} min` : sec < 86400 ? `${(sec / 3600).toFixed(1)} h` : `${(sec / 86400).toFixed(1)} d`);
 
 /** a chip over the scene, shown only when a bridge needs the owner (down, new code); a press opens the bridge pane */
-export function BridgeChip({ onOpen }: { onOpen: () => void }) {
-  const b = useBridges();
-  if (!b.list) return null;
+export function BridgeChip({ onOpen, b }: { onOpen: () => void; b?: Bridges }) {
+  if (!b?.list) return null;
   const m = summary(b.list, b.states);
   if (!m.down.length && !m.newCode.length) return null;
   const words = [m.down.length ? `down: ${m.down.join(", ")}` : "", m.newCode.length ? `new code: ${m.newCode.join(", ")}` : ""].filter(Boolean).join(" · ");
@@ -40,8 +39,8 @@ export function BridgeChip({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function BridgePane({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
-  const b = useBridges();
+// b: the Dashboard's own bridges object (one pinger for the page, never a second one in the Office)
+export function BridgePane({ onClose, onBack, b }: { onClose: () => void; onBack?: () => void; b: Bridges }) {
   const { source } = useSource();
   const looks = useLooks();
   const [busy, setBusy] = useState(false), [error, setError] = useState("");

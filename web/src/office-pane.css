@@ -1,6 +1,6 @@
 /* The Office's own panes (OfficePane.tsx): one at a time, right side of the scene, above the order dock; the
    phone: the full width above the dock. Warm cream like the dock's panels; the galaxy theme takes .oo-panel's blue glass. */
-.oo-pane { right: 24px; top: 72px; bottom: auto; width: min(760px, calc(100% - 48px)); display: flex; flex-direction: column; padding: 12px 14px; font-size: 17px; line-height: 1.45; }
+.oo-pane { z-index: 45; right: 24px; top: 72px; bottom: auto; width: min(760px, calc(100% - 48px)); display: flex; flex-direction: column; padding: 12px 14px; font-size: 17px; line-height: 1.45; }
 .oo-pane.oo-pane-wide { width: min(1080px, calc(100% - 48px)); }
 .oo-pane-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-bottom: 6px; }
 .oo-pane-head h3 { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -26,7 +26,9 @@
 .ow[data-theme="galaxy"] .oo-pane :is(input, select, textarea) { background: #0b1d3a; color: #e8f4ff; border-color: rgba(111, 231, 255, 0.55); }
 .ow[data-theme="galaxy"] .oo-tabs button[aria-selected="true"] { background: #6fe7ff; color: #04101f; }
 .ow-world[data-hud="off"] .oo-pane { display: none !important; }
+/* a town tag never shows through an open pane (builder 2 found "4 fail" over the panes on a phone) */
 @media (max-width: 900px) {
+  .ow-world[data-pane="on"] :is(.ow-label, .ow-uxh) { visibility: hidden !important; }
   .oo-pane, .oo-pane.oo-pane-wide { left: 6px; right: 6px; width: auto; top: 56px; padding: 10px; font-size: 16px; }
   .oo-pane-head h3 { font-size: 17px; }
 }

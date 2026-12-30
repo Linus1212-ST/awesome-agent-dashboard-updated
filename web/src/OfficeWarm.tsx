@@ -43,6 +43,7 @@ import { ProjectsPane } from "./OfficeProjects";
 import { RecordsPane } from "./OfficeRecords";
 import { CostPane, useCostLine } from "./OfficeCost";
 import { BridgeChip, BridgePane } from "./OfficeBridge";
+import type { Bridges } from "./Health";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -227,7 +228,7 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
 }
 
 
-export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: outSession, full = false }: { plans: Plan[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; full?: boolean }) {
+export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: outSession, full = false, bridges }: { plans: Plan[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; full?: boolean; bridges?: Bridges }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns();
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
   // the frontoffice panes (OfficePane.tsx; the owner, 2026-12-30: G1 to G14 "A. Build in the Office", "B. Office-made
@@ -259,7 +260,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
       case "projects": return <ProjectsPane key={k} id={p.id} onClose={close} onBack={back} />;
       case "records": return <RecordsPane key={k} q={p.q} onClose={close} onBack={back} />;
       case "cost": return <CostPane key={k} onClose={close} onBack={back} />;
-      case "bridge": return <BridgePane key={k} onClose={close} onBack={back} />;
+      case "bridge": return bridges ? <BridgePane key={k} onClose={close} onBack={back} b={bridges} /> : null;
     }
   };
   const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
@@ -426,7 +427,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
       <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); setPanes([]); }}
         onWaits={() => { setPanel(null); setPanes([]); setWaitsOpen(!waitsOpen); }} />
       {pane && paneOf(pane)}
-      <BridgeChip onOpen={() => nav.open({ kind: "bridge" })} />
+      <BridgeChip b={bridges} onOpen={() => nav.open({ kind: "bridge" })} />
       {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={workRuns} free={freeLive} held={heldRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
@@ -465,11 +466,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
   const pxp = tower ? sumXp(tower.plans) : 0;
   return (
     <OfficeNavProvider value={nav}>
-    <div ref={wrapRef} className="ow-zoomwrap ow-world" data-zoom="none" data-hud={hud ? "on" : "off"} style={fitH ? { height: fitH } : undefined}>
+    <div ref={wrapRef} className="ow-zoomwrap ow-world" data-zoom="none" data-pane={pane ? "on" : "off"} data-hud={hud ? "on" : "off"} style={fitH ? { height: fitH } : undefined}>
       <div className="ow" data-office={w.at} data-project={tower?.id} data-plan={plan?.id}>
         {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
-        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession}
+        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession} direct={full}
           onAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
           onReport={(id) => { setWaitsOpen(false); setPanel(panel?.kind === "report" && panel.project === id ? null : { kind: "report", project: id }); }}
           menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} theme="town" onTheme={setTheme}
@@ -519,7 +520,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
   );
 }
 
-function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
+function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession, direct = false }: { direct?: boolean; towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
   menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
@@ -664,7 +665,7 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
       })}
       {free.filter((x) => x.live).map((x) => (
         <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
-          onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
+          onClick={(e) => { e.stopPropagation(); if (direct && onOpenSession) onOpenSession(x.id); else setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
           <i className="ow-free-dot" /><span>{keyWords(x.t)}</span>
         </button>
       ))}
