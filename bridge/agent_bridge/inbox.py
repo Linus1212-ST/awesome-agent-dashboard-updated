@@ -2696,14 +2696,16 @@ def server(slog=None):
         return json.dumps({"how": got["how"], "results": rows}, ensure_ascii=False)
 
     @mcp.tool()
-    async def project_report(project: str = "", question: str = "", id: str = "", wait_minutes: float = 10) -> str:
-        """Only for a free session (no plan, no project), such as the Report leader: send one reporter into one
-        project and get its report back. project: the project's id from the project map; question: what the owner
-        wants to know (empty: its latest work and what is open). The reporter is a fresh read-only session inside that
-        project: it reads the project's records, plans and newest commits and answers; it changes nothing.
-        One reporter at a time: a second call is refused while one is going. The call waits up to wait_minutes for
-        the report; when it is still going, call again with id=<the reporter's id> to keep waiting. Report project
-        by project, one after another."""
+    async def project_report(project: str = "", question: str = "", id: str = "", wait_minutes: float = 10, plan: str = "") -> str:
+        """Only for a free session (no plan, no project), such as the Report leader: a project's report.
+        project="all": every project's report at once, written from the dashboard's data and run log with no run:
+        work going now first, then the latest work, idle projects last; it names each plan that runs now.
+        project=<id from the project map>: a reporter is sent only into a plan that has a run going now (plan: its
+        id; empty: the running plan with the newest work); question: what the owner wants to know. The reporter is a
+        fresh read-only session inside that project, on that one plan; its report comes back with the rest of the
+        project from the data. A project with no run going gets no reporter: its report from the data comes back at
+        once. An archived plan is in no report. One reporter at a time: the call waits up to wait_minutes; when it
+        is still going, call again with id=<the reporter's id> to keep waiting."""
         from . import projects
         from .config import data_dir
 
@@ -2711,14 +2713,16 @@ def server(slog=None):
         if not cid:
             try:
                 cid = await asyncio.to_thread(projects.start_report, store, inbox.session_id, inbox.running_command(),
-                                              inbox.machine, inbox.cwd, project.strip(), question)
+                                              inbox.machine, inbox.cwd, project.strip(), question, plan.strip())
             except ValueError as e:
                 return str(e)
         end = time.time() + max(0.2, min(wait_minutes, MAX_WAIT_MINUTES)) * 60
         while True:
             state, text = await asyncio.to_thread(projects.report_state, store, cid, data_dir() / "runs")
             if state != "going":
-                return text if state != "done" else f"Report of reporter {cid}:\n{text}"
+                if state != "done":
+                    return text
+                return f"Report of reporter {cid}:\n{text}" + await asyncio.to_thread(projects.report_rest, store, cid)
             if time.time() >= end:
                 return text + f"\nStill going: call project_report(id=\"{cid}\") to keep waiting."
             await asyncio.sleep(3)

@@ -370,40 +370,104 @@ def test_an_app_needs_a_name_a_kind_and_a_place_and_no_name_twice(store):
 
 # -- a reporter inside one project (the owner, 2026-12-25: "Create the new bridge tool now") ----------------------------
 
-def test_a_free_session_sends_one_reporter_into_a_project(store, tmp_path):
+def _running(store):
+    """kai with one open plan that has a run going now (p1) and one open plan that is idle (p2)."""
     projects.ensure(store)
-    store.put_many({"plans/p1": {**store.get("plans/p1"), "cwd": "K:/work/a", "updatedAt": "2026-12-20"}})
+    store.put_many({
+        "plans/p1": {**store.get("plans/p1"), "status": "open", "phase": "build", "cwd": "K:/work/a", "updatedAt": "2026-12-20"},
+        "plans/p2": {**store.get("plans/p2"), "status": "open", "updatedAt": "2026-12-28"},
+        "commands/live1": {"id": "live1", "action": "message", "planId": "p1", "sessionId": "w1", "status": "running",
+                           "createdAt": "2026-12-29T01:00", "headline": {"now": "building step two"}},
+    })
+
+
+def test_a_free_session_sends_one_reporter_into_a_plan_that_runs_now(store, tmp_path):
+    _running(store)
     lead = {"id": "lead1", "action": "start", "permissionMode": "auto", "model": "claude-fable-5-2", "effort": "medium"}
     cid = projects.start_report(store, "s-free", lead, "box", "K:/lead", "kai", "  what is the\nlatest work? ")
     c = store.get(f"commands/{cid}")
     assert (c["action"], c["status"], c["project"], c["machine"], c["folder"]) == ("start", "new", "kai", "box", "K:/work/a")
-    assert c["readOnly"] is True and c["reportBy"] == "s-free" and c["reportFor"] == "lead1"
+    assert c["readOnly"] is True and c["reportBy"] == "s-free" and c["reportFor"] == "lead1" and c["reportPlan"] == "p1"
     assert (c["mode"], c["model"], c["effort"]) == ("auto", "claude-fable-5-2", "medium")
     assert c["prompt"].startswith('You are a reporter inside the project "kai".') and c["prompt"].endswith("The question:\nwhat is the latest work?")
-    assert "Read-only." in c["prompt"] and c["ownerText"] == "Report: what is the latest work?"
+    assert 'Report on one plan only: "plan 1" (id p1). A run of it is going now (building step two).' in c["prompt"]
+    assert "Read-only." in c["prompt"] and c["ownerText"] == "Report on plan plan 1: what is the latest work?"
     assert not projects.is_free(store, c)  # the reporter itself works inside the project: it can send no reporter
     assert projects.report_state(store, cid) == ("going", f"Reporter {cid} is new in project kai.")
+    rest = projects.report_rest(store, cid)   # the reporter's own plan is left out of the rest; the idle plan is in
+    assert "plan 2" in rest and "plan 1" not in rest and "Also running now" not in rest
+
+
+def test_a_plan_with_no_run_going_gets_no_reporter_but_the_direct_report(store):
+    # the owner, 2026-12-29: "no run sub agent for all plans, only active running plan got a sub agent to ask, the rest
+    # read from log, data and then report directly"
+    _running(store)
+    with pytest.raises(ValueError, match="Plan 'p2' of this project has no run going now, so no reporter is sent") as e:
+        projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "kai", "q", plan="p2")
+    assert "- Open: plan 2" in str(e.value)
+    store.update("commands/live1", {"status": "done"})
+    with pytest.raises(ValueError, match="No plan of this project has a run going now, so no reporter is sent") as e:
+        projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "kai", "q")
+    assert "- Open: plan 1" in str(e.value) and "- Open: plan 2" in str(e.value)
+    assert not [c for c in store.find("commands") if c.get("reportBy")]   # nothing was started
 
 
 def test_one_reporter_at_a_time_and_only_from_a_free_session(store):
-    projects.ensure(store)
+    _running(store)
     with pytest.raises(ValueError, match="only a free session"):
         projects.start_report(store, "s1", {"id": "c1", "planId": "p1"}, "box", "K:/x", "kai", "q")
+    with pytest.raises(ValueError, match="only a free session"):
+        projects.start_report(store, "s1", {"id": "c1", "planId": "p1"}, "box", "K:/x", "all", "q")
     with pytest.raises(ValueError, match="No project 'gone'.\nProjects you can ask"):
         projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "gone", "q")
-    assert not store.find("commands")
+    assert not [c for c in store.find("commands") if c.get("reportBy")]
     cid = projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "kai", "")
-    assert store.get(f"commands/{cid}")["folder"] == "K:/x" and store.get(f"commands/{cid}")["prompt"].endswith(projects.REPORT_Q)
+    assert store.get(f"commands/{cid}")["prompt"].endswith(projects.REPORT_Q)
     for st in ("running", "paused"):
         store.update(f"commands/{cid}", {"status": st})
         with pytest.raises(ValueError, match=f"one reporter at a time. Reporter {cid} is {st} in project kai"):
-            projects.start_report(store, "s-other", {"id": "c2"}, "box", "K:/x", projects.HALL, "q")
+            projects.start_report(store, "s-other", {"id": "c2"}, "box", "K:/x", "kai", "q")
     store.update(f"commands/{cid}", {"status": "done"})
-    assert projects.start_report(store, "s-other", {"id": "c2"}, "box", "K:/x", projects.HALL, "q") != cid
+    assert projects.start_report(store, "s-other", {"id": "c2"}, "box", "K:/x", "kai", "q") != cid
+
+
+def test_the_direct_report_goes_from_running_to_latest_to_idle_and_leaves_archived_plans_out(store):
+    # "start from latest active down to unactive ones" / "make the status and exclude the plan with archive status"
+    _running(store)
+    store.put_many({
+        "plans/p3": {**store.get("plans/p3"), "status": "open", "updatedAt": "2026-12-01"},
+        "plans/p4": {"id": "p4", "title": "plan 4 kept away", "project": "kai", "status": projects.PLAN_ARCHIVED, "updatedAt": "2026-12-29"},
+        "commands/old2": {"id": "old2", "action": "start", "planId": "p2", "status": "done", "createdAt": "2026-12-27T01:00"},
+        "commands/arch": {"id": "arch", "action": "start", "planId": "p4", "status": "running", "createdAt": "2026-12-29T02:00"},
+        "planVersions/p2_v1": {"id": "p2_v1", "planId": "p2", "parts": {"steps": [{"id": "s1", "title": "One"}, {"id": "s2", "title": "Two"}]}},
+        "plans/p2": {**store.get("plans/p2"), "current": 1},
+        "planSteps/p2_s1": {"id": "p2_s1", "planId": "p2", "stepId": "s1", "state": "done"},
+        "inbox/i2": {"id": "i2", "kind": "result", "planId": "p2", "status": "open", "title": "two is ready", "createdAt": "2026-12-27T02:00"},
+        "inbox/i9": {"id": "i9", "kind": "result", "planId": "p4", "status": "open", "title": "archived card", "createdAt": "2026-12-29T02:00"},
+    })
+    assert [r["plan"]["id"] for r in projects.report_rows(store, "kai")] == ["p1", "p2", "p3"]   # running, latest, idle
+    assert [r["plan"]["id"] for r in projects.running_plans(store, "kai")] == ["p1"]             # an archived plan's run counts for nothing
+    text = projects.direct_report(store, "kai")
+    lines = text.split("\n")
+    assert lines[0].startswith("- Note: read from the dashboard's data and run log") and "3 open plans, 1 with a run going now" in lines[0]
+    assert all(x.startswith(("- Waits for you: ", "- Open: ", "- Done: ", "- Note: ")) for x in lines)   # the form the panel folds
+    opens = [x for x in lines if x.startswith("- Open: ")]
+    assert opens[0] == "- Open: plan 1 · build · running now: building step two · no steps yet (plan p1)"
+    assert opens[1] == "- Open: plan 2 · explore · steps 1 of 2 done · last work 2026-12-27 (plan p2)"
+    assert opens[2] == "- Open: plan 3 · explore · no steps yet · last work 2026-12-01 (plan p3)"
+    assert "- Waits for you: two is ready · plan 2 (card i2)" in lines and "- Done: 2026-12-27 two is ready · plan 2 (card i2)" in lines
+    assert "plan 4" not in text and "archived card" not in text
+    with pytest.raises(ValueError, match="Plan 'p4' of this project has no run going now"):   # never a reporter into an archived plan
+        projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "kai", "q", plan="p4")
+    with pytest.raises(ValueError, match="Direct report of 2 projects") as e:                 # project="all": one answer, no run
+        projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "all", "q")
+    assert 'Ask it with project_report(project="kai", plan="p1").' in str(e.value)
+    assert str(e.value).index("## kai") < str(e.value).index(f"## {projects.HALL}")           # the project at work comes first
+    assert not [c for c in store.find("commands") if c.get("reportBy")]
 
 
 def test_the_report_is_read_from_the_runs_output_file(store, tmp_path):
-    projects.ensure(store)
+    _running(store)
     cid = projects.start_report(store, "s-free", {"id": "c1"}, "box", "K:/x", "kai", "q")
     store.update(f"commands/{cid}", {"status": "done"})
     assert projects.report_state(store, cid, tmp_path)[0] == "failed"  # ended, no output file
@@ -444,26 +508,38 @@ def test_status_answers_plans_steps_agents_runs_and_waits_in_one_read(store):
     assert p1["agents"] == {"Leader": 1, "Dev": 1, "QA": 1} and p1["runs"] == 3 and p1["phase"] == "build"
     assert p1["live"] == [{"id": "r3", "step": "s2", "now": "checking s2"}]
     assert [w["id"] for w in p1["waits"]] == ["i1"] and [w["id"] for w in st["waits"]] == ["i1"]
-    assert st["newest"]["id"] == "i1" and st["runs24"] == {"done": 1, "failed": 1, "running": 1} and st["report"] is None
+    assert st["newest"]["id"] == "i1" and st["runs24"] == {"done": 1, "failed": 1, "running": 1} and st["report"]["direct"] is True
     assert [p["id"] for p in st["plans"]] == ["p1"]  # only open plans
     with pytest.raises(ValueError, match="No project"):
         projects.status(store, "gone")
 
 
-def test_a_projects_last_run_sends_one_reporter_and_its_report_is_kept(store):
+def test_a_runs_end_sends_no_reporter_and_the_panel_gets_the_direct_report(store):
+    # the owner, 2026-12-29: "no run sub agent for all plans"; before, a project's last run sent one reporter per hour
     _busy(store)
-    # r3 still runs: r2's end is not the project's last, so no reporter yet
     assert projects.run_ended(store, {**store.get("commands/r2"), "model": "claude-opus-5-5"}) == ""
     store.update("commands/r3", {"status": "done"})
-    cid = projects.run_ended(store, {**store.get("commands/r3"), "machine": "box", "model": "claude-opus-5-5"})
-    c = store.get(f"commands/{cid}")
-    assert (c["reportBy"], c["project"], c["readOnly"], c["machine"], c["folder"], c["model"], c["effort"]) == ("auto", "kai", True, "box", "K:/w", "claude-opus-5-5", "medium")
-    assert "git log origin/HEAD" in c["prompt"] and '"Waits for you:"' in c["prompt"]
-    assert projects.run_ended(store, store.get("commands/r1")) == ""   # one reporter at a time
-    store.update(f"commands/{cid}", {"status": "done", "costUsd": 0.5})
-    assert projects.run_ended(store, store.get(f"commands/{cid}"), "- Done: s1 (abc1234)") == ""  # a reporter never sends another
-    rep = store.get("projectReports/kai")
-    assert rep["cid"] == cid and rep["text"] == "- Done: s1 (abc1234)" and rep["costUsd"] == 0.5 and rep["auto"] is True
-    assert projects.run_ended(store, store.get("commands/r1")) == ""   # at most one per project per hour
-    assert projects.status(store, "kai")["report"]["text"] == "- Done: s1 (abc1234)"
-    assert all(not c.get("reportBy") or c["id"] == cid for c in store.find("commands"))
+    assert projects.run_ended(store, {**store.get("commands/r3"), "machine": "box", "model": "claude-opus-5-5"}) == ""
+    assert not [c for c in store.find("commands") if c.get("reportBy")] and store.get("projectReports/kai") is None
+    rep = projects.status(store, "kai")["report"]
+    assert rep["direct"] is True and rep["costUsd"] == 0.0 and rep["at"]
+    assert "- Open: plan 1 · build · steps 1 of 3 done, 1 failed · last work" in rep["text"]
+    assert "- Waits for you: s1 done · plan 1 (card i1)" in rep["text"] and "- Done: 2026-12-26 s1 done · plan 1 (card i1)" in rep["text"]
+
+
+def test_an_answer_run_inherits_its_parent_sessions_project(store):
+    """The owner, 2026-12-30: "review message not inherit the project from parent fix and push it"."""
+    projects.ensure(store)
+    pid = projects.create(store, "Dash")
+    store.put_many({
+        "commands/a1": {"id": "a1", "action": "start", "sessionId": "s1", "project": pid, "createdAt": "2026-12-29T01"},
+        "commands/b1": {"id": "b1", "action": "message", "sessionId": "s2", "freshFrom": "s1", "createdAt": "2026-12-29T02"},
+        "commands/f1": {"id": "f1", "action": "start", "sessionId": "s9", "createdAt": "2026-12-29T01"},
+    })
+    answer = {"id": "x", "action": "message", "sessionId": "s1", "inboxId": "i1", "status": "new"}
+    assert projects.inherited(store, answer) == pid
+    assert projects.inherited(store, {**answer, "sessionId": "s2"}) == pid  # a fresh handoff reads the session it came from
+    assert projects.inherited(store, {**answer, "sessionId": "s9"}) == ""   # a free session stays free
+    assert projects.inherited(store, {**answer, "planId": "p1"}) == ""      # a plan decides
+    store.put_many({"plans/p2": {"id": "p2", "project": pid, "sessionId": "s9"}})
+    assert projects.inherited(store, {**answer, "sessionId": "s9"}) == pid  # the session's plan's project

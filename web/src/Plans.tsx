@@ -8,7 +8,7 @@ import { Popup } from "./Popup";
 import { planLink } from "./planName";
 import { CopyPlanLink, RenamePlan } from "./RenamePlan";
 import { useKept } from "./kept";
-import { chooseVersion, isClosed, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, useProjects, useProjectSettings, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
+import { chooseVersion, isArchived, isClosed, statusWord, reopenItem, setPlanStatus, sendApproveGenerated, sendGenerate, usePlanGenerated, sendPhaseOrder, sendPlanCheck, unholdQuestion, useHeld, useLedger, usePlanVersions, useProjects, useProjectSettings, type InboxItem, type Plan, type PlanVersion, type Run, type Session } from "./data";
 import { approvals, approvedFiles, checkGenerate, compareBase, FORMATS, generateFolder, generatePrompt, relPath, versionFolderOf, kindName, lastOrder, ownKind, PICK, resumePrompt, type Base, type Format, type GenerateCheck, type Kind } from "./planCheck";
 import { openFile } from "./FileView";
 import { HarnessSection } from "./HarnessView";
@@ -229,7 +229,7 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
 export function StatusChips({ plan }: { plan: Plan }) {
   return (
     <>
-      <span className={isClosed(plan) ? "pill closed" : "pill open"}>{isClosed(plan) ? "Closed" : "Open"}</span>{" "}
+      <span className={isClosed(plan) ? "pill closed" : "pill open"}>{statusWord(plan)}</span>{" "}
       <span className="pill phase">{phaseName(phaseOf(plan))}</span>{" "}
     </>
   );
@@ -256,8 +256,9 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
       <div className="chips">
         <b className="small">Status</b>
         <button className={!closed ? "chip on" : "chip"} disabled={!closed} onClick={() => setPlanStatus(plan.id, "open").catch(fail)}>Open</button>
-        <button className={closed ? "chip on" : "chip"} disabled={closed} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
-        <span className="small muted guide">a label only: nothing on the plan stops</span>
+        <button className={closed && !isArchived(plan) ? "chip on" : "chip"} disabled={closed && !isArchived(plan)} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
+        <button className={isArchived(plan) ? "chip on" : "chip"} disabled={isArchived(plan)} data-archive={plan.id} title="Archived: kept, shown in no report, no reporter is sent into it" onClick={() => setPlanStatus(plan.id, "archived").catch(fail)}>Archived</button>
+        <span className="small muted guide">a label only: nothing on the plan stops; an archived plan is in no report</span>
       </div>
       <div className="chips">
         <b className="small">Phase</b>
@@ -392,7 +393,7 @@ export function PlanBoard({ plans, items, picked, onPick }: { plans: Plan[]; ite
                   <div key={p.id} className={(p.id === picked ? "board-card on" : "board-card") + (isClosed(p) ? " closed" : "")} onClick={() => onPick(p.id)}>
                     <div className="small">{p.title}</div>
                     <div className="small muted">
-                      <span className={isClosed(p) ? "pill closed" : "pill open"}>{isClosed(p) ? "Closed" : "Open"}</span> v{p.current}
+                      <span className={isClosed(p) ? "pill closed" : "pill open"}>{statusWord(p)}</span> v{p.current}
                       {waiting > 0 && <span className="wait-fg"> · {waiting} waiting</span>}
                       {held.some((q) => q.planId === p.id) && <span data-held-count> · {held.filter((q) => q.planId === p.id).length} on hold</span>}
                     </div>
@@ -449,12 +450,13 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       <div className="plan-head">
         <h1 className="plan-name">{plan.title}</h1>
         <PhaseChip plan={plan} runs={runs} versions={versions} />
-        <span className={isClosed(plan) ? "pill closed" : "pill open"}>{isClosed(plan) ? "Closed" : "Open"}</span>
+        <span className={isClosed(plan) ? "pill closed" : "pill open"} data-plan-status>{statusWord(plan)}</span>
         <span className="small muted" title={`updated ${when(plan.updatedAt)}`}>v{plan.current} · {dts(plan.updatedAt)}</span>
         <MoreMenu path={`plans/${plan.id}`} items={[
           { label: "Rename", onClick: () => setRenaming(true) },
           { label: "Copy link", onClick: () => void navigator.clipboard?.writeText(window.location.origin + planLink(plan.id)).catch(() => undefined) },
           { label: isClosed(plan) ? "Reopen the plan" : "Close the plan", onClick: () => void setPlanStatus(plan.id, isClosed(plan) ? "open" : "closed").catch(() => undefined) },
+          ...(isArchived(plan) ? [] : [{ label: "Archive the plan", onClick: () => void setPlanStatus(plan.id, "archived").catch(() => undefined) }]),
         ]} />
       </div>
       {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}

@@ -6,8 +6,9 @@
 // build and push it now").
 // Levels: Project (Now, Plans, Newest card, Report) -> Plan (Now, Waits for you, Steps) -> Step (Does, its card). Each
 // part has its own head and colour band. The live part is the bridge's projectStatus (projects.status), read on open and
-// every 30 s while open; the written Report is the newest reporter run the bridge sent when the project's last run ended
-// (projects.run_ended, at most 1 per project per hour). Cards are the Inbox card itself, office mode, with its buttons.
+// every 30 s while open; the written Report comes in the same answer, written by the bridge from the data and the run log
+// with no run (projects.direct_report; the owner, 2026-12-29: "no run sub agent for all plans ... the rest read from log,
+// data and then report directly"; before, a reporter run per project per hour). Cards are the Inbox card itself, office mode, with its buttons.
 import { useEffect, useState } from "react";
 import { Popup } from "./Popup";
 import { doc, onSnapshot, projectStatus } from "./fs";

@@ -11,6 +11,7 @@ import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFl
 import type { RoleNow } from "./floorSim";
 import { avenuesOf, makeWalk, WALK, type FreeSess, type Hall } from "./freeWalk";
 import { grownTown, greenOf, chainsOf, type Grow } from "./grow";
+import { tagsAll, nearPx } from "./tagMode";
 export type TownFloor = { id: string; working: number; waits: number };
 export type TownTower = { id: string; name: string; colour: string; floors: TownFloor[] };
 export type Wx = "clear" | "rain" | "snow";
@@ -546,6 +547,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // and the order dock (on a phone no dot, name or walker tag stands on it); the owner, 2026-12-25: "Hide covered names
   // while the box is open", "Add the dock to the phone keep-out zone"
   let coverZ: number[][] = [], dockZ: number[][] = [], cornerZ: number[][] = [];
+  let tagNear: { id: string; px: number; near: boolean; shown: boolean; waits: number }[] = [];   // the house tags' near rule now (the checks read it)
   let hallAt: Record<string, V3> = {}, leaderAt: V3 | null = null, leaderFt: V3 | null = null, hallWalls = "", hallOver = 0, hallOnFloor = 0, hallQuad: number[][] | null = null, hallPer: number[] = [];
   // the avatars' feet, and the hall on screen (its top edge, its bottom edge, its middle, in view units): the names stand
   // in rows outside the hall, the far side's above it and the near side's below it, each with a leader to its avatar
@@ -899,8 +901,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // the lanel display"): nearer and busier houses keep their place, the others step up above them, with a thin leader
     fno++; const cw = cv.clientWidth || 1, chh = cv.clientHeight || 1, placed: number[][] = [];
     const inHall = focus.kind === "ship";
-    const order = H.map((h) => { const m = mesh["house:" + h.style]; const top = inHall ? (hallAt[h.t.id] ? proj(hallAt[h.t.id]) : null) : proj([h.x, h.y, (m?.hi[2] ?? 2) * HK + 0.5]), foot = proj([h.x, h.y, (m?.hi[2] ?? 2) * HK]);
-      const busy = h.t.floors.reduce((a, f) => a + f.waits * 10 + f.working, 0), d = Math.hypot(h.x - e[0], h.y - e[1]); return { h, top, foot, key: -busy * 100 + d }; }).sort((a, b) => a.key - b.key);
+    const order = H.map((h) => { const m = mesh["house:" + h.style]; const top = inHall ? (hallAt[h.t.id] ? proj(hallAt[h.t.id]) : null) : proj([h.x, h.y, (m?.hi[2] ?? 2) * HK + 0.5]), foot = proj([h.x, h.y, (m?.hi[2] ?? 2) * HK]), base = inHall ? null : proj([h.x, h.y, 0]);
+      const busy = h.t.floors.reduce((a, f) => a + f.waits * 10 + f.working, 0), d = Math.hypot(h.x - e[0], h.y - e[1]); return { h, top, foot, base, waits: h.t.floors.reduce((a, f) => a + f.waits, 0), key: -busy * 100 + d }; }).sort((a, b) => a.key - b.key);
     // on a phone (the canvas stands upright) the town is far and its houses share a small patch, so the name tags piled up
     // over the ship and under the corner; there each house shows a state dot and its name comes on a tap (the owner,
     // 2026-12-25: "C. Dots on the phone, names on tap"). The dots are placed first; the one opened name goes last, above them.
@@ -914,11 +916,20 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     if (!inHall) placed.push(...cornerZ);   // no name under the corner's ≡ and "Town · North" chips (seen on the phone, 2026-12-27)
     if (inHall && !dots) placed.push([0, 0, 620 / cw * VW, 72 / chh * VH], [0, VH - 86 / chh * VH, VW, VH]);   // the hall's corner chips and the dock: no name on them
     let onFloor = 0;
+    // in the town (not as phone dots) a house's tag is hidden until the camera comes close: it shows when the house stands
+    // at least nearPx() tall on screen, hides again under 85% of it; a house that waits on the owner keeps its tag and its !
+    // (the 2026-12-20 "!" order, held until the owner picks); the ≡ menu's "All" shows every tag
+    const nearOn = !dots && !inHall && focus.kind === "town" && !tagsAll(), NP = nearPx(), tn: typeof tagNear = [];
     for (const o of order) {
       const el = tags[o.h.t.id]; if (!el) continue; const p = o.top;
       if (dots !== (el.dataset.dot === "1")) { if (dots) el.dataset.dot = "1"; else { delete el.dataset.dot; el.style.removeProperty("--lx"); } tagSize.delete(el); }
       if (focus.kind !== "town" && !inHall) { el.style.visibility = "hidden"; continue; }
       if (!p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
+      if (nearOn) { const px = o.base && o.foot ? (o.base[1] - o.foot[1]) / VH * chh : 0, was = el.dataset.near === "1", near = px >= (was ? NP * 0.85 : NP);
+        if (near !== was) { if (near) el.dataset.near = "1"; else delete el.dataset.near; }
+        tn.push({ id: o.h.t.id, px: Math.round(px), near, shown: near || o.waits > 0, waits: o.waits });
+        if (!near && o.waits === 0) { el.style.visibility = "hidden"; continue; } }
+      else if (el.dataset.near) delete el.dataset.near;
       // tag sizes are read from the page twice a second, not every frame (each read forces a layout); at once when a dot opens
       const open = dots && el.dataset.open === "1" ? 1 : 0;
       let sz = tagSize.get(el); if (!sz || fno - sz[2] > 30 || sz[3] !== open) { sz = [el.offsetWidth, el.offsetHeight, fno, open]; tagSize.set(el, sz); }
@@ -956,7 +967,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
       const lift = side ? (side === "l" ? p[0] - (x + w / 2) : x - w / 2 - p[0]) / VW * cw : (below ? y - hh - (ft ? ft[1] : p[1]) : p[1] - y) / VH * chh; el.style.setProperty("--lead", lift > 1 ? lift + "px" : "0px");
       if ((dots || rows || x !== p[0]) && !side) el.style.setProperty("--lx", ((p[0] - x) / VW * cw) + "px"); else if (el.style.getPropertyValue("--lx")) el.style.removeProperty("--lx");
     }
-    hallOnFloor = onFloor;
+    hallOnFloor = onFloor; tagNear = tn;
     // the walkers' tags and the hall's, in the town only; placed after the houses', never on one of them
     const ftags: { el: HTMLElement | null; p: number[] | null }[] = walkAt.map((w) => ({ el: freeTags[w.id], p: proj([w.x, w.y, w.z]) }));
     for (const [sid, el] of Object.entries(freeTags)) if (el && !walkAt.some((w) => w.id === sid)) el.style.visibility = "hidden";
@@ -1369,6 +1380,8 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     /** the ship's tag in the town ("Report") and the leader's in the hall */
     shipTags: (tag: HTMLElement | null, leader: HTMLElement | null) => { shipTag = tag; leaderTag = leader; },
     /** the hall now (the Office checks): its file read, the avatars standing, the walls whole, projects with no bay */
+    /** the house tags' near rule now: each house's height on screen (px), near, shown; mode near or all */
+    tagNow: () => ({ mode: tagsAll() ? "all" : "near", near: nearPx(), houses: tagNear }),
     hallNow: () => ({ file: !!hallMan, level: +SHIP.lv.toFixed(3), avatars: Object.keys(hallAt).length, leader: !!leaderAt, walls: hallWalls, over: hallOver, onFloor: hallOnFloor, per: hallPer, bays: (hallMan?.slots.length ?? 0) + (hallMan?.hall2?.slots.length ?? 0), focus: focus.kind, flying: !!fly }),
     shipHold: (a: number | null) => { SHIP.hold = a; }, shieldHold: (p: number | null) => { SHIELD.hold = p; }, shieldNow: () => ({ on: SHIELD.on, bands: shieldIds.length, look: SLOOK, fx: !!fxAdd }), shipNow: () => ({ ...SHIP }), hasShip: () => !!ship,
     /** the ship's box on screen in view units (the Office checks: no label lies on the ship) */
