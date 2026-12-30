@@ -543,3 +543,61 @@ def test_an_answer_run_inherits_its_parent_sessions_project(store):
     assert projects.inherited(store, {**answer, "planId": "p1"}) == ""      # a plan decides
     store.put_many({"plans/p2": {"id": "p2", "project": pid, "sessionId": "s9"}})
     assert projects.inherited(store, {**answer, "sessionId": "s9"}) == pid  # the session's plan's project
+
+
+# -- a project put away (the owner, 2026-12-28) ------------------------------------------------------------------------
+def test_an_archived_project_keeps_everything_and_takes_no_new_work_until_it_is_back(store):
+    from test_inbox import make
+
+    projects.ensure(store)
+    b = projects.create(store, "B")
+    projects.move_plan(store, "p2", b)
+    assert projects.owner(store, "archive", project=b) == f"project {b} archived"
+    assert projects.get(store, b)["archivedAt"]
+    assert [p["id"] for p in projects.plans_of(store, b)] == ["p2"] and len(projects.records_of(store, b)) == 1
+    assert f"- {b}: B (archived)" in projects.project_map(store)
+    for refused in (lambda: projects.archive(store, b), lambda: projects.set_default(store, b), lambda: projects.move_plan(store, "p1", b),
+                    lambda: projects.move_session(store, "s-1", b), lambda: make(store).plan_start("new", parts={"goal": "g"}, project=b)):
+        with pytest.raises(ValueError, match="is archived"):
+            refused()
+    projects.move_plan(store, "p2", "kai")  # out of it is fine
+    projects.rename(store, b, "B2")
+    projects.owner(store, "unarchive", project=b)
+    assert not projects.get(store, b)["archivedAt"]
+    projects.move_plan(store, "p1", b)
+
+
+def test_the_default_a_built_in_and_a_project_at_work_are_never_archived(store):
+    projects.ensure(store)
+    b = projects.create(store, "B")
+    with pytest.raises(ValueError, match="default"):
+        projects.archive(store, "kai")
+    with pytest.raises(ValueError, match="built in"):
+        projects.archive(store, projects.HALL)
+    run(store, "r1", project=b, sessionId="s-1", action="start", status="waiting")
+    with pytest.raises(ValueError, match="1 run going or waiting"):
+        projects.archive(store, b)
+    store.update("commands/r1", {"status": "done"})
+    projects.move_plan(store, "p1", b)
+    run(store, "k1", planId="p1", action="step_check", status="running")
+    with pytest.raises(ValueError, match="1 run going or waiting"):
+        projects.archive(store, b)
+    store.update("commands/k1", {"status": "done"})
+    store.put_many({"planChains/p1": {"id": "p1", "planId": "p1", "state": "on"}})  # Run all, between two steps
+    with pytest.raises(ValueError, match="Run all is on"):
+        projects.archive(store, b)
+    store.update("planChains/p1", {"state": "stopped"})
+    run(store, "rep", project=b, action="start", status="running", reportBy="auto")
+    run(store, "own", project=b, action="projects", status="running")
+    projects.archive(store, b)
+    assert f"{b}:" not in projects.direct_all(store) and "## B" not in projects.direct_all(store)  # and it is in no report
+
+
+def test_a_fork_with_no_project_goes_to_the_default_when_kai_is_archived(store):
+    projects.ensure(store)
+    b = projects.create(store, "B")
+    projects.set_default(store, b)
+    projects.archive(store, "kai")
+    store.put_many({"plans/f1": {"id": "f1", "title": "Fork 1 of plan 1", "createdAt": "2026-12-20"}})
+    projects.ensure(store)
+    assert store.get("plans/f1")["project"] == b

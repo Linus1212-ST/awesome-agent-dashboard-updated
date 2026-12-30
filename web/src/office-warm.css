@@ -1,62 +1,57 @@
-/* The Office, warm (plan 0fc31c73; the owner's picks: "Warm light, cream", Tahoma, body 30 px desktop and 17 px phone,
-   words beside every icon). The Office keeps its cream base in the light and the dark theme: it is the drawn town. */
-.ow { --ow-bg: #fbf1e1; --ow-ink: #2b1d14; --ow-soft: #6b4f3a; --ow-card: #fffaf2; --ow-line: #e3c9a6; --ow-now: #1d5fa8; --ow-wait: #b3261e;
-  background: var(--ow-bg); color: var(--ow-ink); font-family: Tahoma, Verdana, sans-serif; border-radius: 16px; padding: 0.5rem 0.75rem 0.75rem; }
+/* The Office: its frame, lists, panels and name tags share one look, the sky's glass (the --sky-* colours at the end). */
+.ow { --ow-bg: var(--bg); --ow-ink: var(--fg); --ow-soft: var(--muted); --ow-card: var(--card); --ow-line: var(--line); --ow-wait: #b3261e;
+  background: var(--ow-bg); color: var(--ow-ink); border-radius: 16px; padding: 0.5rem 0.75rem 0.75rem; }
 .ow .muted { color: var(--ow-soft); }
 .ow button { font-family: inherit; }
 .ow-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-bottom: 0.5rem; }
-.ow-head-right { margin-left: auto; }
 .ow-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 1rem; }
 .ow-path button { background: none; border: 0; color: var(--ow-ink); font-size: 1rem; padding: 0.15rem 0.3rem; border-radius: 10px; cursor: pointer; text-decoration: underline; }
-.ow-path .ow-back { background: var(--ow-ink); color: #fff; text-decoration: none; font-weight: bold; padding: 0.2rem 0.7rem; }
+.ow-path .ow-back { background: var(--ow-ink); color: var(--ow-bg); text-decoration: none; font-weight: bold; padding: 0.2rem 0.7rem; }
 .ow-crumb.on { font-weight: bold; }
-.ow-game { display: flex; flex-wrap: wrap; gap: 0.4rem; width: 100%; }
-/* building view: one short stat on the path's row (the owner, 2026-12-17: "the main status board display on top left need a reduce too") */
-.ow[data-office="building"] > .ow-head .ow-game { width: auto; order: 1; }
-.ow[data-office="building"] > .ow-head .ow-head-right { order: 2; }
-.ow-stat { background: var(--ow-card); border: 2px solid var(--ow-line); border-radius: 14px; padding: 0 0.5rem; font-size: 0.72rem; }
-.ow-chip { border-radius: 30px; padding: 0.2rem 0.9rem; font-size: 0.9rem; font-weight: bold; border: 0; }
-.ow-calm { background: #dff1e4; color: #145c33; }
-.ow-wait { background: var(--ow-wait); color: #fff; cursor: pointer; }
-.ow-window { position: fixed !important; inset: 4vh 4vw; z-index: 50; overflow: auto; margin: 0 !important; }
-.ow-window select { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; font-size: 0.9rem; padding: 0.1rem 0.4rem; width: auto; }
-.ow-shade { position: fixed; inset: 0; z-index: 49; background: rgba(20, 12, 6, 0.45); }
-.ow-panel, .ow-window { position: relative; background: var(--card); color: var(--fg); border: 2px solid var(--ow-line); border-radius: 16px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; box-shadow: 0 6px 18px rgba(120, 60, 20, 0.18); }
-.ow-panel .muted, .ow-window .muted { color: var(--muted); }
-.ow-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; }
-.ow-panel-head button { font-size: 0.9rem; padding: 0.15rem 0.8rem; border-radius: 12px; }
-.ow-wait-row { border-top: 1px solid var(--ow-line); padding-top: 0.3rem; margin-top: 0.3rem; }
-.ow .of-acts button.primary, .ow .of-acts button { font-size: 0.9rem; padding: 0.3rem 1rem; border-radius: 14px; min-height: 44px; }
-.ow-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--ow-bg); }
+/* a run's own window lies over its floor's list, above the dock, so its message box and buttons are never under it */
+.ow-window { inset: 56px 12px calc(28px + var(--oo-dock-h, 56px)); display: flex; flex-direction: column; }
+.ow-window > h3 { flex: none; }
+.ow-over-f:has(.ow-cm-p) ~ .ow-window { z-index: 5; } /* what ≡ opens on the List is read first, the window waits under it */
+/* the Office measures itself, not the window: in Split it has 62 % of it. Text and breakpoints follow that width */
+.ow-world, .ow[data-theme="galaxy"] { container: office / inline-size; --ow-fs: clamp(15px, 2.4cqw, 0.8125rem); }
+.ow-world, .ow[data-theme="galaxy"] { isolation: isolate; } /* one layer: the corner buttons (split.css) lie over all of it, in every browser */
+/* the plain Office tab on a phone: the page scrolls, so the Office measures the window, not a pane as high as itself */
+@media (max-width: 900px) { .app:not(.split) > .main:has(.ow-zoomwrap, .gx-wrap) { overflow: visible; } }
+.ow[data-theme="galaxy"] { container-type: size; } /* its height too: Present on a phone gives it 340 px of a tall window */
+.ow-over:not([data-view="list"]):has(.ow-cm-p), .ow-tc:has(.ow-cm-p) { z-index: 40; } /* what ≡ opens lies over the run bar, the dock (30) and its panels (31) */
+.ow-panel { position: relative; background: var(--card); color: var(--fg); border: 1px solid var(--sky-edge); border-radius: 16px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
+.ow-stage { isolation: isolate; position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--ow-bg); }
 .ow-stage canvas { display: block; width: 100%; height: 100%; }
-.ow-err { position: absolute; left: 1rem; top: 1rem; background: #fff; padding: 0.3rem 0.6rem; border-radius: 10px; }
-.ow-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; background: #fff; color: var(--ow-ink); border: 0; border-radius: 16px;
-  padding: 0.05rem 0.5rem; font-size: max(13px, 0.62rem); font-weight: bold; box-shadow: 0 4px 10px rgba(120, 60, 20, 0.25); cursor: pointer; left: -999px; top: -999px; }
+/* at night the picture darkens softly at its top and foot, where the controls lie */
+.ow-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--sky-dim), transparent 16%, transparent 80%, var(--sky-dim)); }
+.ow-err { position: absolute; left: 1rem; top: 1rem; background: var(--ow-card); padding: 0.3rem 0.6rem; border-radius: 10px; }
+.ow-label { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; background: var(--sky-bg); color: var(--sky-fg); border: 0; border-radius: 16px;
+  padding: 0.05rem 0.5rem; font-size: clamp(14px, 2cqw, 0.62rem); font-weight: bold; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25); cursor: pointer; left: -999px; top: -999px; }
 .ow-label i { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; margin-right: 0.3em; vertical-align: middle; }
 .ow-label u { text-decoration: none; border-radius: 8px; padding: 0 0.35em; margin-left: 0.3em; color: #fff; }
 .ow-label u.n { background: #1d5fa8; } .ow-label u.f { background: #b3261e; } .ow-label u.w { background: #b3261e; }
 .ow-legend { position: absolute; left: 0.75rem; bottom: 0.5rem; margin: 0; background: #2b3442; color: #fff; border-radius: 14px; padding: 0.05rem 0.6rem; font-size: max(13px, 0.55rem); }
-.ow-note { margin: 0.4rem 0 0; }
-.ow-tag { display: inline-block; background: #f3e3cb; border-radius: 10px; padding: 0 0.5rem; font-size: 0.8rem; }
-.ow-now { background: #d8e8fb; color: #123f73; } .ow-waitt { background: #fbdcd8; color: #7c1a14; }
-.ow-switch { display: inline-flex; background: #fff; border-radius: 30px; padding: 4px; box-shadow: 0 4px 12px rgba(150, 80, 30, 0.2); margin: 0 0 0.5rem; }
-.ow-switch button { border: 0; background: none; border-radius: 26px; padding: 0.15rem 1.2rem; font-size: 0.9rem; color: var(--ow-ink); min-height: 44px; cursor: pointer; }
-.ow-switch button.on { background: var(--ow-ink); color: #fff; font-weight: bold; }
-.ow-roles { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; }
-.ow-role { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; background: var(--ow-card); color: var(--ow-ink); border: 2px solid var(--ow-line); border-radius: 14px; padding: 0.2rem 0.7rem; cursor: pointer; font-size: 0.9rem; min-height: 44px; }
+/* one of a few: a track with the picked one raised on it. Solid blue is kept for the one main act of a view (.oo-go) */
+.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind, .seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+.ow-switch { align-self: flex-start; background: var(--sky-bar); border-color: var(--sky-edge); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); margin: 0 0 0.5rem; }
+:is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind, .seg) button { border: 0; border-radius: 999px; background: none; color: var(--muted); font-weight: 600; box-shadow: none; }
+:is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind, .seg) button:hover { color: var(--fg); filter: none; }
+:is(.ow-switch, .ow-head-c .ow-cm-seg, .start-dialog.office .start-kind, .seg) button:is(.on, [aria-pressed="true"], [aria-checked="true"]) { background: var(--accent-bg); color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 3px rgba(3, 6, 20, .3); }
+.seg button { padding: 0.1em 1em; } .seg button:disabled { opacity: 1; cursor: default; } /* the picked one takes no press and is not dimmed */
+@media (pointer: coarse) { .seg button { min-height: 44px; } }
+.ow-switch button { padding: 0.15em 1.2em; font-size: var(--ow-fs); min-height: 40px; cursor: pointer; }
+.ow-roles { display: flex; flex-wrap: wrap; gap: 0.4em; font-size: var(--ow-fs); }
+.ow-role { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; background: var(--ow-card); color: var(--ow-ink); border: 1px solid var(--ow-line); border-radius: 14px; padding: 0.2em 0.8em; cursor: pointer; font-size: var(--ow-fs); min-height: 44px; }
 .ow-role i { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: 0.3em; }
-.ow-role.on { border-color: var(--ow-ink); box-shadow: inset 0 -4px 0 var(--ow-ink); }
-.ow-role-name { margin: 0.5rem 0 0.3rem; font-size: 1rem; }
+.ow-role:hover, .ow-run:hover { border-color: var(--accent); }
+.ow-role.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 .ow-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
-.ow-run { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; background: var(--ow-card); color: var(--ow-ink); border: 2px solid var(--ow-line); border-radius: 12px; padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.9rem; }
-.ow-run-head { flex-basis: 100%; }
-.ow-run.running { border-color: #1d5fa8; } .ow-run.failed { border-color: #b3261e; }
-.st-running { background: #d8e8fb; color: #123f73; } .st-failed { background: #fbdcd8; color: #7c1a14; } .st-done { background: #dff1e4; color: #145c33; }
+.ow-run { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; align-items: baseline; background: var(--ow-card); color: var(--ow-ink); border: 1px solid var(--ow-line); border-radius: 12px; padding: 0.6em 0.9em; cursor: pointer; font-size: var(--ow-fs); font-weight: 400; }
+.ow-run-head { flex-basis: 100%; } .ow-run .status { font-size: 1em; }
+.ow-run.running { border-color: var(--live); } .ow-run.failed { border-color: var(--bad); }
 .ow-acts-box { border-top: 1px solid var(--ow-line); margin-top: 0.5rem; padding-top: 0.4rem; }
-.ow-acts-box textarea { width: 100%; font-size: 0.9rem; }
-.ow .of-pick { background: #fff3e0; border-radius: 12px; padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
 @media (max-width: 560px) {
-  .ow { padding: 0.3rem 0.4rem 0.5rem; border-radius: 10px; }
+  .ow { padding: 0.3rem 0.4rem 0.5rem; border-radius: 16px; }
   .ow-label { padding: 0 0.3rem; }
 }
 
@@ -67,8 +62,8 @@
 .ow-zoom { position: relative; transform-origin: 0 0; }
 .ow-zoom.old { position: absolute; left: 0; right: 0; pointer-events: none; }
 .ow-zoomwrap[data-zoom="in"], .ow-zoomwrap[data-zoom="out"] { pointer-events: none; }
-.ow-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: 0.85rem; }
-.ow-lead button { font-size: 0.85rem; border-radius: 14px; padding: 0.15rem 0.8rem; min-height: 44px; }
+.ow-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0.4rem 0; font-size: var(--ow-fs); }
+.ow-lead .ow-switch { margin: 0; box-shadow: none; } .ow-lead .ow-switch button { min-height: 36px; }
 .ow-role { flex-direction: row; align-items: center; gap: 0.4rem; }
 .ow-role-marks u { text-decoration: none; border-radius: 8px; padding: 0 0.35em; color: #fff; font-size: 0.8rem; margin-left: 0.15rem; }
 .ow-role-marks u.n { background: #1d5fa8; } .ow-role-marks u.f { background: #b3261e; }
@@ -84,12 +79,7 @@
 .ow-fill { display: flex; flex-direction: column; }
 .ow-fill > .ow-stagebox { flex: 1 1 0; min-height: 0; }
 .ow-stagebox { display: flex; justify-content: center; align-items: flex-start; }
-/* the city town's bar: turn, time of day, weather, fit (the owner, 2026-12-16: "A. 4 fixed angles (turn 90°)", "at least day noon and night") */
 .ow-town { touch-action: none; }
-.ow-town-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.4rem; }
-.ow-town-bar .ow-chip { background: #fffaf2; color: var(--ow-ink); border: 2px solid #e3c9a6; cursor: pointer; font: inherit; font-size: 0.9rem; }
-.ow-town-bar button.ow-chip:hover, .ow-town-bar button.ow-chip:focus-visible { border-color: var(--ow-ink); outline: none; }
-.ow-town-bar .ow-chip-still { cursor: default; }
 .ow-town .ow-stage { cursor: grab; }
 .ow-town .ow-stage:active { cursor: grabbing; }
 /* 3D town (the owner, 2026-12-17: "B: Full 3D town in our engine"): a tag lifted above another keeps a thin leader to its house */
@@ -102,37 +92,39 @@
 .ow-tower-tag[data-dot]:not([data-open])::before { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #6f7885; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.5); }
 .ow-tower-tag[data-dot][data-state="work"]:not([data-open])::before { background: #1d5fa8; }
 .ow-tower-tag[data-dot][data-state="wait"]:not([data-open])::before { content: "!"; background: #d93025; color: #fff; font: 900 13px/16px Tahoma, sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff, 0 0 8px rgba(217, 48, 37, 0.9); }
+.ow-tower-tag:not([data-dot]), .ow-tower-tag[data-open], .ow-robot-tag { z-index: var(--z, 1); } /* a name is never under a dot; --z: town3d.ts putAt */
+/* a card that opens over the town rises into place, like the order panels (office-orch.css oo-in) */
+.ow-cm-p { animation: oo-in 0.18s ease-out; }
 /* The building's corner (the owner, 2026-12-17: pick C "Bare: title + ≡ menu", "do the same with building screen"): ≡ and
    ‹ the project's name, in the house's own chip look (cream at noon, dark at night, like ☀ Noon and ? Key) */
-.ow-head-c { flex-wrap: nowrap; }
+.ow-head-c { flex-wrap: nowrap; } .ow .ow-head-c { pointer-events: none; } .ow .ow-head-c > * { pointer-events: auto; } /* its empty part lies over the Fullscreen button */
 .ow-head-c .ow-cm { position: relative; }
-.ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t { font: inherit; font-weight: bold; border: 2px solid currentColor; border-radius: 999px; min-height: 36px; cursor: pointer;
-  background: rgba(255, 250, 240, 0.92); color: #1a1a1a; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.ow-head-c .ow-cm-b, .ow-head-c .ow-cm-t { font: inherit; font-weight: 600; border: 1px solid var(--sky-edge); border-radius: 999px; min-height: 36px; cursor: pointer;
+  background: var(--sky-bar); color: var(--sky-fg); box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); }
 .ow-head-c .ow-cm-b { width: 44px; padding: 0; font-size: 1.1rem; position: relative; }
 .ow-head-c .ow-cm-t { padding: 0 0.9rem; font-size: 1rem; text-align: left; }
 .ow-head-c .ow-cm-b i { position: absolute; right: -7px; top: -7px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--ow-wait); color: #fff; font: bold 12px/20px Tahoma, sans-serif; font-style: normal; }
-.ow:has(.ow-fr[data-tod="night"]) .ow-head-c .ow-cm-b, .ow:has(.ow-fr[data-tod="night"]) .ow-head-c .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
 .ow-head-c .ow-cm-p { position: absolute; left: 0; top: calc(100% + 8px); z-index: 20; width: 280px; padding: 0.3rem 0.8rem; background: var(--ow-card); color: var(--ow-ink);
-  border: 2px solid var(--ow-line); border-radius: 16px; box-shadow: 0 6px 18px rgba(120, 60, 20, 0.25); font-size: 0.9rem; line-height: 2; }
-.ow:has(.ow-fr[data-tod="night"]) .ow-head-c .ow-cm-p { background: rgba(10, 15, 30, 0.95); color: #f0f0f0; border-color: rgba(240, 240, 240, 0.5); }
-.ow:has(.ow-fr[data-tod="night"]) .ow-head-c .ow-cm-p .muted { color: #c8c8d0; }
-.ow-head-c .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; border-top: 1px solid var(--ow-line); }
-.ow-head-c .ow-cm-r:first-child { border-top: 0; }
-.ow-head-c .ow-cm-p button { font: inherit; font-weight: bold; border: 2px solid currentColor; border-radius: 999px; background: none; color: inherit; padding: 0 0.8rem; cursor: pointer; min-height: 32px; }
+  border: 1px solid var(--sky-edge); border-radius: 16px; box-shadow: var(--sky-glass), 0 16px 48px rgba(3, 6, 20, .35); font-size: 0.9rem; line-height: 2; }
+.ow-head-c .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; padding: 4px 0; } .ow-head-c .ow-cm-r > :first-child { color: var(--muted); }
+.ow-head-c .ow-cm-p button { font: inherit; font-weight: 600; line-height: 1.4; border: 1px solid var(--ow-line); border-radius: 999px; background: var(--bg); color: inherit; padding: 0 12px; cursor: pointer; min-height: 32px; }
 .ow-head-c .ow-cm-hold { background: var(--ow-wait); color: #fff; font-weight: bold; border-radius: 999px; padding: 0 0.5rem; }
-.ow-head-c .ow-panel { position: absolute; left: 0; top: calc(100% + 8px); z-index: 20; width: min(640px, calc(100vw - 40px)); max-height: 70vh; overflow: auto; }
 /* the corner keeps the size of the house's own chips (☀ Noon, ? Key), not the page's 30 px body */
-.ow-head-c { font-size: 16px; }
+.ow-head-c { font-size: 16px; gap: 8px; }
 .ow-head-c .ow-cm-b { width: 40px; min-height: 36px; font-size: 18px; }
 .ow-head-c .ow-cm-t { font-size: 17px; min-height: 36px; }
-.ow-head-c .ow-cm-p { font-size: 15px; line-height: 2.1; width: 260px; }
+.ow-head-c .ow-cm-p { font-size: 15px; line-height: 2.1; width: max-content; min-width: 260px; max-width: calc(100cqw - 24px); box-sizing: border-box; }
+.ow-cm-seg { display: flex; flex-wrap: wrap; }
 .ow-head-c .ow-cm-r b, .ow-head-c .ow-cm-r > span { white-space: nowrap; }
+@container office (max-width: 559px) { /* a phone: the menu is as wide as the screen, each set of picks fills its row in even parts */
+  .ow-head-c .ow-cm-p { width: calc(100cqw - 24px); box-sizing: border-box; } .ow-head-c .ow-cm-r { gap: 0.6rem; } .ow-head-c .ow-cm-r:has(.ow-cm-seg) > :first-child { flex: 0 0 4.2em; }
+  .ow-head-c .ow-cm-r .ow-cm-seg { flex: 1; flex-wrap: nowrap; } .ow-head-c .ow-cm-p .ow-cm-seg button { flex: 1 1 auto; padding: 0 2px; white-space: nowrap; } }
+@media (max-height: 500px) { .ow-head-c .ow-cm-p { max-height: calc(100dvh - 72px); overflow: auto; } .ow-head-c .ow-cm-r { padding: 0; } } /* a phone on its side: the menu ends above the dock */
 /* the floor's title is a plan's whole title: it wraps, never cut */
-.ow-head-c .ow-cm-t { white-space: normal; line-height: 1.3; padding-top: 0.25rem; padding-bottom: 0.25rem; max-width: calc(100% - 56px); }
-/* a wrapped title keeps soft corners, not a round bubble; the menu opens under the whole head, never on the title */
+.ow-head-c .ow-cm-t { white-space: nowrap; line-height: 1.3; padding-block: 4px; }
+/* the menu opens under the whole head, never on the title */
 .ow-head-c { position: relative; align-items: flex-start; }
 .ow-head-c .ow-cm { position: static; }
-.ow-head-c .ow-cm-t { border-radius: 18px; }
 .app.split.full .ow-zoom > .ow > .ow-head.ow-head-c { position: relative; }
 /* The town's corner and view chips (the owner, 2026-12-18: "the building town need the top left corner reduce work, and
    fullscreen town view like galaxy theme"): the town fills its whole box at any shape like the galaxy; on it float only ≡ and
@@ -142,29 +134,13 @@
 .ow-town .ow-stagebox { align-items: stretch; }
 .ow-town .ow-stagebox[data-fit="fill"] .ow-stage { aspect-ratio: auto; }
 .ow-tc { position: absolute; left: 12px; top: 10px; z-index: 8; display: flex; gap: 0.5rem; align-items: flex-start; }
-.ow-tc .ow-tc-t { display: inline-flex; align-items: center; cursor: default; }
-.ow-town-bar { position: absolute; right: 12px; bottom: 12px; z-index: 8; margin: 0; justify-content: flex-end; max-width: calc(100% - 24px); font-size: 16px; }
-.ow-town-bar .ow-chip { font-size: 16px; font-weight: bold; min-height: 36px; padding: 0 0.8rem; border: 2px solid currentColor; border-radius: 999px;
-  background: rgba(255, 250, 240, 0.92); color: #1a1a1a; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
-.ow-town-bar .ow-chip[aria-label] { font-size: 19px; padding: 0 0.6rem; min-width: 40px; }
-.ow-town-bar button.ow-chip:hover, .ow-town-bar button.ow-chip:focus-visible { border-color: currentColor; background: #fff; outline: none; }
-.ow-town[data-tod="night"] .ow-town-bar .ow-chip, .ow-town[data-tod="night"] .ow-tc .ow-cm-b, .ow-town[data-tod="night"] .ow-tc .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
-.ow-town[data-tod="night"] .ow-town-bar button.ow-chip:hover, .ow-town[data-tod="night"] .ow-town-bar button.ow-chip:focus-visible { background: #1a2340; }
-.ow-town[data-tod="night"] .ow-tc .ow-cm-p { background: rgba(10, 15, 30, 0.95); color: #f0f0f0; border-color: rgba(240, 240, 240, 0.5); }
-.ow-town[data-tod="night"] .ow-tc .ow-cm-p .muted { color: #c8c8d0; }
 /* Full: the town covers the screen; the corner and the chips lie on it, the Leave chip keeps the top right */
 .app.split.full .ow-town { position: static; }
-.app.split.full .ow-town-bar { position: absolute; align-self: auto; pointer-events: auto; }
-.app.split.full .ow-tc { top: 0.5rem; left: 0.75rem; }
-.app.split.full .ow-town > .ow-town-bar { position: absolute; left: auto; top: auto; right: 0.75rem; bottom: 0.75rem; }
-.ow-tc .ow-cm-p { width: max-content; min-width: 260px; max-width: calc(100vw - 32px); }
-.ow-tc .ow-cm-t.ow-tc-t { white-space: nowrap; max-width: none; }
-@media (max-width: 480px) { .ow-tc { gap: 0.4rem; } .ow-tc .ow-cm-t.ow-tc-t { font-size: 15px; padding: 0 0.6rem; } .app.split.full .ow-tc { left: 0.5rem; } }
 
 /* One live town under the town, the building and the floor (the owner, 2026-12-18: "zoom in will match the style and no
    glitch for user to see"): the camera flies between them; the building's approved front and the floor's controls lie
    over the 3D view ("B. Approved front, live town behind", "B. Near walls low"). */
-.ow-world > .ow { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.ow-world > .ow { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 0; }
 .ow-world > .ow > .ow-town { flex: 1 1 0; min-height: 0; }
 .ow-over { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; pointer-events: none; padding: 10px 12px; box-sizing: border-box; }
 .ow-over > * { pointer-events: auto; }
@@ -176,17 +152,22 @@
 /* the floor: in Office the house is cut open below the controls; List lies on the page colour as before */
 .ow-over-f { align-items: flex-start; }
 .ow-over-f[data-view="office"] .ow-legend { left: 0.75rem; bottom: 0.75rem; }
-.ow-over-f[data-view="list"] { background: var(--ow-bg); align-items: stretch; overflow: hidden; }
-.ow-over-f[data-view="list"] > .ow-body { flex: 1 1 0; min-height: 0; overflow: auto; }
-.ow-world .ow-town[data-tod="night"] ~ .ow-over-s .ow-head-c .ow-cm-b, .ow-world .ow-town[data-tod="night"] ~ .ow-over-s .ow-head-c .ow-cm-t,
-.ow-world .ow-town[data-tod="night"] ~ .ow-over-f[data-view="office"] .ow-head-c .ow-cm-b,
-.ow-world .ow-town[data-tod="night"] ~ .ow-over-f[data-view="office"] .ow-head-c .ow-cm-t { background: rgba(10, 15, 30, 0.88); color: #f0f0f0; }
+.ow-over-f[data-view="list"] { background: var(--sky-page); align-items: stretch; overflow: auto; padding-bottom: 0; border-bottom: calc(28px + var(--oo-dock-h, 56px)) solid var(--sky-page); } /* the list ends above the dock; too low for its controls, it scrolls as one */
+.ow-over-f[data-view="list"] > .ow-body { flex: 1 0 200px; height: 0; overflow: auto; } .ow-over-f[data-view="list"] > * { flex-shrink: 0; }
 @media (prefers-reduced-motion: reduce) { .ow-over-b { animation: none; } }
 .ow-over-b > .ow-head-c { right: 0; }
+.ow-head-c .ow-cm-t.ow-tc-t { padding-block: 0; }
+.ow-head-c .ow-tc-t { cursor: default; line-height: 34px; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .ow-head-c > :not(.ow-tc-t) { flex-shrink: 0; }
+/* a narrow Office: "‹ Back" and the hall's title stay clear of the Fullscreen button */
+@container office (max-width: 699px) { .ow-head-c .ow-cm-t { padding: 4px 12px; } }
+@container office (max-width: 340px) { .ow-head-c { gap: 5px; } .ow-head-c .ow-cm-t { padding: 4px 8px; font-size: 14px; } }
+@container office (max-width: 430px) { .app.split.present .ow-over-s .ow-tc-t { display: none; } } /* two buttons at the right: no room for the hall's name */
 
 /* the building view: the live 3D house carries its floor rows (the owner's pick 2026-12-18: "A. The 3D house carries the
    floor rows", note "but the lines need to have a better effect and clear for eyes to read them") */
 .ow-over-b > .ow-fr { position: absolute; inset: 0; pointer-events: none; }
+.ow-fr-col { position: absolute; left: 0; bottom: calc(26px + var(--oo-dock-h, 56px)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; } /* many plans: the rows scroll above the dock */
+@container office (max-width: 699px) { .ow-fr-col { bottom: calc(14px + var(--oo-dock-h, 56px)); } }
 .ow-fr-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .ow-fr-lead path { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity .15s, stroke-width .15s; }
 .ow-fr-lead .halo { stroke: rgba(12, 16, 26, .55); stroke-width: 5.5px; }
@@ -202,7 +183,7 @@
   font-weight: bold; font-family: Tahoma, sans-serif; line-height: 1; color: #1a1a1a; background: rgba(255, 250, 240, .93); border: 0; border-left: 5px solid var(--c);
   border-radius: 10px; box-shadow: 0 3px 10px rgba(30, 20, 10, .22); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; }
 .ow-fr-row .n { flex: none; }
-.ow-fr-row .t { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.ow-fr-row .t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ow-fr-row .s { flex: none; font-weight: normal; color: #4a4a4a; }
 .ow-fr-row.work .s { color: #8a5a00; font-weight: bold; }
 .ow-fr-row .w { flex: none; text-decoration: none; color: #fff; background: #d9480f; border-radius: 8px; padding: .15em .4em; }
@@ -221,11 +202,6 @@
    box (the owner, 2026-12-25: "build the ask box"), its "Ask" chip says so */
 .ow-ship-dot { background: #c99a45; box-shadow: 0 0 0 2px #1c2627; }
 .ow-leader-tag { cursor: pointer; }
-.oo-ask .oo-ph { font-size: max(13px, 0.85em); }
-/* on a phone the question and its two buttons come first, what it runs on after them: Ask is in sight with no scroll */
-@media (max-width: 699px) { .oo-ask { display: flex; flex-direction: column; } .oo-ask > * { flex: none; order: 1; } .oo-ask > :is(h3, .oo-ta, .oo-bad, .oo-end) { order: 0; } }
-/* the UI/UX leader's box on a phone: the apps and their Check buttons come first, what it runs on after them */
-@media (max-width: 699px) { .oo-uxask > .oo-end { order: 1; } .oo-uxask > :is(.oo-uxsub, [data-uxapp]) { order: 0; } }
 /* the gate hall of the UI/UX Hall (2026-12-25): its tags are made by town3d.ts in one layer over the scene; a stand's
    name in a column beside the hall is joined to its lamp by a line in the state's colour */
 .ow-uxh { position: absolute; inset: 0; pointer-events: none; }
@@ -241,16 +217,8 @@
 .ow-tower-tag[data-side="l"]::after { left: 100%; }
 .ow-tower-tag[data-side="r"]::after { left: auto; right: 100%; }
 .ow-label u.h { background: #6b5a1e; }
-.ow-alert { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; margin-right: 0.35em; border-radius: 50%; background: #d93025; color: #fff; font-weight: 900; box-shadow: 0 0 0 2px #fff, 0 0 8px rgba(217, 48, 37, 0.9); }
-.ow-free-card { position: absolute; right: 12px; top: 64px; z-index: 40; width: min(460px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto;
-  background: var(--card); color: var(--fg); border: 2px solid var(--ow-line); border-radius: 16px; padding: 0.5rem 0.75rem; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
-.ow-free-card .muted { color: var(--muted); }
-.ow-free-card button { font-size: 0.9rem; padding: 0.15rem 0.8rem; border-radius: 12px; }
+.ow-alert { display: inline-flex; align-items: center; justify-content: center; width: 1.25em; height: 1.25em; margin-right: 0.35em; border-radius: 50%; background: #d93025; color: #fff; font-weight: 900; font-size: .9em; }
 .ow-free-q { width: 100%; box-sizing: border-box; margin: 0.3rem 0; background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 0.3rem 0.6rem; font: inherit; }
-.ow-free-list { list-style: none; margin: 0; padding: 0; }
-.ow-free-list li { margin: 0.25rem 0; }
-.ow-free-list li button { display: block; width: 100%; text-align: left; border-radius: 10px; padding: 0.35rem 0.6rem; white-space: normal; }
-.ow-free-list li em { display: block; font-style: normal; color: var(--muted); font-size: 0.85em; }
 /* the floor groups (OfficeFloorRows.tsx, the owner's pick "C. Groups by state"): a group row has a thicker edge in its state colour; its floors sit indented under it */
 .ow-fr-row.ow-fr-group { border-left-width: 9px; justify-content: space-between; }
 .ow-fr-row.ow-fr-group.open { background: #fff; }
@@ -261,20 +229,45 @@
    too narrow and hard to read, shorten it and show better tag, and the color need to change with the weather and time
    too"; pick "A. Frosted glass"): light glass by day, dark glass at night, grey-blue in rain, ice blue in snow; the text
    flips to stay at 4.5:1 or more on its plate. office3d/styles.ts sets html[data-ow-sky] = <noon|night>-<clear|rain|snow>. */
-html { --sky-bg: rgba(255, 255, 255, .9); --sky-fg: #14213d; --sky-fg2: #33415c; --sky-edge: rgba(255, 255, 255, .95); --sky-work: #7a4f00; }
-html[data-ow-sky="noon-rain"] { --sky-bg: rgba(214, 224, 236, .92); --sky-fg: #13233a; --sky-fg2: #2c3b52; --sky-edge: #8fa6c2; --sky-work: #6e4700; }
-html[data-ow-sky="noon-snow"] { --sky-bg: rgba(236, 245, 255, .93); --sky-fg: #0f2f57; --sky-fg2: #2a4466; --sky-edge: #b9d9ff; --sky-work: #6e4700; }
-html[data-ow-sky="night-clear"] { --sky-bg: rgba(16, 22, 44, .88); --sky-fg: #f2f5ff; --sky-fg2: #c9d3ee; --sky-edge: #6f86ff; --sky-work: #ffc94d; }
-html[data-ow-sky="night-rain"] { --sky-bg: rgba(20, 30, 42, .9); --sky-fg: #e6eef7; --sky-fg2: #c3d0de; --sky-edge: #5f88b0; --sky-work: #ffc94d; }
-html[data-ow-sky="night-snow"] { --sky-bg: rgba(28, 40, 64, .9); --sky-fg: #eef6ff; --sky-fg2: #c9daf0; --sky-edge: #a9d2ff; --sky-work: #ffc94d; }
+/* depth comes from light and shadow, not from outlines: --sky-edge is a hairline, --sky-glass its shadow with a lit top edge,
+   --sky-lead the line from a name to its house, --sky-dim the scene's soft shade under the controls, --sky-bar the dock and
+   the corner buttons. Cream (the user, 2026-12-29: "in the light theme keep the beige background"): all the Office opens is
+   cream by day, and in the page's light theme at night too, where only the names and the corner buttons turn dark */
+html, html[data-ow-light] .ow-world :is(.oo-dock, .oo-panel, .oo-strip, .oo-hud, .ow-panel, .ow-window, .ow-cm-p, .ow-over-f[data-view="list"]), html[data-ow-light] .start-dialog.office { --sky-glass: inset 0 1px 0 #fff, 0 1px 2px rgba(20, 33, 61, .18), 0 6px 18px rgba(20, 33, 61, .2); --sky-lead: rgba(255, 255, 255, .95); --sky-dim: transparent; --sky-page: #fbf1e1; --sky-bar: rgba(255, 250, 242, .94);
+  --sky-bg: rgba(255, 255, 255, .9); --sky-fg: #14213d; --sky-fg2: #33415c; --sky-edge: rgba(122, 84, 40, .28); --sky-work: #7a4f00; }
+html[data-ow-sky="noon-rain"] { --sky-bg: rgba(214, 224, 236, .92); --sky-fg: #13233a; --sky-fg2: #2c3b52; --sky-edge: rgba(56, 84, 118, .32); --sky-work: #6e4700; }
+html[data-ow-sky="noon-snow"] { --sky-bg: rgba(236, 245, 255, .93); --sky-fg: #0f2f57; --sky-fg2: #2a4466; --sky-edge: rgba(52, 104, 168, .3); --sky-work: #6e4700; }
+html[data-ow-sky^="night"] { --sky-glass: inset 0 1px 0 rgba(255, 255, 255, .12), 0 1px 2px rgba(3, 6, 20, .5), 0 8px 24px rgba(3, 6, 20, .38); --sky-lead: rgba(214, 224, 255, .7); --sky-dim: rgba(5, 9, 26, .5); --sky-page: color-mix(in srgb, var(--sky-card) 70%, #04060f); --sky-bar: var(--sky-bg); }
+html[data-ow-sky="night-clear"] { --sky-bg: rgba(16, 22, 44, .84); --sky-fg: #f2f5ff; --sky-fg2: #c9d3ee; --sky-edge: rgba(172, 188, 255, .26); --sky-work: #ffc94d; --sky-card: #121931; --sky-in: #1d2747; --sky-line: #3d4a7d; }
+html[data-ow-sky="night-rain"] { --sky-bg: rgba(20, 30, 42, .9); --sky-fg: #e6eef7; --sky-fg2: #c3d0de; --sky-edge: rgba(172, 204, 234, .26); --sky-work: #ffc94d; --sky-card: #16222f; --sky-in: #21313f; --sky-line: #3d566d; }
+html[data-ow-sky="night-snow"] { --sky-bg: rgba(28, 40, 64, .9); --sky-fg: #eef6ff; --sky-fg2: #c9daf0; --sky-edge: rgba(200, 226, 255, .3); --sky-work: #ffc94d; --sky-card: #1e2b44; --sky-in: #293a58; --sky-line: #4a6288; }
+/* everything the Office opens wears the same glass, solid so long text reads well and the town keeps its speed: the page's
+   colour names set to the Office's, so a page part inside a panel (an Inbox card, a run's replies) follows too */
+html[data-ow-sky^="night"] :is(.ow-world, .start-dialog.office) { color-scheme: dark; --card: var(--sky-card); --bg: var(--sky-in); --fg: var(--sky-fg); --muted: var(--sky-fg2); --line: var(--sky-line); --second: var(--sky-fg2); --second-bg: var(--sky-in);
+  --accent: #a9ccf8; --accent-bg: #1d3f73; --live: #9fd163; --bad: #ff9f9f; --wait: #4a3706; --wait-fg: #ffc94d; --danger-bg: #43202b; }
+/* the cream one last: in the light theme it wins over the night one above */
+.ow-world, .start-dialog.office, html[data-ow-light] .ow-world :is(.oo-dock, .oo-panel, .oo-strip, .oo-hud, .ow-panel, .ow-window, .ow-cm-p, .ow-over-f[data-view="list"]), html[data-ow-light] .start-dialog.office {
+  color-scheme: light; --card: #fffaf2; --bg: #fbf1e1; --fg: #2b1d14; --muted: #6b4f3a; --line: #e3c9a6; --second: #6b4f3a; --second-bg: #fbf1e1;
+  --accent: #1a5799; --accent-bg: #d9e7f8; --live: #2f6310; --bad: #a32020; --wait: #faeeda; --wait-fg: #7a4708; --danger-bg: #fbe4e4;
+  --ow-ink: var(--fg); --ow-soft: var(--muted); --ow-card: var(--card); --ow-line: var(--line); color: var(--fg); } /* .ow's names again: taken there, they would be the night's */
 .ow-label { transition: background .4s, color .4s, border-color .4s; }
-.ow .ow-tower-tag:not([data-dot]), .ow .ow-tower-tag[data-open] { font-size: 0.92em; letter-spacing: .01em; padding: 0.05em 0.6em; line-height: 1.5;
-  background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 2px solid var(--sky-edge); border-radius: 12px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
-.ow .ow-tower-tag u { font-size: .82em; padding: 0 .4em; border-radius: 7px; }
-.ow .ow-tower-tag::after, .ow .ow-robot-tag::after { background: var(--sky-edge); }
-.ow .ow-robot-tag { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 2px solid var(--sky-edge); border-radius: 12px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+.ow .ow-tower-tag:not([data-dot]), .ow .ow-tower-tag[data-open] { font-size: clamp(14px, 2.2cqw, 0.86em); letter-spacing: .01em; padding: 0.1em 0.6em; line-height: 1.5;
+  background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 1px solid var(--sky-edge); border-radius: 12px; box-shadow: var(--sky-glass); }
+/* who speaks first: a house that waits for you is bright and edged in red, one at work is bright, a quiet one steps back */
+.ow .ow-tower-tag:not([data-state="wait"], [data-state="work"], .ow-leader-tag, [data-dot]) { font-size: clamp(14px, 2cqw, .78em); font-weight: 600; }
+.ow .ow-tower-tag:not([data-state="wait"], [data-state="work"], .ow-leader-tag, [data-dot], :hover, :focus-visible) { color: var(--sky-fg2); }
+.ow .ow-tower-tag[data-state="wait"]:not([data-dot]) { border-color: rgba(226, 72, 58, .8); box-shadow: 0 0 0 3px rgba(226, 72, 58, .22), var(--sky-glass); }
+.ow .ow-tower-tag:not([data-dot]):hover { border-color: var(--accent); }
+.ow .ow-tower-tag u { font-size: .8em; font-weight: 600; padding: .05em .5em; border-radius: 7px; }
+.ow .ow-tower-tag u:is(.w, .f, [data-s="fail"]) { background: var(--danger-bg); color: var(--bad); }
+.ow .ow-tower-tag u.h:not([data-s="fail"]) { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--sky-fg2); } .ow .ow-tower-tag u.h[data-s="clear"] { color: var(--live); }
+.ow .ow-tower-tag::after, .ow .ow-robot-tag::after { background: var(--sky-lead); }
+.ow .ow-robot-tag { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border: 1px solid var(--sky-edge); border-radius: 12px; box-shadow: var(--sky-glass); }
 /* the floor rows (plan names) take the same glass; their left edge keeps the plan's state colour */
-html[data-ow-sky] .ow-fr .ow-fr-row { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border-top: 2px solid var(--sky-edge); border-right: 2px solid var(--sky-edge); border-bottom: 2px solid var(--sky-edge); }
+html[data-ow-sky] .ow-fr .ow-fr-row { background: var(--sky-bg); color: var(--sky-fg); backdrop-filter: blur(6px); border-block: 1px solid var(--sky-edge); border-right: 1px solid var(--sky-edge); border-left-width: 4px; box-shadow: var(--sky-glass);
+  font-family: inherit; font-weight: 600; padding: 0 .7em; transition: background .15s, box-shadow .15s; }
+html[data-ow-sky] .ow-fr .ow-fr-row:hover { background: color-mix(in srgb, var(--accent) 16%, var(--sky-bg)); }
 html[data-ow-sky] .ow-fr .ow-fr-row .s, html[data-ow-sky] .ow-fr .ow-fr-row.ow-fr-group .s { color: var(--sky-fg2); }
 html[data-ow-sky] .ow-fr .ow-fr-row.work .s { color: var(--sky-work); }
-html[data-ow-sky] .ow-fr .ow-fr-row.on, html[data-ow-sky] .ow-fr .ow-fr-row.ow-fr-group.open { background: var(--sky-bg); box-shadow: 0 0 0 3px var(--sky-edge), 0 3px 10px rgba(0, 0, 0, .25); }
+html[data-ow-sky] .ow-fr .ow-fr-row.on, html[data-ow-sky] .ow-fr .ow-fr-row.ow-fr-group.open { background: var(--sky-bg); box-shadow: 0 0 0 1px var(--accent), var(--sky-glass); }
+html[data-ow-sky] .ow-fr .ow-fr-row.on { outline-width: 2px; }

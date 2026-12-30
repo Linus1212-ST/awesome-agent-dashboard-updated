@@ -31,26 +31,26 @@ export function HookBody({ box, st, old, error, ask, busy, onAsk, onCopy, onCanc
         <>
           <p>At most {st.maxHand} {cap(st.handModel ?? "opus")} sub agents and {st.maxThink} {cap(st.thinkModel ?? "fable")} sub agent at one time; the Workflow tool is locked.</p>
           <p>Main agent on {(st.mainModels ?? ["fable", "opus"]).map(cap).join(" or ")}; get-data helpers: {(st.helpers ?? []).join(", ") || "none"}.</p>
-          <p>Switch: {st.on ? "on" : "off"} (Settings, Runs)</p>
-          <p className="muted">{st.file}</p>
+          <p><span className={st.on ? "pill open" : "pill closed"}>Switch: {st.on ? "on" : "off"} (Settings, Runs)</span></p>
+          <p className="muted"><code>{st.file}</code></p>
           {!st.installed && (st.missing ?? []).length > 0 && (
             <p className="muted guide">Missing on {st.missing.length} of 5 events: {st.missing.join(", ")}</p>
           )}
           {(st.other ?? []).length > 0 && <p className="warn-text">Older copy found: the copy replaces it.</p>}
           {st.error && <p className="bad-text">{st.error}</p>}
           {!st.installed && (
+            <p className="muted guide">Writes the hook into {box}'s Claude settings file; every other setting stays, the old file is kept beside it.</p>
+          )}
+          {!st.installed && (
             <p>
               {!ask ? (
-                <button className="primary" data-subhook-copy disabled={busy} onClick={onAsk}>Copy the hook to this box</button>
+                <button className="chip" data-subhook-copy disabled={busy} onClick={onAsk}>Copy the hook to this box</button>
               ) : (
                 <>
-                  <button className="primary" data-subhook-confirm disabled={busy} onClick={onCopy}>Copy now</button>{" "}
-                  <button className="link" onClick={onCancel}>Cancel</button>
+                  <button className="chip on" data-subhook-confirm disabled={busy} onClick={onCopy}>Copy now</button>{" "}
+                  <button className="chip second" onClick={onCancel}>Cancel</button>
                 </>
-              )}{" "}
-              <span className="muted guide">
-                Writes the hook into {box}'s Claude settings file; every other setting stays, the old file is kept beside it.
-              </span>
+              )}
             </p>
           )}
         </>
@@ -86,7 +86,7 @@ export function SubAgentHook({ box }: { box: Box }) {
   }, [send]);
   return (
     <Section id={"subhook-" + box.name} open={false} title={<>Sub agent hook on {box.name}</>}
-      extra={<span>{hookHeader(st, old, error)}</span>}>
+      extra={<span className={st?.installed && !old ? "pill open" : "pill"}>{hookHeader(st, old, error)}</span>}>
       <HookBody box={box.name} st={st} old={old} error={error} ask={ask} busy={busy}
         onAsk={() => setAsk(true)}
         onCopy={() => { setAsk(false); send({ action: "install", confirm: true }); }}

@@ -15,7 +15,7 @@ import { ago, dt } from "./fmt";
 import { limitFacts, limitRows, type ClaudeUsage, type Tone } from "./limits";
 import { isPlainTab, markJump, nextAt, ranked } from "./keyNav";
 import { Md } from "./Markdown";
-import { defaultOf } from "./projectData";
+import { defaultOf, inUse } from "./projectData";
 import { planPrompt } from "./Runs";
 import { folderShort, resolve, shortModel, useBridges } from "./runTarget";
 import { useReport } from "./reportData";
@@ -188,7 +188,7 @@ export const CodePane = forwardRef<CodeHandle, {
       const rows: Row[] = named.map(({ row: f, hit }) => ({ id: `f-${f.path}`, label: folderShort(f), sub: f.path, dim: !hit, tag: f.path === lf ? "last used" : undefined, fill: `/${p.code} @${atKey(folderShort(f))} ${p.rest}` }));
       const withRun = `${t.box} · ${shortModel(t.model)}${t.effort ? ` · ${t.effort}` : ""}`;
       // /r #project: the projects the new free session asks (codes.ts hashPicks); /p keeps its # as prompt text
-      const ask = plan || local ? { ids: [] as string[], unknown: [] as string[], rest: p.rest } : hashPicks(p.rest, projects ?? []);
+      const ask = plan || local ? { ids: [] as string[], unknown: [] as string[], rest: p.rest } : hashPicks(p.rest, inUse(projects ?? []));
       const askNames = ask.ids.map((id) => projects?.find((x) => x.id === id)?.name ?? id);
       const askSay = ask.unknown.length ? ` · no project named #${ask.unknown[0]}` : askNames.length ? ` · asks ${askNames.join(", ")}` : "";
       return {

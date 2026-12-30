@@ -255,9 +255,11 @@ function StatusBar({ plan, runs, versions }: { plan: Plan; runs: Run[]; versions
     <div className="phase-bar status-bar">
       <div className="chips">
         <b className="small">Status</b>
-        <button className={!closed ? "chip on" : "chip"} disabled={!closed} onClick={() => setPlanStatus(plan.id, "open").catch(fail)}>Open</button>
-        <button className={closed && !isArchived(plan) ? "chip on" : "chip"} disabled={closed && !isArchived(plan)} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
-        <button className={isArchived(plan) ? "chip on" : "chip"} disabled={isArchived(plan)} data-archive={plan.id} title="Archived: kept, shown in no report, no reporter is sent into it" onClick={() => setPlanStatus(plan.id, "archived").catch(fail)}>Archived</button>
+        <span className="seg" role="group" aria-label="Status">
+          <button aria-pressed={!closed} disabled={!closed} onClick={() => setPlanStatus(plan.id, "open").catch(fail)}>Open</button>
+          <button aria-pressed={closed && !isArchived(plan)} disabled={closed && !isArchived(plan)} onClick={() => setPlanStatus(plan.id, "closed").catch(fail)}>Closed</button>
+          <button aria-pressed={isArchived(plan)} disabled={isArchived(plan)} data-archive={plan.id} title="Archived: kept, shown in no report, no reporter is sent into it" onClick={() => setPlanStatus(plan.id, "archived").catch(fail)}>Archived</button>
+        </span>
         <span className="small muted guide">a label only: nothing on the plan stops; an archived plan is in no report</span>
       </div>
       <div className="chips">

@@ -11,6 +11,8 @@
 // since a browser opens fullscreen only on a click or a key.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
+import { plainKeyFor } from "./keyNav";
+import { closeLast, usePanelOpen } from "./Popup";
 import "./split.css";
 
 export type SplitMode = "off" | "split" | "present" | "full";
@@ -34,14 +36,17 @@ export const keptMode = (m: SplitMode, before: SplitMode): SplitMode => (m === "
 export const workTab = (open: TabId, lastWork: TabId | undefined): TabId => (open === "office" ? (lastWork ?? "inbox") : open);
 
 const enterBrowserFull = () => {
-  try { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => undefined); } catch { /* no fullscreen: the page alone fills the window */ }
+  // Chrome and Edge then hand Escape to the page, so it can close a panel and stay in fullscreen (held down, it still leaves);
+  // elsewhere the browser's fullscreen ends on the first Escape and the page goes one step out with it (gone, below)
+  const keys = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard;
+  try { if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().then(() => keys?.lock?.(["Escape"])).catch(() => undefined); } catch { /* no fullscreen: the page alone fills the window */ }
 };
 const leaveBrowserFull = () => {
   try { if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined); } catch { /* already out */ }
 };
 
 /** The mode, kept in this browser, and the tab the body shows for the open tab. */
-export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode) => void; tab: TabId; toggleFull: () => void } {
+export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode) => void; tab: TabId; toggleFull: () => void; leaveFull: () => void } {
   const [mode, setRaw] = useState<SplitMode>(() => {
     try { return readMode(localStorage.getItem(SPLIT_KEY)); } catch { return "off"; }
   });
@@ -52,30 +57,37 @@ export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode
     if (m !== "full" && mode === "full") leaveBrowserFull();
     setRaw(m);
   };
-  const toggleFull = () => setMode(mode === "full" ? escapeMode("full", before.current) : "full");
+  // one step out (the owner, 2026-12-29: Escape closes the panel in the Office, the next one leaves the Office): the last
+  // thing open over the Office, then Present or Full itself; the corner button of Full does the same
+  const stepOut = () => { if (!closeLast()) setMode(escapeMode(mode, before.current)); };
+  const toggleFull = () => (mode === "full" ? stepOut() : setMode("full"));
+  // Full shows no tab, so a tab that opens (a menu row, a question, a session) ends it; safe in a handler of an older render
+  const leaveFull = () => { leaveBrowserFull(); setRaw((m) => keptMode(m, before.current)); };
   useEffect(() => {
     try { localStorage.setItem(SPLIT_KEY, keptMode(mode, before.current)); } catch { /* blocked storage: this page view only */ }
   }, [mode]);
   const last = useRef<TabId | undefined>(open === "office" ? undefined : open);
   if (open !== "office") last.current = open;
-  // Escape leaves Present and Full, unless a popup or a dialog took the key first (they mark it handled)
+  // Escape leaves Present and Full, unless a popup took the key first (it marks it handled) or a dialog is open: the browser
+  // closes that one after this
   useEffect(() => {
     if (mode !== "present" && mode !== "full") return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const insideOffice = [...document.querySelectorAll<HTMLElement>(".ow[data-office]")]
-        .some((el) => el.dataset.office !== "town" && el.getClientRects().length > 0);
-      if (insideOffice) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // in a house, a hall or on a floor the Office takes the key itself and goes one level out (OfficeWarm.tsx); asked with
+      // the same guard, so a key it does not take (pressed in the work pane) still leaves Present
+      const level = [...document.querySelectorAll<HTMLElement>(".ow[data-office]")].find((el) => el.dataset.office !== "town" && el.getClientRects().length > 0);
+      if (plainKeyFor(e, level ?? null)) return;
       e.preventDefault();
-      setMode(escapeMode(mode, before.current));
+      stepOut();
     };
     document.addEventListener("keydown", key);
-    // in browser fullscreen the browser takes Escape itself and only ends the fullscreen: Full ends with it
-    const gone = () => { if (mode === "full" && !document.fullscreenElement) setMode(escapeMode("full", before.current)); };
+    // a browser that keeps Escape to itself only ends its fullscreen: that is one step out too
+    const gone = () => { if (mode === "full" && !document.fullscreenElement) stepOut(); };
     document.addEventListener("fullscreenchange", gone);
     return () => { document.removeEventListener("keydown", key); document.removeEventListener("fullscreenchange", gone); };
   }, [mode]);
-  return { mode, setMode, tab: mode === "off" ? open : workTab(open, last.current), toggleFull };
+  return { mode, setMode, tab: mode === "off" ? open : workTab(open, last.current), toggleFull, leaveFull };
 }
 
 /** The class the app gets: "split", "present" or "full" lay the grid out (split.css). */
@@ -83,20 +95,23 @@ export const splitClass = (m: SplitMode) => (m === "off" ? "" : m === "split" ? 
 
 /** The left pane: the Office field, live as the Office tab shows it. Present and Full add a way out for a mouse. */
 export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMode; onMode: (m: SplitMode) => void; onFull: () => void; children: ReactNode }) {
+  const panel = usePanelOpen();
   if (mode === "off") return null;
   return (
     <>
     {mode === "present" && <PresentHandle key="present" />}
     {mode === "split" && <PresentHandle key="split" store={SPLIT_SHARE_KEY} wide={SPLIT_WIDE} />}
     <section className="split-office" aria-label="Office" data-split={mode}>
-      {mode === "present" && (
-        <button className="chip split-leave" title="Back to Split (Escape)" onClick={() => onMode("split")}>Leave Present (Esc)</button>
-      )}
-      {mode === "full" ? (
-        <button className="chip split-leave" title="Back to the screen before (Escape)" onClick={onFull}>Leave fullscreen (Esc)</button>
-      ) : (
-        <button className="chip split-leave" title="The Office alone on the whole screen (Escape leaves)" onClick={onFull}><span aria-hidden="true">⛶ </span>Fullscreen</button>
-      )}
+      <div className="split-acts">
+        {mode === "full" ? (
+          <button className="chip split-leave" aria-label={panel ? "Close the panel" : "Leave fullscreen"} title={panel ? "Close the panel (Escape); once more leaves fullscreen" : "Back to the screen before (Escape)"} onClick={onFull}><span aria-hidden="true">✕ </span><span className="w">{panel ? "Close panel (Esc)" : "Leave fullscreen (Esc)"}</span></button>
+        ) : (
+          <button className="chip split-leave" aria-label="Fullscreen" title="The Office alone on the whole screen (Escape leaves)" onClick={onFull}><span aria-hidden="true">⛶ </span><span className="w">Fullscreen</span></button>
+        )}
+        {mode === "present" && (
+          <button className="chip split-leave" aria-label="Leave Present" title="Back to Split (Escape)" onClick={() => onMode("split")}><span aria-hidden="true">✕ </span><span className="w">Leave Present (Esc)</span></button>
+        )}
+      </div>
       {children}
     </section>
     </>
@@ -109,7 +124,9 @@ export function SplitOffice({ mode, onMode, onFull, children }: { mode: SplitMod
 export const PRESENT_KEY = "aad.present.office";
 export const PRESENT_WIDE = 70;
 export const PRESENT_NARROW = 45;
-export const NARROW_PX = 900;
+const NARROW = "(max-width: 900px) and (min-height: 501px)"; // as in split.css
+/** Where narrow starts: 45 %, more on a low phone, so the Office has the 340 px it needs (MIN_FIT) and its dock shows. */
+export const narrowStart = (height: number) => Math.round(Math.min(70, Math.max(PRESENT_NARROW, (366 / Math.max(height, 1)) * 100)));
 // Split keeps its own share (62 to start: the owner, 2026-12-17); narrow it has no handle, the page scrolls as one
 export const SPLIT_SHARE_KEY = "aad.split.office";
 export const SPLIT_WIDE = 62;
@@ -119,14 +136,14 @@ export function clampShare(p: number, narrow: boolean, width: number): number {
   return Math.round(Math.min(Math.max(p, 40), 85, Math.max(40, 100 - ((320 + HANDLE_PX) / Math.max(width, 1)) * 100)));
 }
 const readShare = (narrow: boolean, store: string, wide: number) => {
-  try { const v = Number(localStorage.getItem(store + (narrow ? ".v" : ""))); return v > 0 ? v : narrow ? PRESENT_NARROW : wide; }
-  catch { return narrow ? PRESENT_NARROW : wide; }
+  try { const v = Number(localStorage.getItem(store + (narrow ? ".v" : ""))); return v > 0 ? v : narrow ? narrowStart(window.innerHeight) : wide; }
+  catch { return narrow ? narrowStart(window.innerHeight) : wide; }
 };
 
-/** The handle between the Office and the work side: drag, double click for 70/30 (45 % high when narrow), arrow keys
+/** The handle between the Office and the work side: drag, double click for 70/30 (narrowStart when narrow), arrow keys
  *  2 %, Home back to the start. Window resizes keep the share and the 320 px floor. */
 export function PresentHandle({ store = PRESENT_KEY, wide = PRESENT_WIDE }: { store?: string; wide?: number }) {
-  const narrowNow = () => window.matchMedia(`(max-width: ${NARROW_PX}px)`).matches;
+  const narrowNow = () => window.matchMedia(NARROW).matches;
   const [narrow, setNarrow] = useState(narrowNow);
   const [share, setShare] = useState(() => clampShare(readShare(narrowNow(), store, wide), narrowNow(), window.innerWidth));
   const [tip, setTip] = useState(false);
@@ -146,7 +163,7 @@ export function PresentHandle({ store = PRESENT_KEY, wide = PRESENT_WIDE }: { st
     window.addEventListener("resize", re);
     return () => { window.removeEventListener("resize", re); document.documentElement.style.removeProperty("--present-office"); document.documentElement.style.removeProperty("--present-office-v"); };
   }, []);
-  const start = narrow ? PRESENT_NARROW : wide;
+  const start = narrow ? narrowStart(window.innerHeight) : wide;
   return (
     <>
       <div className="present-handle" role="separator" tabIndex={0} aria-orientation={narrow ? "horizontal" : "vertical"}

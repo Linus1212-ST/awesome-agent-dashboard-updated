@@ -35,7 +35,8 @@ from datetime import datetime, timedelta, timezone
 KAI = "kai"
 SETTINGS = "settings/projects"
 COST_CAP = 5.0
-OPS = ("create", "rename", "set_default", "delete", "move_plan", "set_cost_cap", "move_session", "add_app", "remove_app")
+OPS = ("create", "rename", "set_default", "delete", "move_plan", "set_cost_cap", "move_session", "add_app", "remove_app",
+       "archive", "unarchive")
 HALL = "ui-ux-hall"
 BUILT_IN = {HALL: "UI/UX Hall"}  # id: name; made by ensure(), locked
 APP_KINDS = ("url", "file", "build")  # how an app opens: a web address, a page file, a build (no measure of it yet)
@@ -100,8 +101,8 @@ def ensure(store) -> dict:
     if not s.get("defaultProject") or not get(store, s.get("defaultProject")) or s.get("defaultProject") in BUILT_IN:
         store.put_many({SETTINGS: {**s, "defaultProject": KAI, "costCap": float(s.get("costCap") or COST_CAP), "updatedAt": at}})
     plans = [p for p in store.find("plans", with_id=True) if not p.get("project")]
-    for p in plans:
-        store.update(f"plans/{p['__id']}", {"project": KAI})
+    for p in plans:  # as of_plan reads them: a fork is written with no project, and kai may be archived by now
+        store.update(f"plans/{p['__id']}", {"project": default_project(store)})
     recs = [r for r in store.find("records", with_id=True) if not r.get("project")]
     for r in recs:
         store.update(f"records/{r['__id']}", {"project": KAI})
@@ -141,6 +142,14 @@ def _must(store, pid: str) -> dict:
     return p
 
 
+def takes_work(store, pid: str) -> dict:
+    """A project that takes new work: it exists and is not archived."""
+    p = _must(store, pid)
+    if p.get("archivedAt"):
+        raise ValueError(f"Project {pid!r} is archived: unarchive it on the Projects tab first.")
+    return p
+
+
 def is_built_in(store, pid: str) -> bool:
     return pid in BUILT_IN or bool((get(store, pid) or {}).get("builtIn"))
 
@@ -161,9 +170,33 @@ def rename(store, pid: str, name: str) -> None:
 
 
 def set_default(store, pid: str) -> None:
-    _must(store, pid)
+    takes_work(store, pid)
     _unlocked(store, pid, "the default")
     store.put_many({SETTINGS: {**(store.get(SETTINGS) or {}), "defaultProject": pid, "updatedAt": _now()}})
+
+
+def archive(store, pid: str) -> None:
+    """Put a project away: it leaves the Office and every list new work picks from. Its plans, sessions and records stay
+    as they are, and unarchive brings it back. Refused for the default (new plans go there) and while a run is at work."""
+    takes_work(store, pid)
+    _unlocked(store, pid, "archived")
+    if pid == default_project(store):
+        raise ValueError(f"Project {pid!r} is the default: set another default first.")
+    # every kind of run counts, a step's check too; not this order itself, nor the read-only reporter sent after a last run
+    busy = sum(c.get("status") in RUN_LIVE and c.get("action") != "projects" and not c.get("reportBy")
+               for c in store.find("commands", [("@project", "==", pid)]))
+    if busy:
+        raise ValueError(f"Project {pid!r} has {busy} {'run' if busy == 1 else 'runs'} going or waiting: let them end or stop them first.")
+    on = next((p for p in plans_of(store, pid) if (store.get(f"planChains/{p['id']}") or {}).get("state") == "on"), None)
+    if on:
+        raise ValueError(f"Run all is on for the plan {on.get('title') or on['id']!r}: stop it first.")
+    at = _now()
+    store.update(f"projects/{pid}", {"archivedAt": at, "updatedAt": at})
+
+
+def unarchive(store, pid: str) -> None:
+    _must(store, pid)
+    store.update(f"projects/{pid}", {"archivedAt": "", "updatedAt": _now()})
 
 
 def set_cost_cap(store, dollars) -> None:
@@ -201,7 +234,7 @@ def delete(store, pid: str) -> None:
 
 def move_plan(store, plan_id: str, to: str) -> int:
     """Edge case 2 (the owner, 2026-12-16): the plan moves and its KB records follow it. Returns the records moved."""
-    _must(store, to)
+    takes_work(store, to)
     plan = store.get(f"plans/{plan_id}")
     if not plan:
         raise ValueError(f"No plan {plan_id!r}.")
@@ -245,7 +278,7 @@ def move_session(store, sid: str, to: str) -> None:
     if not sid or sid == "unknown":
         raise ValueError("No session named.")
     if to:
-        _must(store, to)
+        takes_work(store, to)
     if plan_bound(store, sid):
         raise ValueError(f"Session {sid[:8]} works for a plan and follows its plan's project: move the plan instead.")
     if to:
@@ -359,6 +392,12 @@ def owner(store, op: str, project: str = "", name: str = "", plan: str = "", val
     if op == "delete":
         delete(store, project)
         return f"project {project} deleted"
+    if op == "archive":
+        archive(store, project)
+        return f"project {project} archived"
+    if op == "unarchive":
+        unarchive(store, project)
+        return f"project {project} is back"
     if op == "move_plan":
         n = move_plan(store, plan, project)
         return f"plan {plan} moved to {project} with {n} records"
@@ -596,7 +635,7 @@ def project_map(store, picked: list[str] | None = None) -> str:
                        key=lambda q: str(q.get("updatedAt") or ""), reverse=True)
         g = st.get(pid) or _blank()
         last = " ".join(str(g["top"][0].get("title") or "").split())[:70] if g.get("top") else ""
-        lines.append(f"- {pid}: {p.get('name') or pid}" + (f" ({PICKED})" if pid in picked else "") + f" | {len(open_)} open plans"
+        lines.append(f"- {pid}: {p.get('name') or pid}" + (f" ({PICKED})" if pid in picked else "") + (" (archived)" if p.get("archivedAt") else "") + f" | {len(open_)} open plans"
                      + (f", newest: {' '.join(str(open_[0].get('title') or '').split())[:60]}" if open_ else "")
                      + f" | {n.get(pid, {}).get('records', 0)} KB records"
                      + (f" | last work {str(g.get('lastAt') or '')[:10]}: {last}" if last else ""))
@@ -737,9 +776,11 @@ def direct_report(store, pid: str, cmds: list[dict] | None = None, inbox: list[d
 
 def direct_all(store) -> str:
     """Every project's direct report in one answer: the projects with a run going now first, then by their latest
-    work, down to the idle ones; under each running plan the call that sends its reporter."""
+    work, down to the idle ones; under each running plan the call that sends its reporter. An archived project is not in it."""
     blocks = []
     for p in all_projects(store):
+        if p.get("archivedAt"):
+            continue
         pid = p["id"]
         cmds = [c for c in store.find("commands", [("@project", "==", pid)], with_id=True) if not c.get("reportBy")]
         inbox = store.find("inbox", [("@project", "==", pid)], with_id=True)

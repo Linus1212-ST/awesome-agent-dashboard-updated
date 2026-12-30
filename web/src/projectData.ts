@@ -14,7 +14,7 @@ export const COST_CAP = 5; // the owner, 2026-12-16: "make 5$ as first cost cap"
 export const CONTEXT_LIMIT = 1_000_000; // tokens (bigjob.py CONTEXT_LIMIT); settings/projects.contextLimit overrides
 
 export type { ProjectSettings };
-export type ProjectOp = "create" | "rename" | "set_default" | "delete" | "move_plan" | "set_cost_cap" | "move_session" | "add_app" | "remove_app";
+export type ProjectOp = "create" | "rename" | "set_default" | "delete" | "move_plan" | "set_cost_cap" | "move_session" | "add_app" | "remove_app" | "archive" | "unarchive";
 
 const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 const send = async (f: Record<string, unknown>) => {
@@ -56,6 +56,9 @@ export const defaultOf = (s: ProjectSettings | null | undefined, projects: reado
   const d = s?.defaultProject;
   return d && projects.some((p) => p.id === d) ? d : projects.some((p) => p.id === KAI) ? KAI : projects[0]?.id ?? KAI;
 };
+
+// the projects new work picks from: an archived one keeps its name, plans and records, and takes no new work
+export const inUse = <T extends Pick<Project, "archivedAt">>(projects: readonly T[]): T[] => projects.filter((p) => !p.archivedAt);
 
 export type PlanRow = { plan: Plan; phase: Phase; records: number };
 export type ProjectGroup = { project: Project; isDefault: boolean; plans: PlanRow[]; records: number };
@@ -101,7 +104,8 @@ export function nameWhy(name: string, projects: readonly Project[], self = ""): 
   const n = name.split(/\s+/).filter(Boolean).join(" ");
   if (!n) return "A project needs a name.";
   if (n.length > 80) return "A project name is at most 80 characters.";
-  if (projects.some((p) => p.id !== self && p.name.toLowerCase() === n.toLowerCase())) return `A project named ${n} exists already.`;
+  const same = projects.find((p) => p.id !== self && p.name.toLowerCase() === n.toLowerCase());
+  if (same) return `A project named ${n} exists already${same.archivedAt ? " (archived)" : ""}.`;
   return "";
 }
 // the cost cap as the bridge takes it (projects.py set_cost_cap); null = not a cap

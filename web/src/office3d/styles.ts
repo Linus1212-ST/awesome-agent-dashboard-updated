@@ -46,6 +46,15 @@ export function wxNow(): Wx { const f = ss(WX_KEY); if (f === "clear" || f === "
 /** what Auto weather knows: the place state, for the menu's Auto button */
 export const skyPlace = () => place;
 let lastT = "", lastW = "";
+/** html[data-ow-light]: the page is in its light theme, where the panels stay cream at night too (office-warm.css) */
+let osDark: MediaQueryList | null = null;
+function tellLight() { const h = document.documentElement, t = h.dataset.theme; h.toggleAttribute("data-ow-light", t === "light" || (t !== "dark" && !osDark?.matches)); }
+/** once for the page's life: the Settings tab and the computer can both change the theme while the Office is open */
+function watchTheme() {
+  if (osDark) return;
+  osDark = window.matchMedia("(prefers-color-scheme: dark)"); osDark.addEventListener("change", tellLight);
+  new MutationObserver(tellLight).observe(document.documentElement, { attributeFilter: ["data-theme"] }); tellLight();
+}
 function tell() { const t = todNow(), w = wxNow(); document.documentElement.dataset.owSky = t + "-" + w;
   if (t !== lastT) { lastT = t; subs.forEach((f) => f(t)); } if (w !== lastW) { lastW = w; wsubs.forEach((f) => f(w)); } msubs.forEach((f) => f()); }
 /** a hand pick: holds until Auto; "auto" goes back to the clock and the real weather */
@@ -78,7 +87,7 @@ function readSky(force = false): Promise<void> {
 let timer = 0, users = 0;
 /** the Office starts the sky while it is open: the clock each minute, the weather each 30 min (only while one is on Auto) */
 export function startSky() {
-  users++;
+  users++; watchTheme();
   if (!timer) { const tick = () => { if (wxMode() === "auto" || todMode() === "auto") void readSky(); tell(); };
     tick(); timer = window.setInterval(tick, 60_000); }
   return () => { users--; if (!users && timer) { clearInterval(timer); timer = 0; } };

@@ -1,7 +1,7 @@
 // s11 (the owner, 2026-12-14): Ctrl + Space opens the search popup; Ctrl + Backspace opens the item popup again,
 // "Outside text boxes"; "Ctrl + Space only".
-import { describe, expect, it } from "vitest";
-import { isItemKey, isSearchKey, isTextBox, markJump, matches, nextAt, pageTop, rank, ranked } from "../web/src/keyNav";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { isItemKey, isSearchKey, isTextBox, markJump, matches, nextAt, pageTop, plainKeyFor, rank, ranked } from "../web/src/keyNav";
 
 const k = (o: Partial<{ key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: unknown }>) =>
   ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, target: null, ...o }) as Parameters<typeof isItemKey>[0];
@@ -138,5 +138,19 @@ describe("a held Ctrl + Up or Down pages on", () => {
   it("stops at the ends", () => {
     expect(pageTop({ top: 8800, last: null, max, h, by: 1, repeat: true })).toBe(max);
     expect(pageTop({ top: 0, last: 0, max, h, by: -1, repeat: true })).toBe(0);
+  });
+});
+
+describe("plainKeyFor", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("takes a plain key for the Office, never one typed or pressed in the work pane beside it", () => {
+    class El { constructor(public tagName: string, public pane: El | null = null, public inside: unknown[] = []) {} closest() { return this.pane; } contains(x: unknown) { return this.inside.includes(x); } }
+    vi.stubGlobal("Element", El);
+    const host = new El("DIV") as unknown as Element, press = (target: unknown, o = {}) => plainKeyFor({ target, ctrlKey: false, metaKey: false, altKey: false, ...o } as KeyboardEvent, host);
+    expect(press(new El("BODY"))).toBe(true);
+    expect(press(new El("BUTTON", new El("MAIN", null, [host])))).toBe(true); // the Office is that pane
+    expect(press(new El("BUTTON", new El("MAIN")))).toBe(false); // the plan you read
+    expect(press(new El("INPUT"))).toBe(false);
+    expect(press(new El("BODY"), { ctrlKey: true })).toBe(false);
   });
 });

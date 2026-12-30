@@ -1,8 +1,18 @@
 // The settings of a run. The owner (2026-12-26): "the run setting need to move to setting page": drawn in the Settings tab,
 // group "Runs" (it was under the lists of the Runs tab). Its own file, so Settings does not pull in the Runs tab code.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
 import { FRESH_OVER, MAIN_ORDER, STUCK_MINUTES, SUB_MAX, SUB_MODELS, SUB_RULE, helperList, setRunMode, setRunPrefs, useRunMode, useRunPrefs, type RunPrefs, type SubAgents } from "./data";
 import { BridgeSettings } from "./runTarget";
+
+/** One setting: its name and why on the left, its controls on the right. */
+export function Row({ what, why, children, ...rest }: { what: string; why: string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className="set-row" {...rest}>
+      <div className="set-what"><b>{what}</b><span className="small muted guide">{why}</span></div>
+      <div className="set-ctl">{children}</div>
+    </div>
+  );
+}
 
 // One switch for every run the dashboard sends: starts, plans, messages and late answers.
 export function ModeSwitch() {
@@ -80,49 +90,43 @@ function SubAgentFields({ prefs }: { prefs: RunPrefs }) {
   return (
     <div className="sub-agents" data-mark="sub-agents">
       <h4 className="sub-agents-head">Sub agents</h4>
-      <div className="sub-agents-row">
-        <span className="label">Cap</span>
-        <button className={on ? "tab on" : "tab"} data-subcap="on" onClick={() => setRunPrefs({ subAgentCap: true })}
-          title="On: the numbers below are held by the hook; the Workflow tool is locked">On</button>
-        <button className={on ? "tab" : "tab on"} data-subcap="off" onClick={() => setRunPrefs({ subAgentCap: false })}
-          title="Off: sub agents are not limited">Off</button>
-      </div>
-      <div className="sub-agents-row" data-submain title="The models a session's main agent may run on; on another model its sub agent calls are refused">
-        <span className="label">Main agent</span>
-        <span>runs on</span>
+      <p className="small" data-subline>{subAgentLine(on, s)}</p>
+      <Row what="Cap" why="On: the hook holds the numbers below and locks the Workflow tool">
+        <span className="seg" role="group" aria-label="Sub agent cap">
+          <button data-subcap="on" aria-pressed={on} onClick={() => setRunPrefs({ subAgentCap: true })}>On</button>
+          <button data-subcap="off" aria-pressed={!on} onClick={() => setRunPrefs({ subAgentCap: false })}>Off</button>
+        </span>
+      </Row>
+      <Row what="Main agent" why="The models it may run on; on another model its sub agent calls are refused" data-submain>
         {MAIN_ORDER.map((m) => (
-          <button key={m} className={s.main.includes(m) ? "tab on" : "tab"} data-main={m} aria-pressed={s.main.includes(m)}
+          <button key={m} className={s.main.includes(m) ? "chip on" : "chip"} data-main={m} aria-pressed={s.main.includes(m)}
             disabled={s.main.length === 1 && s.main[0] === m} onClick={() => flip(m)}>{nameOf(m)}</button>
         ))}
-      </div>
+      </Row>
       {KINDS.map(([kind, name, tip]) => (
-        <div className="sub-agents-row" key={kind} data-subkind={kind} title={tip}>
-          <span className="label">{name}</span>
-          <span>at most</span>
+        <Row what={name} why={tip} key={kind} data-subkind={kind}>
+          <span>At most</span>
           <select value={s[kind].max} aria-label={`${name}: how many sub agents`} onChange={(e) => save(kind, { max: Number(e.target.value) })}>
             {Array.from({ length: SUB_MAX + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
           </select>
-          <span>sub agents on</span>
+          <span>on</span>
           <select value={s[kind].model} aria-label={`${name}: which model`} onChange={(e) => save(kind, { model: e.target.value })}>
             {SUB_MODELS.map(([m, n]) => <option key={m} value={m}>{n}</option>)}
           </select>
-        </div>
+        </Row>
       ))}
-      <div className="sub-agents-row" data-subhelpers title="Agent types that only get data (search files, read a web page): they may run on any model and take a hand-work place">
-        <span className="label">Get-data helpers</span>
+      {same && <p className="warn-text small">Both kinds use {nameOf(s.hand.model)}: every sub agent counts as hand work, the thinking number is not used.</p>}
+      <Row what="Get-data helpers" why="Agent types that only get data: they may run on any model and take a hand-work place" data-subhelpers>
         <input type="text" value={text} aria-label="get-data helper agent types" spellCheck={false} placeholder="none"
           onChange={(e) => setText(e.target.value)} onBlur={keep}
           onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-      </div>
-      {typed.bad.length > 0 && <span className="warn-text small" data-subbad>Not a type name, left out: {typed.bad.join(", ")}</span>}
+      </Row>
+      {typed.bad.length > 0 && <p className="warn-text small" data-subbad>Not a type name, left out: {typed.bad.join(", ")}</p>}
       {changed && (
-        <div className="sub-agents-row">
-          <button className="link" data-subrule onClick={() => setRunPrefs({ subAgents: SUB_RULE })}>Back to the rule: Fable or Opus, 3 on Opus, 1 on Fable, Explore and web-fetch</button>
-        </div>
+        <Row what="Changed" why="The rule: Fable or Opus, 3 on Opus, 1 on Fable, Explore and web-fetch">
+          <button className="chip" data-subrule onClick={() => setRunPrefs({ subAgents: SUB_RULE })}>Back to the rule</button>
+        </Row>
       )}
-      <span className="muted small" data-subline>{subAgentLine(on, s)}</span>
-      {same && <span className="warn-text small">Both kinds use {nameOf(s.hand.model)}: every sub agent counts as hand work, the thinking number is not used.</span>}
-      <span className="muted small guide">The main agent thinks first; on another model its sub agent calls are refused. A get-data helper{s.helpers.length ? ` (${s.helpers.join(", ")})` : " (none set)"} may run on any model and takes a hand-work place. The Workflow tool is locked while the cap is on.</span>
     </div>
   );
 }

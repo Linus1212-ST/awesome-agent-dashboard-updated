@@ -11,12 +11,12 @@ import { isOpen, type Tower } from "./office3d/model";
 import type { GData, GPlan, Galaxy } from "./office3d/galaxy";
 import type { FreeSess } from "./office3d/freeWalk";
 import { isStaleChunk, reloadForNewDeploy } from "./reload";
+import { ago } from "./fmt";
 import "./office-galaxy.css";
 
 const DAYS = 7; // moons and sparks count the last 7 days: one read of about 1 MB every 5 minutes, not the 4 MB of all time
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
 const mins = (iso?: string | null) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 60000)) : 1e6; };
-const agoText = (m: number) => (m < 60 ? `${m} min ago` : m < 2880 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} days ago`);
 const firstLine = (r: Run) => (r.headline?.now || r.ownerText || r.prompt || r.action || "").split("\n")[0].slice(0, 70);
 
 /** Build the galaxy's data from the Office's own: towers (projects and their plans), the runs, what waits for you. */
@@ -34,7 +34,7 @@ export function galaxyData(towers: Tower[], runs: Run[], live: Run[], inbox: Inb
       const agents = [...ag.entries()].map(([sid, a]) => ({ t: firstLine(a.last) || sid.slice(0, 8), runs: a.runs, live: liveSid.has(sid), m: mins(a.last.startedAt ?? a.last.createdAt) })).sort((a, b) => a.m - b.m);
       if (p.sessionId && !ag.has(p.sessionId) && liveSid.has(p.sessionId)) agents.unshift({ t: "the plan's own session", runs: 0, live: true, m: 0 });
       const sids = new Set([...ag.keys(), p.sessionId]);
-      const held = open.filter((x) => x.planId === p.id || (!x.planId && x.sessionId && sids.has(x.sessionId))).map((x) => ({ t: x.title, ago: agoText(mins(x.createdAt)) }));
+      const held = open.filter((x) => x.planId === p.id || (!x.planId && x.sessionId && sids.has(x.sessionId))).map((x) => ({ t: x.title, ago: ago(x.createdAt) }));
       const state = p.status === "done" ? "done" : p.status === "closed" && (p.phase ?? "explore") !== "done" ? "closed" : p.phase ?? "explore";
       plans.push({ id: p.id, t: p.title, proj: t.name, projId: t.id, state, open: p.status === "open", v: String(p.current ?? 1), m: mins(p.updatedAt ?? p.createdAt), n: byAge.indexOf(p) + 1,
         agents: agents.slice(0, 40), nAgents: agents.length, runs: R.length, r1h: R.filter((r) => mins(r.createdAt) < 60).length, r24: R.filter((r) => mins(r.createdAt) < 1440).length,

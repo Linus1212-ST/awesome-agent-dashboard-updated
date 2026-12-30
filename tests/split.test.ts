@@ -1,7 +1,8 @@
 // s7 Split and Present (the owner, 2026-12-14: "I need the personal or agent has a side by side two screens view mode,
 // one is the office view, one is the working view to do demo and presentation first"; pick dec:741: "Split 50/50 +
 // Present mode"): the mode steps and the tab the work pane shows.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { closeLast, openPopups } from "../web/src/Popup";
 import { escapeMode, keptMode, readMode, splitClass, togglePresent, toggleSplit, workTab } from "../web/src/Split";
 
 describe("split mode", () => {
@@ -50,6 +51,28 @@ describe("office fullscreen", () => {
   });
   it("the Split chip turns Full off too", () => {
     expect(toggleSplit("full")).toBe("off");
+  });
+});
+
+// one step out at a time (the owner, 2026-12-29: Escape closes the panel in the Office, the next one leaves the Office)
+describe("what Escape closes before the Office", () => {
+  afterEach(() => { vi.unstubAllGlobals(); openPopups.length = 0; });
+  const page = (dialog: { close: () => void } | null) => vi.stubGlobal("document", { querySelector: () => dialog });
+  const popup = (name: string, inside: string, closed: string[]) => openPopups.push({ box: { current: { closest: (s: string) => (s === inside ? {} : null) } as unknown as HTMLElement }, panel: true, close: () => closed.push(name) });
+  it("the last opened panel of the Office, and nothing outside it", () => {
+    const closed: string[] = []; page(null);
+    expect(closeLast()).toBe(false);
+    popup("run", ".split-office", closed); popup("window", ".split-office", closed); popup("page menu", "main", closed);
+    expect(closeLast()).toBe(true);
+    expect(closed).toEqual(["window"]);
+  });
+  it("the Start form before the panel under it, and its open list before the form", () => {
+    const closed: string[] = []; page({ close: () => closed.push("form") });
+    popup("panel", ".split-office", closed);
+    expect(closeLast()).toBe(true);
+    popup("list", "dialog[open]", closed);
+    closeLast();
+    expect(closed).toEqual(["form", "list"]);
   });
 });
 

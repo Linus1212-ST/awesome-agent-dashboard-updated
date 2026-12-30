@@ -1,7 +1,7 @@
 /* The Office galaxy theme (office3d/galaxy.ts), the look of the approved preview mission-control-v6.html */
 .gx-wrap { min-height: 0; }
 .gx { --cyan: #6fe7ff; --dim: #93aecb; --hold: #ffcf4a; --glass: rgba(6, 14, 32, 0.66); --edge: rgba(111, 231, 255, 0.38);
-  position: relative; flex: 1 1 0; min-height: 420px; overflow: clip; border-radius: 14px; background: #000; color: #e8f4ff;
+  position: relative; flex: 1 1 0; min-height: 300px; overflow: clip; border-radius: 14px; background: #000; color: #e8f4ff;
   font-family: Bahnschrift, "DIN Alternate", Tahoma, sans-serif; font-size: 16px; }
 .gx-wait { color: var(--dim); padding: 1rem; }
 .gx .gx-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -18,7 +18,7 @@
 .gx-tag .tt { display: block; font-size: 15px; }
 .gx-tag.s .tt { display: none; } .gx-tag.off { display: none; }
 .gx-tag:hover, .gx-tag.hl, .gx-tag:focus-visible { background: rgba(10, 32, 64, 0.96); outline: 1px solid var(--cyan); z-index: 3; }
-.gx .al { color: #1a1300; background: var(--hold); padding: 0 5px; font-weight: 700; letter-spacing: 0.04em; animation: gx-bl 1.2s infinite; }
+.gx .al { display: inline-block; white-space: nowrap; color: #1a1300; background: var(--hold); padding: 0 5px; font-weight: 700; letter-spacing: 0.04em; animation: gx-bl 1.2s infinite; }
 .gx .lv { color: #6dffa6; }
 @keyframes gx-bl { 50% { opacity: 0.4; } }
 .gx-readout { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); max-width: min(900px, calc(100% - 560px)); z-index: 6; background: rgba(4, 14, 34, 0.92);
@@ -65,13 +65,21 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx-card .pl { display: block; width: 100%; text-align: left; margin: 4px 0; border-left: 3px solid var(--pc); }
 .gx-chips { display: none; }
 .gx[data-wide="false"] .gx-hint, .gx[data-wide="false"] .gx-readout { display: none; }
-.gx[data-wide="false"] .gx-chips { display: flex; position: absolute; left: 0; right: 0; bottom: 84px; z-index: 6; overflow-x: auto; gap: 8px; padding: 6px 10px; scroll-snap-type: x mandatory; }
+.gx[data-wide="false"] .gx-chips { display: flex; position: absolute; left: 0; right: 0; bottom: calc(14px + var(--gx-ctl-h, 60px)); z-index: 6; overflow-x: auto; gap: 8px; padding: 6px 10px; scroll-snap-type: x mandatory; }
 .gx[data-wide="false"] .gx-chips button { flex: none; width: 200px; text-align: left; scroll-snap-align: start; background: rgba(6, 14, 32, 0.88); border: 1px solid rgba(111, 231, 255, 0.2);
   border-left: 3px solid var(--pc); color: #e8f4ff; font-size: 14px; line-height: 1.3; padding: 6px 8px; border-radius: 0; }
+/* room for every card (a tablet, a Split Office on a laptop): rows, no sideways swipe; many plans scroll in the box */
+@container office (min-width: 700px) and (min-height: 480px) { .gx[data-wide="false"] .gx-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); overflow: hidden auto; max-height: 190px; } .gx[data-wide="false"] .gx-chips button { width: auto; } }
 .gx[data-wide="false"] .gx-ctl { left: 6px; right: 6px; transform: none; width: auto; }
 .gx[data-wide="false"] .gx-ctl button { font-size: 13px; padding: 4px 8px; }
-.gx[data-wide="false"] .gx-card { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 40px); max-height: calc(100% - 200px - var(--gx-top, 0px)); }
-.gx[data-wide="false"] .gx-hud { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 40px); bottom: 150px; }
+/* what you open lies over the dock at the top (30), and starts under the corner buttons */
+.gx[data-wide="false"] :is(.gx-card, .gx-hud), .gx-menu:has(.ow-cm-p) { z-index: 31; }
+.gx[data-wide="false"] .gx-card { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 52px); max-height: calc(100% - 200px - var(--gx-top, 0px)); }
+.gx[data-wide="false"] .gx-hud { left: 8px; right: 8px; width: auto; top: calc(var(--gx-top, 0px) + 52px); bottom: 52px; overflow: hidden auto; }
+/* a sheet: the three panels scroll as one when they do not fit, and nothing shows through them */
+.gx[data-wide="false"] .gx-hud { gap: 0; background: rgba(4, 12, 30, 0.985); } .gx[data-wide="false"] .gx-pan { background: none; backdrop-filter: none; } .gx[data-wide="false"] .gx-pan[open] { flex: 0 0 auto; max-height: 240px; } .gx[data-wide="false"] .gx-grow[open] { flex: 1 0 200px; max-height: none; }
+@container office (max-width: 699px) and (min-height: 481px) { .gx[data-wide="false"] .gx-hud { bottom: 130px; } } /* the view buttons take up to three lines there */
+@container office (max-height: 480px) { .gx[data-wide="false"] .gx-card { max-height: calc(100% - 104px - var(--gx-top, 0px)); } }
 .gx[data-wide="false"] .gx-hud.gx-r { display: none; }
 .gx[data-wide="false"] .gx-where { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .gx .al { animation: none; } }
@@ -89,7 +97,11 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx[data-touch="true"] .gx-stick { display: block; }
 .gx[data-touch="true"][data-wide="false"][data-nav="open"] .gx-stick { display: none; }
 .gx-stick[data-s="l"] { left: 14px; } .gx-stick[data-s="r"] { right: 14px; }
-.gx[data-wide="false"] .gx-stick { bottom: 176px; } .gx[data-wide="false"] .gx-stick[data-s="l"] { left: 8px; } .gx[data-wide="false"] .gx-stick[data-s="r"] { right: 8px; }
+.gx[data-wide="false"] .gx-stick { bottom: calc(24px + var(--gx-ctl-h, 60px) + var(--gx-chips-h, 60px)); } .gx[data-wide="false"] .gx-stick[data-s="l"] { left: 8px; } .gx[data-wide="false"] .gx-stick[data-s="r"] { right: 8px; }
+@container office (max-height: 520px) or ((max-height: 592px) and (max-width: 559px)) { .gx[data-wide="false"] .gx-stick[data-s="l"] { left: 48px; } .gx[data-wide="false"] .gx-ctl { right: 112px; } } /* a phone on its side: clear of the NAV tab and of the HUD button */
+@container office ((max-height: 492px) and (max-width: 559px)) or ((max-height: 592px) and (max-width: 340px)) { .gx[data-wide="false"][data-touch] .gx-stick { display: none; } } /* no room for them: tap a system to fly there */
+/* Present on a phone: the view buttons in one swiped row, no phase cards (Fullscreen has them), so the galaxy itself shows */
+@container office (max-height: 420px) and (max-width: 559px) { .gx[data-wide="false"] .gx-chips { display: none; } .gx[data-wide="false"] .gx-ctl { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; } .gx[data-wide="false"] .gx-ctl button { flex: none; } }
 .gx-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(111, 231, 255, 0.35); border: 1px solid var(--cyan); pointer-events: none; }
 .gx-stick span { position: absolute; left: 0; right: 0; top: -22px; text-align: center; white-space: nowrap; font-size: 13px; color: #cfe6ff; letter-spacing: 0.06em; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
 /* the panel and its tab slide together; closed, only the tab shows at the edge */
@@ -138,11 +150,11 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx-wrap { position: relative; }
 .gx-menu { position: absolute; left: 16px; top: 10px; z-index: 9; }
 .gx .gx-where { left: 66px; }
-.gx-menu .ow-cm-b { width: 40px; height: 36px; padding: 0; font: 600 20px Bahnschrift, Tahoma, sans-serif; color: #e8f4ff; background: rgba(6, 14, 32, 0.8); border: 1px solid rgba(111, 231, 255, 0.45);
+.gx-menu .ow-cm-b { display: block; width: 40px; height: 36px; padding: 0; font: 600 20px Bahnschrift, Tahoma, sans-serif; color: #e8f4ff; background: rgba(6, 14, 32, 0.8); border: 1px solid rgba(111, 231, 255, 0.45);
   border-radius: 0; cursor: pointer; position: relative; }
 .gx-menu .ow-cm-b:hover, .gx-menu .ow-cm-b:focus-visible, .gx-menu .ow-cm-b[aria-expanded="true"] { border-color: #6fe7ff; background: #0f3a55; outline: none; }
 .gx-menu .ow-cm-b i { position: absolute; right: -7px; top: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: #ffcf4a; color: #1a1300; font: 700 12px/18px Tahoma, sans-serif; font-style: normal; }
-.gx-menu .ow-cm-p { position: absolute; left: 0; top: 44px; width: 280px; padding: 6px 12px; background: rgba(4, 12, 30, 0.95); border: 1px solid rgba(111, 231, 255, 0.45); color: #e8f4ff;
+.gx-menu .ow-cm-p { position: absolute; left: 0; top: 44px; width: 280px; padding: 6px 12px; background: rgba(4, 12, 30, 0.985); border: 1px solid rgba(111, 231, 255, 0.45); color: #e8f4ff;
   font: 15px/1.9 Bahnschrift, Tahoma, sans-serif; box-shadow: 0 0 30px rgba(111, 231, 255, 0.18); }
 .gx-menu .ow-cm-r { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid rgba(111, 231, 255, 0.14); }
 .gx-menu .ow-cm-r:first-child { border-top: 0; }
@@ -151,14 +163,12 @@ details.gx-pan:not([open]) { flex: none; } .gx-grow { flex: 1; }
 .gx-menu .ow-cm-p button[aria-pressed="true"] { background: #0f3a55; border-color: #6fe7ff; }
 .gx-menu .ow-cm-p button:focus-visible { outline: 2px solid #6fe7ff; }
 .gx-menu .ow-cm-hold { background: #ffcf4a; color: #1a1300; font-weight: 700; padding: 1px 7px; letter-spacing: 0.04em; }
-.gx-menu .ow-panel { position: absolute; left: 0; top: 44px; width: min(640px, calc(100vw - 40px)); max-height: 70vh; overflow: auto; z-index: 10; }
-.gx[data-wide="false"] .gx-where { font-size: 15px; top: 18px; }
-/* narrow: the read-out sits under the title line; in fullscreen the title wraps before the Leave chip */
+.gx[data-wide="false"] .gx-where { font-size: 15px; line-height: 1.3; top: 18px; right: var(--acts, 60px); } /* clear of the Fullscreen button */
+/* narrow: the read-out sits under the title line */
 .gx[data-wide="false"] .gx-mvhud { top: 52px; left: 16px; }
-.app.split.full .gx[data-wide="false"] .gx-where { right: 196px; line-height: 1.3; }
-.app.split.full .gx[data-wide="false"] .gx-mvhud { top: 72px; }
-/* narrow fullscreen: the title wraps to two lines, so the menu opens under it */
-.app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-cm-p, .app.split.full .gx-wrap:has(.gx[data-wide="false"]) .gx-menu .ow-panel { top: 66px; }
+.gx[data-wide="false"] .gx-where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container office (max-width: 559px) { .gx-mvhud .w { display: none; } }   /* one line: +/- says above or below */
+@container office (max-width: 340px) { .gx-mvhud .s { display: none; } .gx[data-wide="false"] .gx-navw { top: var(--gx-dock); } } /* the dock takes the whole width there, the NAV tab stands under it */
 
 /* The list filter in the tag manager (ListFilter.tsx, drawn into .gx-filter; the owner, 2026-12-28): in the galaxy's own
    look (square, glass, cyan; a pick in the hold yellow), in one column, at the panel's text sizes (13 px and up). */
