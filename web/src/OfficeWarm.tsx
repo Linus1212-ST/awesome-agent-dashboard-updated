@@ -14,7 +14,7 @@ import { freeFields } from "./filterFields";
 import { closeLast, Popup } from "./Popup";
 import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
-  usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, type InboxItem, type Plan, type PlanStep, type Run, type RunWith, useProjectSettings } from "./data";
+  usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, useAgentsAtWork, withAtWork, type InboxItem, type Plan, type PlanStep, type Run, type RunWith, useProjectSettings } from "./data";
 import { RunWithPicker } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { plainKeyFor } from "./keyNav";
@@ -39,6 +39,15 @@ import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, PanelHead, RUN_AT_WORK, RUN_HELD, Row, RunStrip, runTime, useDraft, type Panel } from "./OfficeOrch";
 import { ProjectReport } from "./ProjectReport";
 import { officeBack, type OfficeWhere } from "./officeNav";
+import { OfficeNavProvider, useOfficeNav, type OfficeNav, type Pane } from "./OfficePane";
+import { ItemPane } from "./OfficeItem";
+import { RunPane, SessionPane, SessionSearch } from "./OfficeSession";
+import { PlanPane } from "./OfficePlan";
+import { ProjectsPane } from "./OfficeProjects";
+import { RecordsPane } from "./OfficeRecords";
+import { CostPane, useCostLine } from "./OfficeCost";
+import { BridgeChip, BridgePane } from "./OfficeBridge";
+import type { Bridges } from "./Health";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -164,6 +173,7 @@ export function OfficeMenu({ items, stats, theme, onTheme, sky = true, onWaits }
   const wxWord = (x: Wx) => (x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow");
   const box = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const n = items.length;
+  const nav = useOfficeNav(), cost = useCostLine();
   return (
     <div className="ow-cm" ref={box} data-waits={n}>
       <button ref={menuBtn} className="ow-cm-b" aria-expanded={open} aria-haspopup="true" aria-label={n ? `Office menu, ${n} waiting for you` : "Office menu"} title="Theme, counts and what waits for you"
@@ -188,6 +198,13 @@ export function OfficeMenu({ items, stats, theme, onTheme, sky = true, onWaits }
           {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
           <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">{n}</span> waiting for you</span><button onClick={() => { setOpen(false); onWaits(); }}>Answer</button></>
             : <span className="muted">Nothing waits</span>}</div>
+          {/* the frontoffice panes the backoffice tabs had (the owner, 2026-12-30: G11 to G14 "A. Build in the Office") */}
+          {nav && <>
+            <div className="ow-cm-r"><span>Projects</span><button data-menu="projects" onClick={() => { setOpen(false); nav.open({ kind: "projects" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Records</span><button data-menu="records" onClick={() => { setOpen(false); nav.open({ kind: "records" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Cost{cost ? <> · <b>{cost}</b></> : null}</span><button data-menu="cost" onClick={() => { setOpen(false); nav.open({ kind: "cost" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Bridges</span><button data-menu="bridge" onClick={() => { setOpen(false); nav.open({ kind: "bridge" }); }}>Open</button></div>
+          </>}
         </Popup>
       )}
     </div>
@@ -208,11 +225,43 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
 }
 
 
-export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }: { plans: Plan[]; onStart?: OfficeStart; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
+export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: outSession, full = false, bridges, onStart }: { plans: Plan[]; onStart?: OfficeStart; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; full?: boolean; bridges?: Bridges }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns(), settings = useProjectSettings();
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
   const went = useRef(false); // you moved since the page opened
   const goNow = (x: Where) => { went.current = true; setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
+  // the frontoffice panes (OfficePane.tsx; the owner, 2026-12-30: G1 to G14 "A. Build in the Office", "B. Office-made
+  // controls per gap"): one pane at a time, Back walks the panes opened before it. In Office fullscreen every Open in the
+  // Office opens its pane here (G1: the work tabs are hidden there); beside the work side (Split, Present, the Office tab
+  // with a work tab) Open in Inbox and Open session still go to the backoffice tab, which is on screen.
+  const [panes, setPanes] = useState<Pane[]>([]);
+  const pane = panes.at(-1);
+  const openPane = (p: Pane) => { setPanel(null); setWaitsOpen(false); setPanes((s) => [...s.filter((x) => JSON.stringify(x) !== JSON.stringify(p)), p].slice(-8)); };
+  const nav: OfficeNav = {
+    open: openPane,
+    openItem: (id) => openPane({ kind: "item", id }),
+    openSession: (id) => openPane({ kind: "session", id }),
+    openRun: (id) => openPane({ kind: "run", id }),
+    openPlan: (id, tab) => openPane({ kind: "plan", id, tab }),
+    toFloor: (project, plan) => { setPanes([]); go({ at: "floor", project, plan, view: "office" }); },
+    toHouse: (project) => { setPanes([]); go({ at: "building", project }); },
+  };
+  const onOpenItem = full || !outItem ? nav.openItem : outItem;
+  const onOpenSession = full || !outSession ? nav.openSession : outSession;
+  const paneOf = (p: Pane) => {
+    const close = () => setPanes([]), back = panes.length > 1 ? () => setPanes((s) => s.slice(0, -1)) : undefined;
+    const k = JSON.stringify(p);
+    switch (p.kind) {
+      case "item": return <ItemPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "session": return <SessionPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "run": return <RunPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "plan": return <PlanPane key={k} id={p.id} tab={p.tab} onClose={close} onBack={back} />;
+      case "projects": return <ProjectsPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "records": return <RecordsPane key={k} q={p.q} onClose={close} onBack={back} />;
+      case "cost": return <CostPane key={k} onClose={close} onBack={back} />;
+      case "bridge": return bridges ? <BridgePane key={k} onClose={close} onBack={back} b={bridges} /> : null;
+    }
+  };
   const plans = all ?? [];
   const [theme, setThemeNow] = useState<"town" | "galaxy">(() => { try { return localStorage.getItem(THEME) === "galaxy" ? "galaxy" : "town"; } catch { return "town"; } });
   const setTheme = (t: "town" | "galaxy") => { setThemeNow(t); try { localStorage.setItem(THEME, t); } catch { /* no storage */ } };
@@ -351,7 +400,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   const xp = useMemo(() => (results && steps && checks ? xpOfPlans(plans, steps, checks, results, now) : null), [plans, steps, checks, results, now]);
   // the orchestration parts (OfficeOrch.tsx) and the HUD switch (the owner, 2026-12-20: "has a button to hide the HUD"; H)
   const [panel, setPanel] = useState<Panel>(null), [waitsOpen, setWaitsOpen] = useState<boolean | string[]>(false); // true: all that waits; a list: these plans only (≡ in a house or on a floor)
-  const showWaits = (of: true | string[]) => { setPanel(null); setWaitsOpen(of); };
+  const showWaits = (of: true | string[]) => { setPanel(null); setPanes([]); setWaitsOpen(of); };
   const [hud, setHudNow] = useState(() => { try { return localStorage.getItem("aad.office.hud") !== "off"; } catch { return true; } });
   const setHud = (on: boolean) => { setHudNow(on); try { localStorage.setItem("aad.office.hud", on ? "on" : "off"); } catch { /* no storage */ } };
   useEffect(() => {
@@ -368,6 +417,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   outRef.current = (e) => {
     const up = officeBack(w);
     if (closeLast()) { /* the top popup over the Office is closed */ }
+    else if (pane) setPanes([]);
     else if (panel || waitsOpen) { setPanel(null); setWaitsOpen(false); }
     else if (up) go(up);
     else return;
@@ -388,7 +438,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   const sessionNames = useMemo(() => new Map((sessions ?? []).map((x) => [x.id, x.title])), [sessions]);
   const liveRuns = useMemo(() => (live ?? []).filter((r) => r.action !== "stop" && r.action !== "job_stop"), [live]);
   // live = at work now; paused and waiting runs go to their own "held" list (the owner, 2026-12-20)
-  const workRuns = useMemo(() => liveRuns.filter((r) => RUN_AT_WORK.has(r.status)), [liveRuns]);
+  // a run whose turn ended while its agents still work counts as live, "agents at work (n)" (the owner's pick, 2026-12-30: "A. All 3 fixes")
+  const atWork = useAgentsAtWork();
+  const workRuns = useMemo(() => withAtWork(liveRuns.filter((r) => RUN_AT_WORK.has(r.status)), atWork.filter((r) => !liveRuns.some((x) => x.id === r.id))), [liveRuns, atWork]);
   const heldRuns = useMemo(() => liveRuns.filter((r) => RUN_HELD.has(r.status)), [liveRuns]);
   // a free session at work (heartbeat under 3 min) counts as live once; one the dashboard started already has its run row
   const freeLive = useMemo(() => free.filter((f) => f.live && !workRuns.some((r) => r.sessionId === f.id)).map((f) => ({ id: f.id, t: f.t })), [free, workRuns]);
@@ -402,8 +454,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   // the orchestration parts, the same in the town and the galaxy (the owner, 2026-12-20: "yes the dock in galaxy theme")
   const orch = (tower?: Tower) => (
     <>
-      <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
-        waitsOpen={!!waitsOpen} onStart={onStart && !projects.find((p) => p.id === tower?.id)?.archivedAt ? ((plan) => onStart(plan ? "plan" : "session", tower?.id ?? "", folderOf(tower))) : undefined} onWaits={() => { setPanel(null); setWaitsOpen(!waitsOpen); }} />
+      <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); setPanes([]); }}
+        waitsOpen={!!waitsOpen} onStart={onStart && !projects.find((p) => p.id === tower?.id)?.archivedAt ? ((plan) => { setPanes([]); onStart(plan ? "plan" : "session", tower?.id ?? "", folderOf(tower)); }) : undefined}
+        onWaits={() => { setPanel(null); setPanes([]); setWaitsOpen(!waitsOpen); }} />
+      {pane && paneOf(pane)}
+      <BridgeChip b={bridges} onOpen={() => nav.open({ kind: "bridge" })} />
       {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={workRuns} free={freeLive} held={heldRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers}
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "ask" && w.at === "ship" && <AskSheet items={results ?? []} onClose={() => setPanel(null)} onOpenItem={onOpenItem} onOpenSession={onOpenSession} />}
@@ -416,14 +471,14 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
     </>
   );
   if (w.at === "town" && theme === "galaxy") {
-    return zoom(
+    return <OfficeNavProvider value={nav}>{zoom(
       <div className="ow" data-office="town" data-theme="galaxy" data-hud={hud ? "on" : "off"}>
         <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
           menu={<OfficeMenu onWaits={() => showWaits(true)} items={open} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
         {orch()}
       </div>
-    );
+    )}</OfficeNavProvider>;
   }
   // town, building and floor are one live 3D town (the owner, 2026-12-18): the camera flies between them; the building's
   // approved front stands over the street ("B. Approved front, live town behind"), the floor is the house cut open
@@ -439,13 +494,14 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
   const pxp = tower ? sumXp(tower.plans) : 0;
   return (
-    <div ref={wrapRef} className="ow-zoomwrap ow-world" data-zoom="none" data-hud={hud ? "on" : "off"} style={fitH ? { height: fitH } : undefined}>
+    <OfficeNavProvider value={nav}>
+    <div ref={wrapRef} className="ow-zoomwrap ow-world" data-zoom="none" data-pane={pane ? "on" : "off"} data-hud={hud ? "on" : "off"} style={fitH ? { height: fitH } : undefined}>
       <div className="ow" data-office={w.at} data-project={tower?.id} data-plan={plan?.id}>
         {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
             corner reduce work, and fullscreen town view like galaxy theme"); the level, the theme and what waits sit in the ≡ menu */}
-        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession}
-          onAsk={() => { setWaitsOpen(false); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
-          onReport={(id) => { setWaitsOpen(false); setPanel(panel?.kind === "report" && panel.project === id ? null : { kind: "report", project: id }); }}
+        <Town towers={towers} level={lv} link={link} onPick={(id) => go({ at: "building", project: id })} onShip={() => go({ at: "ship" })} onUx={() => go({ at: "ux" })} onUxAsk={() => { setWaitsOpen(false); setPanes([]); setPanel(panel?.kind === "uxask" ? null : { kind: "uxask" }); }} free={free} onOpenSession={onOpenSession} direct={full}
+          onAsk={() => { setWaitsOpen(false); setPanes([]); setPanel(panel?.kind === "ask" ? null : { kind: "ask" }); }}
+          onReport={(id) => { setWaitsOpen(false); setPanes([]); setPanel(panel?.kind === "report" && panel.project === id ? null : { kind: "report", project: id }); }}
           menu={<OfficeMenu onWaits={() => showWaits(true)} items={open} theme="town" onTheme={setTheme}
             stats={xp ? [["Level", `${level(total)} · ${total} XP · streak ${streak(daysOf(plans), now)} d`,
               `Company level ${level(total)}, next level at ${level(total) * XP_LEVEL} XP. Team of the week: ${best && (xp[best.id]?.week ?? 0) > 0 ? `${best.title} (+${xp[best.id].week} XP)` : "no approved work this week"}`]] : [["Level", "reading"]]} />} />
@@ -455,6 +511,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
             <div className="ow-head ow-head-c">
               <OfficeMenu onWaits={() => showWaits(tower.plans.map((p) => p.id))} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
+              {/* G11: this house's project (rename, default, apps, its plans and sessions) */}
+              <button className="ow-cm-t" data-act="project" title={"The project " + tower.name + ": rename, default, apps, move"} onClick={() => nav.open({ kind: "projects", id: tower.id })}>Project</button>
               <button className="ow-cm-t" title={"Back to the town from " + tower.name + " (Esc)"} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
@@ -487,10 +545,11 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
       {w.at === "floor" && plan && w.view === "office" && <RunStrip key={"s:" + plan.id} plan={plan} />}
       {orch(tower)}
     </div>
+    </OfficeNavProvider>
   );
 }
 
-function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession }: { towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
+function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, level: lv = { kind: "town", id: "" }, link, free = [], onOpenSession, direct = false }: { direct?: boolean; towers: Tower[]; onPick: (id: string, door?: DOMRect) => void; onShip?: () => void; onUx?: () => void; onUxAsk?: () => void; onAsk?: () => void; onReport?: (id: string) => void;
   menu?: React.ReactNode; level?: Level; link?: React.MutableRefObject<WorldLink>; free?: FreeSess[]; onOpenSession?: (id: string) => void }) {
   const lvRef = useRef(lv); lvRef.current = lv;
   const atTown = lv.kind === "town";
@@ -641,7 +700,7 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
       })}
       {free.filter((x) => x.live).map((x) => (
         <button key={x.id} ref={(e) => { freeTags.current[x.id] = e; }} className="ow-label ow-tower-tag ow-free-tag" data-free={x.id} style={{ visibility: "hidden" }}
-          onClick={(e) => { e.stopPropagation(); setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
+          onClick={(e) => { e.stopPropagation(); if (direct && onOpenSession) onOpenSession(x.id); else setFreeCard({ kind: "walker", id: x.id }); }} title={x.t}>
           <i className="ow-free-dot" /><span>{keyWords(x.t)}</span>
         </button>
       ))}
@@ -698,6 +757,8 @@ export function FreeCard({ card, free, onOpenSession, onClose }: { card: { kind:
     <Popup key="hall" className="oo-panel oo-now" label="Free work hall" focus="box" onClose={onClose} data-card="hall">
       <PanelHead title="Free work hall" n={n} onClose={onClose} />
       <em className="guide">Sessions with no plan that ended in the last 24 hours, newest first</em>
+      {/* G6 (the owner, 2026-12-30: "A. Build in the Office"): the Sessions tab's search over every session of every box, not only the last 24 h; a hit opens its session */}
+      {onOpenSession && <SessionSearch onOpen={(id) => { onOpenSession(id); onClose(); }} />}
       {n > 0 && <div className="oo-find"><input className="ow-free-q" type="search" placeholder="Search the ended sessions" value={q} onChange={(e) => setQ(typedInto(lf, fields, all)(e.target.value))} aria-label="Search the ended sessions" />
         <ListFilter f={lf} fields={fields} rows={all} what="ended sessions" q={q} onQ={setQ} text={freeText} /></div>}
       <div className="oo-scroll">{ended.map(row)}{ended.length === 0 && <p className="oo-none">{n ? "No match." : "None ended in the last 24 hours."}</p>}</div>
@@ -722,6 +783,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, onWaits, link }: { plan: Plan
   const sw = (v: "list" | "office") => go({ ...w, view: v });
   const row = roles.find((r) => r.role === role)!;
   // in the live town the robots walk the house's own floor; tags open the role's runs
+  const nav = useOfficeNav();
   const botData = roles.map((r) => ({ role: r.role, now: r.now, failed: r.failed, runs: r.runs.length, wait: r.wait }));
   useEffect(() => { link?.current.setBots?.({ roles: botData, onRole: (r) => { setRole(r); sw("list"); } }); }, [JSON.stringify(botData), link]);
   useEffect(() => () => link?.current.setBots?.(null), [link]);
@@ -732,6 +794,8 @@ function Floor({ plan, w, go, xp, now, onOpenItem, onWaits, link }: { plan: Plan
       <div className="ow-head ow-head-c">
         <OfficeMenu onWaits={onWaits} items={waits} stats={game} />
         <button className="ow-cm-t" title={"Back to the building from " + plan.title + " (Esc)"} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
+        {/* G8 to G10: the plan's own pane (phase, status, rename, steps, board, files, harness, ledger, messages, versions) */}
+        {nav && <button className="ow-cm-t" data-act="plan" title={"The plan " + plan.title + ": phase, steps, board, files"} onClick={() => nav.openPlan(plan.id)}>Plan</button>}
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>

@@ -8,7 +8,7 @@ import { forSession, QUOTE_EVENT, takeQuote } from "./quote";
 import {
   addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, startRun, stopRun, clearJob, stopJob,
   useRunPrefs, type Fresh, type RunWith,
-  type LocalModel, type Machine, type Run, type Session, type Job } from "./data";
+  type LocalModel, type Machine, type Run, type Session, type Job, useAgentsAtWork } from "./data";
 import { keepFolder } from "./codes";
 import { announce } from "./announce";
 import { ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, shortModel, useBridges, useRunTarget, type Raw } from "./runTarget";
@@ -18,7 +18,7 @@ import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
 import { Md } from "./Markdown";
 import { LiveText, PcText, RunPictures } from "./FileView";
-import { RunAgents, RunMark, useAgentMarks } from "./RunAgents";
+import { RunAgents, RunMark, ThreadAgents, useAgentMarks } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { usePhone } from "./phone";
@@ -598,7 +598,15 @@ export const RUN_SHOWN = new Set(["start", "message", "plan", "search", "local"]
 export function RunList({ runs, title = "Runs from the dashboard", paged = false, projectOf, onOpenProject }: { runs: Run[]; title?: string; paged?: boolean;
   projectOf?: (r: Run) => { id: string; name: string } | null | undefined; onOpenProject?: (id: string) => void }) {
   // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
-  const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
+  // a run whose turn ended while its agents still work reads "agents at work (n)" and stays open (agentswork.py)
+  const atWork = useAgentsAtWork();
+  const aw = new Map(atWork.map((r) => [r.id, r.agentsAtWork ?? 0]));
+  const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt")
+    .map((r) => (aw.get(r.id) && !LIVE.has(r.status) ? { ...r, agentsAtWork: aw.get(r.id) } : r.agentsAtWork && !aw.get(r.id) ? { ...r, agentsAtWork: 0 } : r));
+  // the newest run of each session in this list shows the agents still at work from the session's other runs
+  const newest = new Set<string>();
+  const seen = new Set<string>();
+  for (const r of all) if (r.sessionId && !seen.has(r.sessionId)) (seen.add(r.sessionId), newest.add(r.id));
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
   const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), paged && shown.length < all.length, count);
@@ -611,13 +619,14 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
       {shown.length === 0 && <p className="muted small">None yet.</p>}
       {shown.map((r) => (
         <Section
-          key={r.id}
+          key={r.id + (r.agentsAtWork ? ".aw" : "")}
           id={"run." + r.id}
-          open={LIVE.has(r.status) || (r.status === "paused" && !r.continuedBy)}
+          open={LIVE.has(r.status) || !!r.agentsAtWork || (r.status === "paused" && !r.continuedBy)}
           tools={<MoreMenu path={`commands/${r.id}`} />}
           title={
             <span className="run-head">
-              <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+              {r.agentsAtWork ? <span className="status running" data-agents-at-work={r.agentsAtWork} title={`Its turn ended (${r.status}); ${r.agentsAtWork} of its agents still work`}>agents at work ({r.agentsAtWork})</span>
+                : <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>}
               <PersonalTag x={r} />
               {((pj) => pj === undefined ? null : pj
                 ? <button type="button" className="pj-tag sp-in" data-run-project={pj.id} title={`This run belongs to project ${pj.name}. Press to open the project.`}
@@ -651,9 +660,10 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
           <div {...quoteTarget(r)}>
           {/* the agents board is the first part of an open run, above the Prompt (it sat 9 screens down, under it) */}
           {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
-            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"}
+            <RunAgents run={r.id} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running" || !!r.agentsAtWork}
               owner={{ machine: r.machine, sessionId: r.noSession ? undefined : r.sessionId, cwd: r.cwd ?? r.folder ?? "" }} />
           )}
+          {newest.has(r.id) && !r.noSession && <ThreadAgents sessionId={r.sessionId} except={r.id} cwd={r.cwd ?? r.folder ?? ""} id={`run.${r.id}.thread`} />}
           <KbLine r={r} />
           {/* the Prompt starts folded on every load; its first lines are the whole row line and the whole KB line */}
           <Section id="run.prompt" title="Prompt" shut>
@@ -883,7 +893,7 @@ export function BoxChips({ boxes, runs, jobs = [], picked, onPick }: { boxes: st
   const names = [...new Set([...boxes, ...runs.map((r) => r.machine), ...jobs.map((j) => j.targetBox ?? "")].filter(Boolean))].sort();
   const live = jobs.filter((j) => j.state === "running" || j.state === "starting");
   const looks = useLooks();
-  const going = (b?: string) => runs.filter((r) => LIVE.has(r.status) && (!b || r.machine === b)).length
+  const going = (b?: string) => runs.filter((r) => (LIVE.has(r.status) || !!r.agentsAtWork) && (!b || r.machine === b)).length
     + live.filter((j) => (b ? j.machine === b || j.targetBox === b : true)).length;
   return (
     <div className="chips" data-box-chips>

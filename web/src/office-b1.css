@@ -1,0 +1,86 @@
+/* Builder 1's Office-made controls (OfficeItem, OfficeProjects, OfficeRecords, OfficeB1Bits): the card, the projects and
+   the records panes, inheriting the Office's semantic tokens (Warm Cream, Night Dark, Galaxy). Nothing under 13 px, no cut text. */
+.oo-pane .ob1-muted { color: var(--muted); font-size: max(13px, 0.9em); }
+.oo-pane .ob1-note { color: var(--wait-fg); font-size: max(13px, 0.9em); }
+.oo-pane .ob1-ok { color: var(--live); font-size: max(13px, 0.9em); }
+.oo-pane .ob1-bad, .oo-pane .ob1-bad-fg { color: var(--bad); }
+.oo-pane .ob1-bad { font-size: max(13px, 0.9em); }
+.oo-pane .ob1-sub { margin: 6px 0 2px; font-weight: bold; font-size: max(13px, 0.9em); color: var(--fg); }
+.oo-pane .ob1-extra { font-weight: normal; font-size: max(13px, 0.85em); color: var(--muted); }
+.oo-pane .oo-part p { margin: 4px 0; }
+.oo-pane .oo-part ul, .oo-pane .oo-part ol { margin: 4px 0; padding-left: 22px; }
+.oo-pane .oo-part > * + * { margin-top: 6px; }
+.oo-pane .ob1-card > * + * { margin-top: 8px; }
+.oo-pane .ob1-tiles .oo-tile b { font-size: 1em; overflow-wrap: anywhere; }
+.oo-pane .oo-tile b { overflow-wrap: anywhere; }
+.oo-pane .ob1-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.oo-pane .ob1-wrap { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.oo-pane .ob1-grow { flex: 1 1 160px; min-width: 0; }
+.oo-pane .ob1-find { width: 100%; box-sizing: border-box; }
+.oo-pane .ob1-text { display: block; box-sizing: border-box; width: 100%; min-height: 2.4em; overflow: hidden; resize: vertical; }
+.oo-pane .oo-b { white-space: normal; text-align: center; }
+.oo-pane .oo-b[data-armed] { outline: 3px solid var(--wait-fg); outline-offset: 1px; }
+.oo-pane .ob1-tag { font-style: normal; font-size: max(13px, 0.8em); font-weight: bold; border: 1px solid var(--wait-fg); color: var(--wait-fg); border-radius: 8px; padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+.oo-pane .ob1-imp { border-color: var(--bad); color: var(--bad); margin: 0 6px 0 0; }
+/* options: real buttons, a picked one highlighted with accent */
+.oo-pane .ob1-opts { display: grid; gap: 6px; }
+.oo-pane .ob1-opt-wrap { min-width: 0; }
+.oo-pane .ob1-opt { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 6px 10px; cursor: pointer; overflow-wrap: anywhere; }
+.oo-pane .ob1-opt:hover:not(:disabled) { border-color: var(--accent); }
+.oo-pane .ob1-opt.on { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.oo-pane .ob1-opt:disabled { cursor: default; }
+.oo-pane .ob1-opt.on .ob1-tag { color: var(--accent); border-color: var(--accent); }
+.oo-pane .ob1-opt-head { display: block; font-weight: bold; }
+.oo-pane .ob1-opt-sub { display: block; font-size: max(13px, 0.9em); }
+.oo-pane .ob1-draw { margin: 4px 0 2px; border: 1px dashed var(--line); border-radius: 10px; padding: 6px; background: var(--card); overflow-wrap: anywhere; }
+.oo-pane .ob1-draw img { max-width: 100%; height: auto; }
+.oo-pane .ob1-draw pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* folds, lists, files */
+.oo-pane .ob1-fold > summary { cursor: pointer; font-weight: bold; font-size: max(13px, 0.92em); color: var(--fg); overflow-wrap: anywhere; }
+.oo-pane .ob1-table { overflow-x: auto; max-width: 100%; }
+.oo-pane .ob1-table table { border-collapse: collapse; font-size: max(13px, 0.85em); }
+.oo-pane .ob1-table :is(th, td) { border: 1px solid var(--line); padding: 2px 6px; text-align: left; vertical-align: top; }
+.oo-pane .ob1-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: max(13px, 0.85em); background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+.oo-pane .ob1-files { list-style: none; padding-left: 0; }
+.oo-pane .ob1-file { font: inherit; font-size: max(13px, 0.92em); background: none; border: 0; padding: 0 4px 0 0; color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.oo-pane .ob1-thread { list-style: none; padding-left: 0; }
+.oo-pane .ob1-thread > li { border-top: 1px solid var(--line); padding: 4px 0; overflow-wrap: anywhere; }
+.oo-pane .ob1-call .call-copy { min-width: 32px; min-height: 32px; }
+/* rows of a list: plain lines, each a button */
+.oo-pane .ob1-rows { list-style: none; padding-left: 0; margin: 4px 0; }
+.oo-pane .ob1-rows > li { border-top: 1px solid var(--line); padding: 3px 0; overflow-wrap: anywhere; }
+.oo-pane .ob1-rows > li:first-child { border-top: 0; }
+.oo-pane .ob1-sub-rows { margin-left: 16px; }
+.oo-pane .ob1-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.oo-pane .ob1-row { font: inherit; color: var(--fg); background: none; border: 0; padding: 2px 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; min-height: 32px; }
+.oo-pane .ob1-row:hover b, .oo-pane .ob1-row:hover { text-decoration: underline; }
+.oo-pane .ob1-ph { display: inline-block; font-size: max(13px, 0.8em); font-weight: bold; border-radius: 8px; padding: 0 6px; background: var(--accent-bg); color: var(--accent); }
+.oo-pane .ob1-rows .oo-b, .oo-pane .ob1-line .oo-b { font-size: max(13px, 0.9em); padding: 3px 12px; min-height: 32px; }
+.oo-pane .ob1-line .sp-move .chip { font: inherit; font-weight: 600; font-size: max(13px, 0.9em); border-radius: 999px; padding: 3px 12px; min-height: 32px; background: var(--card); color: var(--fg); border: 1px solid var(--line); cursor: pointer; }
+.oo-pane .oo-part[data-part="exceptions"] { background: var(--danger-bg); }
+.oo-pane .oo-part .oo-part { margin-top: 6px; }
+.oo-pane .md { font-size: inherit; line-height: 1.5; }
+.oo-pane .md h1 { font-size: 1.2em; } .oo-pane .md h2 { font-size: 1.1em; } .oo-pane .md :is(h3, h4) { font-size: 1em; }
+.oo-pane .md :is(h1, h2, h3, h4) { font-weight: bold; }
+.oo-pane .md code { font-size: max(13px, 0.9em); }
+.oo-pane .ob1-draw .example { font-size: max(13px, 0.9em); }
+.oo-pane .ob1-draw .example :is(p, li, div, span, code, pre, figcaption, td, th, .md) { font-size: inherit; }
+.oo-pane .ob1-dl { margin: 4px 0; }
+.oo-pane .ob1-dl > div { display: grid; grid-template-columns: minmax(90px, 26%) 1fr; gap: 6px; border-top: 1px solid var(--line); padding: 3px 0; }
+.oo-pane .ob1-dl dt { font-weight: bold; font-size: max(13px, 0.9em); overflow-wrap: anywhere; }
+.oo-pane .ob1-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.oo-pane .ob1-copy { font-size: max(13px, 0.85em); padding: 2px 10px; min-height: 30px; }
+@media (max-width: 900px) { .oo-pane .ob1-dl > div { grid-template-columns: 1fr; gap: 0; } }
+.oo-pane .ob1-keep { white-space: pre-wrap; overflow-wrap: anywhere; }
+.oo-pane .ob1-dl .ob1-dl > div { grid-template-columns: 1fr; gap: 0; }
+.oo-pane .ob1-dl .ob1-dl dt { font-size: max(13px, 0.85em); color: var(--muted); }
+/* a long path or id inside an agent's text breaks inside its part, never runs past it (phone 390) */
+:is([data-pane="item"], [data-pane="projects"], [data-pane="records"]) :is(.oo-part, .oo-part *) { overflow-wrap: anywhere; }
+/* an approval's Allow / Deny stay in view while the call scrolls (the Inbox's ApproveBar does the same) */
+.oo-pane .ob1-card[data-kind="approval"] > [data-part="answer"] { position: sticky; bottom: 0; z-index: 1; background: var(--card); box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.18); }
+/* the phone batch: one question a screen, a bar with Prev, a dot per question, Next or Send */
+.oo-pane .ob1-pbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.oo-pane .ob1-dots { display: flex; gap: 4px; flex-wrap: wrap; }
+.oo-pane .ob1-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); background: var(--card); padding: 0; cursor: pointer; }
+.oo-pane .ob1-dot.saved { background: var(--live); border-color: var(--live); }
+.oo-pane .ob1-dot.now { background: var(--accent); border-color: var(--accent); }

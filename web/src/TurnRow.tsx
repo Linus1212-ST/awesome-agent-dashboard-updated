@@ -11,6 +11,7 @@ import { ApproveLists, InboxView } from "./Inbox";
 import { useKept } from "./kept";
 import { Md } from "./Markdown";
 import type { OAsk } from "./office";
+import { useOfficeNav } from "./OfficePane";
 import { onSendKey } from "./sendKey";
 
 // What the buttons of Your turn do, and what they need. The tab passes the real writes; a check passes its own.
@@ -25,6 +26,7 @@ export const tick = (labels: string[], on: string[], label: string, multi?: bool
 
 export function TurnRow({ x, turn }: { x: OAsk; turn: Turn }) {
   const item = turn.items.find((i) => i.id === x.id);
+  const nav = useOfficeNav();
   const [own, setOwn] = useState<string[] | null>(null); // null: not touched yet, the saved answer shows
   const [text, setText, sent] = useKept(`question.${x.id}`, item?.draft?.text ?? ""); // the Inbox's own draft of this question
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,22 @@ export function TurnRow({ x, turn }: { x: OAsk; turn: Turn }) {
     catch (e) { setError(String((e as { code?: string }).code ?? e)); }
     setBusy(false);
   };
+  // approvals and suggestions are answered in the Office's own card pane (G3: Allow / Deny, Accept / Decline)
+  if ((item.kind === "approval" || item.kind === "suggestion") && nav) {
+    return (
+      <div className="ask" data-turn={x.id}>
+        {top}<b className="ask-q">{x.title}</b>
+        {item.text && item.text !== item.title && <Md text={item.text} cwd={item.cwd} />}
+        <ApproveLists q={item} />
+        <div className="ask-end">
+          <button type="button" className="oo-b oo-go" data-act="answer-here" onClick={() => nav.openItem(item.id)}>
+            {item.kind === "approval" ? "Allow or Deny" : "Accept or Decline"}
+          </button>
+          {details}{turn.onOpen && <button type="button" className="oo-link" onClick={() => turn.onOpen!(item.id)}>Open in Inbox ↗</button>}
+        </div>
+      </div>
+    );
+  }
   return (
     <form className="ask" data-turn={x.id} onSubmit={(e) => { e.preventDefault(); if (!busy && !empty) void send(); }}>
       {top}<b className="ask-q" id={"ask-" + x.id}>{x.title}</b>
@@ -71,7 +89,7 @@ export function TurnRow({ x, turn }: { x: OAsk; turn: Turn }) {
                 <input type={item.multi ? "checkbox" : "radio"} name={x.id} disabled={busy} checked={on.includes(o.label)} onChange={press} onClick={() => { if (!item.multi && on.includes(o.label)) press(); }} />
                 <span><b>{o.label}</b>{item.recommended === n && <span className="tag">Recommended</span>}
                   {(o.detail || o.differs) && <small><Md line text={[o.detail, o.differs && "≠ " + o.differs].filter(Boolean).join(" · ")} /></small>}
-                  {o.example && <small>Its drawing is in the Inbox</small>}</span>
+                  {o.example && <small>{nav ? "Its drawing is in its card" : "Its drawing is in the Inbox"}</small>}</span>
               </label>
             );
           })}
@@ -81,6 +99,7 @@ export function TurnRow({ x, turn }: { x: OAsk; turn: Turn }) {
       {error && <p className="oo-bad">{error}</p>}
       <div className="ask-end">
         <button className="oo-b oo-go" disabled={busy || empty} data-act="send" title={empty ? "Tick an option or write an answer first" : undefined}>{busy ? "Sending" : left ? "Save answer" : "Send answer"}</button>
+        {nav && <button type="button" className="oo-b oo-st" disabled={busy} data-act="card" title="The whole card: drawings, a written answer, Ask back, Temp, Hold" onClick={() => nav.openItem(item.id)}>Card</button>}
         {left > 0 && <span className="muted">{saved ? `Saved: ${saved}. ` : ""}Sent when {left === 1 ? "1 more question of this group is" : `${left} more questions of this group are`} answered</span>}
         {details}{turn.onOpen && <button type="button" className="oo-link" onClick={() => turn.onOpen!(item.id)}>Open in Inbox ↗</button>}
       </div>

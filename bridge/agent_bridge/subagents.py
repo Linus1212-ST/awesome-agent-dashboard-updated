@@ -22,6 +22,7 @@ from pathlib import Path
 AGENT_TOOLS = ("Agent", "Task")
 REPORT_TOOL = "project_report"  # an MCP tool's name ends with it (mcp__agent-inbox__project_report)
 QUIET_S = 1800  # an agent with no end mark whose own log has not grown for this long has ended (its process is gone)
+HOST_QUIET_S = 90  # an agent whose session's process ended and whose own log has not grown for this long is stopped
 PROMPT_MAX = 20000
 REPORT_MAX = 40000
 _CALL = re.compile(r'"name":\s*"(?:Agent|Task)"')
@@ -93,11 +94,15 @@ def _from_log(sub_dir: Path, task_id: str) -> dict | None:
             "finished": bool(meta.get("finished")), "error": error, "quiet": quiet}
 
 
-def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
+def agents_of(out: str, sub_dir: Path | None = None, host_alive=None) -> list[dict]:
     """Every agent the run started, in the order it started them. Each: id (the call's id), kind ("agent" or
     "reporter"), desc, type, background, prompt, tools ({name: count}), calls, state ("at work", "done", "failed",
     "stopped", "ended"), report, now (its last step while it works), tokens, ms, later (its end was read from its own
-    log, after this run), run (a reporter's run id)."""
+    log, after this run), run (a reporter's run id).
+    host_alive: a call that says whether the claude process the run's agents live in still runs (None: not known). A
+    subagent lives inside its session's process: once that process ended, an agent with no end mark is stopped at once
+    (the owner's pick, 2026-12-30: "A. All 3 fixes", fix 3 "an agent whose session process ended reads 'stopped' at
+    once"; builder 1 read "at work" after the old session's process ended)."""
     ag: dict[str, dict] = {}
     order: list[str] = []
     by_task: dict[str, str] = {}
@@ -200,6 +205,9 @@ def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
             if a["state"] == "at work" and (got["finished"] or got["handback"]):
                 a["state"], a["later"] = ("failed" if got["error"] and not got["handback"] else "done"), True
                 a["tokens"] = None  # the run's last count was taken while it still worked
+            elif a["state"] == "at work" and got["quiet"] > HOST_QUIET_S and host_alive is not None and host_alive() is False:
+                a["state"], a["later"], a["tokens"], a["now"] = "stopped", True, None, ""
+                a["why"] = "its session's process ended"
             elif a["state"] == "at work" and got["quiet"] > QUIET_S:
                 # no end mark and a log that stopped growing: its run was stopped or hit a limit and took it along
                 # (run 1ed7082d, 2026-12-27: "stopped at the usage limit", its agent read "at work" a day later)
@@ -208,6 +216,9 @@ def agents_of(out: str, sub_dir: Path | None = None) -> list[dict]:
                 a["state"] = "done"  # it was sent on (SendMessage) after a failed try and handed back
             if got["error"] and not a["report"]:
                 a["report"] = got["error"]
+        elif a["kind"] == "agent" and a["state"] == "at work" and host_alive is not None and host_alive() is False:
+            a["state"], a["later"], a["tokens"], a["now"] = "stopped", True, None, ""  # no own log: the process says it
+            a["why"] = "its session's process ended"
         summary = a.pop("summary", "")
         if not a["report"] and a["state"] in ("failed", "stopped") and summary:
             a["report"] = summary

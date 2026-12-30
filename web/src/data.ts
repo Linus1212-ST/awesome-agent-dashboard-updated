@@ -403,6 +403,7 @@ export type Run = {
   result?: string;
   costUsd?: number;
   subagents?: number; // the agents the run started (subagents, the leader's reporters), counted at its end (bridge subagents.py)
+  agentsAtWork?: number; // its turn ended while this many of its agents still work (bridge agentswork.py, agentsAtWork/<box>)
   error?: string;
 };
 
@@ -766,6 +767,23 @@ export const STUCK_MINUTES = [2, 3, 5, 10, 15, 30];
 export const RUN_LIVE = ["new", "waiting", "running", "stopping", "paused"];
 // newest first, so the 10 kept are the newest (before: no order, the oldest 10 came back)
 export const useRuns = () => useCollection<Run>("commands", where("status", "in", RUN_LIVE), orderBy("createdAt", "desc"), limit(PAGE));
+// Runs whose turn ended while their agents still work (the owner, 2026-12-30: "the run is out of running list so how
+// can I know what is going on if I'm not read the results?"; his pick "A. All 3 fixes"). Each box's bridge keeps
+// agentsAtWork/<box> (agentswork.py): every such run with the fields of its row and agentsAtWork, the count at work now.
+// A run leaves it once its last agent ended (done, or stopped when its session's process ended).
+type AtWorkDoc = { id: string; machine?: string; runs?: Record<string, Run> };
+export function useAgentsAtWork(): Run[] {
+  const docs = useCollection<AtWorkDoc>("agentsAtWork");
+  return useMemo(() => (docs ?? []).flatMap((d) => Object.values(d.runs ?? {}).map((r) => ({ ...r, machine: r.machine ?? d.machine ?? d.id })))
+    .filter((r) => (r.agentsAtWork ?? 0) > 0).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [docs]);
+}
+/** A run counts as going: in its turn, or its turn ended while its agents still work. */
+export const runGoing = (r: Run) => RUN_LIVE.includes(r.status) || (r.agentsAtWork ?? 0) > 0;
+/** The runs going now: the live runs, then each ended run whose agents still work (its row marked agentsAtWork). */
+export const withAtWork = (live: Run[] | null | undefined, atWork: Run[]): Run[] => {
+  const have = new Set((live ?? []).map((r) => r.id));
+  return [...(live ?? []), ...atWork.filter((r) => !have.has(r.id))];
+};
 // F9 detached long jobs (bridge jobs.py): started by a session with job_start, they run outside it; the bridge keeps
 // jobs/<id> from each job's folder (progress.json beat, done.json marker). Newest first.
 export type Job = {

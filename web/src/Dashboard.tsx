@@ -13,12 +13,13 @@ import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
-import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
+import { RECENT_DAYS, isRead, newestFirst, useAgentsAtWork, withAtWork, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, PlanFromSession, RUN_SHOWN, RunList, SearchBox } from "./Runs";
 import { type FilterState, FilterMore, ListFilter, typedInto, useHits, useListFilter } from "./ListFilter";
 import { wordsOf } from "./filter";
 import { useProjectSettings } from "./data";
+import { ThreadAgents } from "./RunAgents";
 import { defaultOf, projectOf } from "./projectData";
 import { inboxFields, namesOf, planFields, runFields, sessionFields } from "./filterFields";
 import { type SlimInbox, type SlimRun, type SlimSession, useAllRows, useFilterRows, useRowsById } from "./filterRows";
@@ -170,6 +171,9 @@ export function Dashboard() {
   useLeft(moreInbox, liveInbox, "inbox");
   const inbox = liveInbox ? newestFirst(dedupe([...liveInbox, ...moreInbox.rows]), "createdAt") : null;
   const liveRuns = useRuns();
+  // runs whose turn ended while their agents still work stay in "Runs going now" (the owner's pick, 2026-12-30: "A. All 3 fixes")
+  const atWork = useAgentsAtWork();
+  const goingRuns = useMemo(() => withAtWork(liveRuns, atWork), [liveRuns, atWork]);
   useLeft(moreRuns, liveRuns, "commands");
   const jobs = useJobs();
   const runs = liveRuns ? newestFirst(dedupe([...liveRuns, ...moreRuns.rows]), "createdAt") : null;
@@ -474,7 +478,7 @@ export function Dashboard() {
     { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
-    { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "runs", label: "Runs", badge: ((runs ?? []).some((r) => r.status === "running") || atWork.length > 0) && <span className="dot live inline" /> },
     { id: "report", label: "Report", title: "Each run's own numbers: tokens, tool calls, first reply and first chunk time, cost" },
     { id: "projects", label: "Projects", title: "Projects above plans: each with its plans and its own KB records" },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
@@ -505,6 +509,7 @@ export function Dashboard() {
     const t = setTimeout(() => setCodeNote((c) => (c?.n === codeNote.n ? null : c)), 12000);
     return () => clearTimeout(t);
   }, [codeNote]);
+  // G15 (the owner, 2026-12-30: "B. Hand off to backoffice"): setTab leaves Office fullscreen for any other tab, so a tab pick or Ctrl + Space code shows it
   const goTab = (t: TabId) => setTab(t);
   const codeCtx: CodeCtx = {
     inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
@@ -721,7 +726,7 @@ export function Dashboard() {
         )}
       </aside>
       <SplitOffice mode={split.mode} onMode={split.setMode} onFull={split.toggleFull}>
-        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly onStart={startInOffice} />
+        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly full={split.mode === "full"} onStart={startInOffice} />
       </SplitOffice>
       {split.mode === "split" && (
         <SheetBar title={<>{menuTabs.find((t) => t.id === tab)?.label} {menuTabs.find((t) => t.id === tab)?.badge}</>}
@@ -758,7 +763,7 @@ export function Dashboard() {
             {/* what runs comes first; the web search is under the lists. The owner (2026-12-26): "the run setting need to move
                 to setting page": the settings of a run are in the Settings tab, group "Runs" */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
-              runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
+              runs={dedupeRuns([...moreRuns.rows, ...goingRuns])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
             <ListFilter f={rf} fields={rFields} rows={rRows} what="runs" text={slimText} box error={rSlim.error} />
             {rMode ? (
               <>
@@ -768,10 +773,10 @@ export function Dashboard() {
               </>
             ) : (
               <>
-                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
+                <RunList runs={goingRuns.filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
                 <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
                 <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
+                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !goingRuns.some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
                 <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
               </>
             )}
@@ -883,6 +888,8 @@ function SessionView({ s, runs, pinned, onPin }: { s: Session; runs: Run[]; pinn
   return (
     <article data-quote-session={s.id}>
       <h1 className="session-head"><span className="grow">{s.title}</span><PinButton on={pinned} onToggle={onPin} big /></h1>
+      {/* the agents still at work in this thread, above the session line (the owner's picks, 2026-12-30: "A. All 3 fixes", "A. Move it above the session line") */}
+      <ThreadAgents sessionId={s.id} cwd={s.cwd} />
       {/* the short line; the folder, the start and the prompt count are the first line of the Last prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
       <p className="meta" data-session-line>
         <BoxTag name={s.machine} /> {s.workType} · last {ago(s.lastAt)} · {s.messages} replies

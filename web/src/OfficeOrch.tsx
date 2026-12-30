@@ -23,6 +23,8 @@ import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList,
 import { appState, checkPrompt } from "./ProjectApps";
 import { InboxView } from "./Inbox";
 import { RunAgents } from "./RunAgents";
+import { useOfficeNav } from "./OfficePane";
+import { RunActs } from "./OfficeSession";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -115,14 +117,21 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
   // a plan of an archived project has no house, so it is not offered here
   const open = plans.filter((p) => p.status === "open" && phaseOf(p) !== "done" && where(p.id)).sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   const boxes = new Set([...live, ...held, ...failed].map((r) => r.machine)).size > 1; // the box is a fact only when there is more than one
+  // G7 (the owner, 2026-12-30: "A. Build in the Office"): Open goes to the run's own pane (its live text, jobs, agents,
+  // Continue, Stop); a paused run has Continue on its row, a waiting one Cancel and Send anyway (Runs.tsx RunList)
+  const nav = useOfficeNav();
   const runRow = (r: Run) => {
-    const t = where(r.planId), bad = r.status === "failed";
+    const t = where(r.planId), bad = r.status === "failed", hold = RUN_HELD.has(r.status);
+    const subOnly = !!r.agentsAtWork && !RUN_AT_WORK.has(r.status);
+    const state = subOnly ? `agents at work (${r.agentsAtWork})` : runTime(r);
     return (
-      <Row key={r.id} data-run={r.id} dot={bad ? "bad" : RUN_HELD.has(r.status) ? "wait" : "live"} title={runTitle(r, plans, names)}
-        facts={[t?.name ?? (r.planId ? "" : "No plan"), r.stepId && `step ${r.stepId}`, runTime(r), boxes && r.machine, r.headline?.now]} why={bad && r.error ? cutAt(r.error, 160) : ""}>
-        {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open plan</button>
-          : r.sessionId && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(r.sessionId!)}>Open session ↗</button> : null}
-        {!bad && <StopRun run={r} />}
+      <Row key={r.id} data-run={r.id} dot={bad ? "bad" : hold ? "wait" : "live"} title={runTitle(r, plans, names)}
+        facts={[t?.name ?? (r.planId ? "" : "No plan"), r.stepId && `step ${r.stepId}`, state, boxes && r.machine, r.headline?.now]} why={bad && r.error ? cutAt(r.error, 160) : ""}>
+        {nav ? <button className="oo-b oo-st" data-act="open" onClick={() => nav.openRun(r.id)}>Open run</button>
+          : t && r.planId ? <button className="oo-b oo-st" data-act="open" onClick={() => onFloor(t.id, r.planId!)}>Open plan</button>
+          : r.sessionId && onOpenSession ? <button className="oo-b oo-st" data-act="open" onClick={() => onOpenSession(r.sessionId!)}>Open session ↗</button> : null}
+        {hold && <RunActs r={r} stop={false} />}
+        {!bad && !subOnly && <StopRun run={r} />}
       </Row>
     );
   };
@@ -136,7 +145,7 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
       <div className="oo-scroll">
         {group("live", count.live, "Nothing runs now.", <>{live.map(runRow)}{free.map((f) => (
           <Row key={f.id} data-free={f.id} dot="live" title={names.get(f.id) || f.t} facts={["No plan", "running"]}>
-            {onOpenSession && <button className="oo-b oo-st" onClick={() => onOpenSession(f.id)}>Open session ↗</button>}
+            {onOpenSession && <button className="oo-b oo-st" data-act="open" onClick={() => onOpenSession(f.id)}>Open session ↗</button>}
           </Row>))}</>)}
         {group("held", held.length, "No run is paused or waiting.", held.map(runRow))}
         {group("failed", failed.length, "No run failed in the last 24 hours.", failed.map(runRow))}
@@ -289,6 +298,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   const versions = usePlanVersions(plan.id), stepRows = usePlanSteps(plan.id), ticks = useHarness(plan.id), picks = usePlanPicks(plan.id), prefs = useRunPrefs();
   const chain = usePlanChain(plan.id), runs = usePlanRuns(plan.id);
   const [note, setNote] = useState(""), [starting, setStarting] = useState("");
+  const nav = useOfficeNav();
   const v = versions?.filter((x) => x.parts).sort((a, b) => b.n - a.n)[0];
   const rows = v?.parts?.steps ?? [];
   const st = (id: string) => stepRows?.find((s) => s.stepId === id)?.state as string | undefined;
@@ -319,7 +329,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
     <div className={"oo-strip oo-panel" + (inline ? " oo-inline" : "")} role="toolbar" aria-label="Run this plan">
       <span className="pill phase">{phaseName(ph)}</span><b>{head}</b>
       <span className="oo-steps" aria-hidden="true">{rows.map((r) => <i key={r.id} data-st={going.some((g) => g.stepId === r.id) ? "now" : st(r.id)} title={`${r.id}: ${r.title}`} />)}</span>
-      {!runsOn ? <em>{ph === "explore" ? "Runs start in Build" : `No runs in ${phaseName(ph)}`}: move the phase on the Plans tab</em> : on ? (
+      {!runsOn ? <><em>{ph === "explore" ? "Runs start in Build" : `No runs in ${phaseName(ph)}`}{nav ? "" : ": move the phase on the Plans tab"}</em>{nav && <button className="oo-b oo-st" data-act="phase" onClick={() => nav.openPlan(plan.id, "phase")}>Move the phase</button>}</> : on ? (
         <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).catch(fail)}>■ {chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (<>
         {next && <button className="oo-b oo-go" disabled={starting === next.id} title={`Run step ${next.id}: ${next.title}`} onClick={runNext}>{starting === next.id ? `Starting ${next.id}` : <>▶ Run {next.id}<span className="oo-long">: {cutAt(next.title, 28)}</span></>}</button>}

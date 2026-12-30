@@ -60,6 +60,15 @@
 .oo-bar { height: 8px; background: var(--line); border-radius: 6px; overflow: hidden; display: flex; }
 .oo-bar s, .oo-bar u { display: block; text-decoration: none; transition: width 0.3s ease-out; }
 .oo-bar s { background: var(--live); } .oo-bar u { background: var(--bad); }
+.oo-ph { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: max(13px, 0.85em); color: #fff; background: #8a5a2b; margin-right: 6px; }
+.oo-ph.build { background: #1d5fa8; } .oo-ph.optimize { background: #6a3d9a; } .oo-ph.verify, .oo-ph.live { background: #2e7d4f; }
+.oo-ph.failed { background: #b3261e; } .oo-ph.remove { background: #5a5a5a; }
+.oo-ph.held { background: #5a6677; } .oo-ph.done { background: #1d5fa8; }
+.oo-small { font-size: max(13px, 0.92em); padding: 0.15em 0.55em; min-height: 32px; }
+.oo-field { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.oo-field label { color: var(--muted); min-width: 110px; }
+.oo-end { justify-content: space-between; }
+.oo-ta { width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--line); border-radius: 12px; padding: 8px; font: inherit; color: var(--fg); background: var(--bg); }
 .oo-sub { margin: 16px 0 6px; font-size: 0.92em; font-weight: 600; color: var(--muted); }
 section:first-child > .oo-sub { margin-top: 4px; }
 .oo-none { margin: 6px 0; color: var(--muted); }
@@ -192,7 +201,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 /* the HUD switch (the owner, 2026-12-20: "has a button to hide the HUD"): bottom right, the one thing left when the HUD is off */
 .oo-b.oo-hud { position: absolute; z-index: 32; right: 14px; bottom: 18px; font-size: clamp(15px, 2cqw, 0.6875rem); }
 .oo-hud.off { opacity: 0.75; }
-.ow-world[data-hud="off"] :is(.ow-label, .ow-head-c, .ow-switch, .oo-dock, .oo-panel, .oo-strip, .ow-over-b, .ow-legend) { display: none !important; }
+.ow-world[data-hud="off"] :is(.ow-label, .ow-head-c, .ow-switch, .oo-dock, .oo-panel, .oo-pane, .oo-strip, .ow-over-b, .ow-legend, .ob2-chip) { display: none !important; }
 /* a Split Office on a laptop: the short buttons, so the dock stays one row */
 @container office (max-width: 820px) { .oo-wide, .oo-sep { display: none; } .oo-narrow { display: inline-block; } }
 @container office (max-width: 699px) {
@@ -242,7 +251,7 @@ section:first-child > .oo-sub { margin-top: 4px; }
 .ow[data-theme="galaxy"] .oo-dock { left: 56px; bottom: 80px; }
 .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { bottom: calc(90px + var(--oo-dock-h, 56px)); max-height: calc(100% - 170px - var(--oo-dock-h, 56px)); }
 .ow[data-theme="galaxy"] :is(.oo-now, .oo-start) { left: 56px; width: calc(100% - 70px); }
-.ow[data-theme="galaxy"][data-hud="off"] :is(.oo-dock, .oo-panel, .gx-labels, .gx-hud, .gx-menu, .gx-ctl, .gx-hint, .gx-navw, .gx-card, .gx-readout, .gx-mvhud, .gx-where, .gx-chips, .gx-stick) { display: none !important; }
+.ow[data-theme="galaxy"][data-hud="off"] :is(.oo-dock, .oo-panel, .oo-pane, .ob2-chip, .gx-labels, .gx-hud, .gx-menu, .gx-ctl, .gx-hint, .gx-navw, .gx-card, .gx-readout, .gx-mvhud, .gx-where, .gx-chips, .gx-stick) { display: none !important; }
 /* without the side panels (galaxy.ts data-wide, up to 1100 px) the phase cards, the sticks and the view buttons take the
    bottom: the dock stands at the top, Hide HUD under it, an open panel under both */
 .ow[data-theme="galaxy"]:has(.gx[data-wide="false"]) { --gx-dock: calc(108px + var(--oo-dock-h, 56px)); }

@@ -1,0 +1,41 @@
+/* The Office's own panes (OfficePane.tsx): one at a time, right side of the scene, above the order dock; the
+   phone: the full width above the dock. Follows the Office's semantic tokens (Warm Cream by day and in light theme,
+   Night Dark at night in dark theme, blue glass in Galaxy). */
+.oo-pane { z-index: 45; right: 24px; top: 72px; bottom: auto; width: min(760px, calc(100% - 48px)); display: flex; flex-direction: column; padding: 12px 14px; font-size: clamp(15px, 2cqw, 0.6875rem); line-height: 1.45; }
+.oo-pane.oo-pane-wide { width: min(1080px, calc(100% - 48px)); }
+.oo-pane-head { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.oo-pane-head h3 { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.oo-pane-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.oo-pane-body > * + * { margin-top: 8px; }
+/* a part of a pane: its own head and colour band (exp-code UI: each part its own head and band, numbers in tiles) */
+.oo-part { border: 1px solid var(--line); border-left: 4px solid var(--wait-fg); border-radius: 12px; padding: 8px 10px; background: var(--bg); color: var(--fg); }
+.oo-part > h4 { margin: 0 0 6px; font-size: 1.05em; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.oo-part[data-band="go"] { border-left-color: var(--live); }
+.oo-part[data-band="bad"] { border-left-color: var(--bad); }
+.oo-part[data-band="info"] { border-left-color: var(--accent); }
+.oo-part[data-band="hold"] { border-left-color: var(--muted); }
+.oo-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+.oo-tile { border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; background: var(--card); color: var(--fg); min-width: 88px; }
+.oo-tile b { display: block; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.oo-tile span { color: var(--muted); font-size: max(13px, 0.82em); }
+.oo-tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 0 auto; margin-bottom: 6px; }
+.oo-tabs button[aria-selected="true"], .oo-pane .oo-tabs button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
+.oo-pane input[type="text"], .oo-pane input[type="search"], .oo-pane select, .oo-pane textarea { font: inherit; font-size: max(15px, 0.95em); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; max-width: 100%; }
+.oo-pane textarea { width: 100%; resize: vertical; min-height: 3.2em; }
+/* 2-column rows inside panes (OfficeSession, OfficeCost): no leading state dot column */
+.oo-pane .oo-row { grid-template-columns: 1fr auto; margin: 0; padding: 8px 4px; }
+.oo-pane .oo-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ow-world[data-hud="off"] .oo-pane, .ow[data-theme="galaxy"][data-hud="off"] .oo-pane { display: none !important; }
+/* a town tag never shows through an open pane (builder 2 found "4 fail" over the panes on a phone) */
+@media (max-width: 900px) {
+  .ow-world[data-pane="on"] :is(.ow-label, .ow-uxh) { visibility: hidden !important; }
+  .oo-pane, .oo-pane.oo-pane-wide { left: 6px; right: 6px; width: auto; top: 56px; padding: 10px; }
+  .oo-pane-head h3 { font-size: 1.05em; }
+}
+@container office (max-width: 699px) {
+  .oo-pane .oo-row { grid-template-columns: 1fr; }
+  .oo-pane .oo-row > .oo-acts { grid-column: auto; }
+}
+@media (pointer: coarse) {
+  .oo-pane :is(.oo-b, .ob1-row, .ob1-copy, .ob1-line .sp-move .chip) { min-height: 44px; }
+}

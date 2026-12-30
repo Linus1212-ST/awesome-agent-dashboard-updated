@@ -148,3 +148,74 @@ def test_session_from_the_record_and_reporter_state_from_its_run(tmp_path):
     assert [(a["kind"], a["state"]) for a in rows] == [("agent", "done"), ("reporter", "stopped")]
     assert rows[0]["report"] == "built"
     assert t.agent_marks(["aa11"]) == {"marks": {"aa11": {"n": 2, "done": 1, "work": 0, "bad": 1}}}
+
+
+def _bg(task="a7"):
+    return "\n".join([
+        _call("t1", "Agent", {"description": "Builder", "prompt": "p"}),
+        _l(type="system", subtype="task_started", task_id=task, tool_use_id="t1"),
+        _res("t1", "Async agent launched successfully."),
+    ])
+
+
+def test_agent_of_an_ended_process_reads_stopped(tmp_path):
+    """Fix 3 (the owner's pick, 2026-12-30: "A. All 3 fixes"): an agent whose session's process ended reads stopped."""
+    import os, time
+    out = _bg()
+    assert agents_of(out, None, lambda: True)[0]["state"] == "at work"
+    [a] = agents_of(out, None, lambda: False)  # no own log: the process alone says it
+    assert (a["state"], a["why"], a["later"]) == ("stopped", "its session's process ended", True)
+    assert agents_of(out, None, None)[0]["state"] == "at work"  # not known: nothing changes
+    sub = tmp_path / "subagents"
+    sub.mkdir()
+    log = sub / "agent-a7.jsonl"
+    log.write_text(_l(type="assistant", timestamp="2026-12-30T10:00:00Z", message={"content": [{"type": "text", "text": "working"}]}), encoding="utf-8")
+    assert agents_of(out, sub, lambda: False)[0]["state"] == "at work"  # its log grew just now: sent on from another process
+    old = time.time() - 120
+    os.utime(log, (old, old))
+    assert agents_of(out, sub, lambda: False)[0]["state"] == "stopped"
+    assert agents_of(out, sub, lambda: True)[0]["state"] == "at work"
+
+
+def test_agents_at_work_list(tmp_path):
+    """Fix 1 and 2: a run that ended with an agent at work is listed in agentsAtWork/<box> until its agents end."""
+    from agent_bridge.agentswork import AgentsAtWork
+
+    class Store:
+        def __init__(self):
+            self.docs = {"commands/r1": {"status": "done", "machine": "B", "sessionId": "s1", "prompt": "go", "endedAt": "2099-01-01T00:00:00+00:00"}}
+            self.puts = []
+
+        def get(self, p):
+            return self.docs.get(p)
+
+        def where(self, *a):
+            return []
+
+        def put_many(self, d, log=True):
+            self.puts.append(d)
+            self.docs.update(d)
+
+    class Tx:
+        work = True
+
+        def _agent_rows(self, rid, out):
+            return [{"state": "at work" if Tx.work else "done"}]
+
+    (tmp_path / "r1.out").write_text(_bg(), encoding="utf-8")
+    st = Store()
+    aw = AgentsAtWork(st, "B", Tx(), tmp_path)
+    aw.add("r1")
+    log = aw.step(now=1.0)
+    row = st.docs["agentsAtWork/B"]["runs"]["r1"]
+    assert (row["agentsAtWork"], row["sessionId"], row["status"], row["prompt"]) == (1, "s1", "done", "go")
+    assert log == ["r1: ended with 1 agent(s) at work, kept in the running list"]
+    assert aw.step(now=2.0) == []  # inside EVERY: not read again
+    assert aw.step(now=30.0) == [] and len(st.puts) == 1  # no change: no write
+    Tx.work = False
+    assert aw.step(now=60.0) == ["r1: its agents ended, it leaves the running list"]
+    assert st.docs["agentsAtWork/B"]["runs"] == {} and aw.watch == set()
+    st.docs["commands/r2"] = {"status": "running"}
+    aw.add("r2")
+    aw.step(now=90.0)
+    assert aw.watch == {"r2"}  # still in its turn: kept, looked at after its end
