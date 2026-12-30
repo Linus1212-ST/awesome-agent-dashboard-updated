@@ -11,6 +11,7 @@
 // since a browser opens fullscreen only on a click or a key.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabId } from "./prefs";
+import { plainKeyFor } from "./keyNav";
 import { closeLast, usePanelOpen } from "./Popup";
 import "./split.css";
 
@@ -71,7 +72,15 @@ export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode
   // closes that one after this
   useEffect(() => {
     if (mode !== "present" && mode !== "full") return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) { e.preventDefault(); stepOut(); } };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      // in a house, a hall or on a floor the Office takes the key itself and goes one level out (OfficeWarm.tsx); asked with
+      // the same guard, so a key it does not take (pressed in the work pane) still leaves Present
+      const level = [...document.querySelectorAll<HTMLElement>(".ow[data-office]")].find((el) => el.dataset.office !== "town" && el.getClientRects().length > 0);
+      if (plainKeyFor(e, level ?? null)) return;
+      e.preventDefault();
+      stepOut();
+    };
     document.addEventListener("keydown", key);
     // a browser that keeps Escape to itself only ends its fullscreen: that is one step out too
     const gone = () => { if (mode === "full" && !document.fullscreenElement) stepOut(); };

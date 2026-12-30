@@ -17,6 +17,7 @@ from test_stepcheck import REP, ROOT, cmd, fake, setup
 def test_done_with_neither_a_ticked_check_nor_a_picture_waits_and_asks_the_owner():
     store = FakeStore()
     setup(store, tick=False)
+    store.put_many({"planPicks/p1": {"planId": "p1", "autoTick": False}})  # Auto-tick off: else it ticks the check
     ib = Inbox(store, "PC", [("t", ROOT)], "s1", ROOT)
     ib.step_update("p1", "S1", "done", "built", report=REP, evidence=["gone.png"])
     st = store.get("planSteps/p1_S1")

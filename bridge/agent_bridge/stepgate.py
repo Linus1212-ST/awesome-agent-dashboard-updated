@@ -18,8 +18,10 @@ checks stepGate before the session): deliver.py turns it into a command {action:
 "đồng ý", "được") with no button picks the recommended option; any other text without a button opens the question
 again with a note. A written "ok" on the step's result card, while its gate question is open, answers that question.
 
-Auto-tick (planPicks/<plan id>.autoTick, default off; the owner turns it on per plan): the session's proposed check is
-ticked by the bridge when proposed (stepcheck.propose), tick.by "auto", so a done report runs it with no question.
+Auto-tick (planPicks/<plan id>.autoTick, on unless the owner turns it off per plan; the owner's pick 2026-12-28 "On by
+default + dry run first"): on a done report the bridge runs the session's proposed check once in the plan's folder
+(stepcheck.auto_tick); exit 0 ticks it (tick.by "auto") so the report runs it with no question, any other exit sends
+the done report back to the session with the output.
 """
 from __future__ import annotations
 

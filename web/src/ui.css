@@ -289,6 +289,18 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .rec-id { display: inline-block; border: 2px solid; border-radius: 0.4rem; padding: 0 0.35rem; font-size: 0.75rem; font-weight: bold; margin-right: 0.4rem; white-space: nowrap; }
 .records-side select { width: 100%; margin: 0.3rem 0; }
 .rec-versions li { margin-bottom: 0.4rem; }
+/* the question inside a record (Records.tsx AskFold) */
+.ask-q, .ask-a { border-left: 4px solid var(--accent, #5aa9e6); padding: 0.2rem 0.7rem; margin: 0.4rem 0; border-radius: 0 0.4rem 0.4rem 0; background: rgba(90, 169, 230, 0.1); overflow-wrap: anywhere; }
+.ask-a { border-left-color: #7bd389; background: rgba(123, 211, 137, 0.1); }
+.ask-label { font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; color: #5aa9e6; }
+.ask-a .ask-label { color: #7bd389; }
+.ask-b { border-left: 4px solid currentColor; padding: 0.1rem 0.7rem; margin: 0.3rem 0; opacity: 0.75; overflow-wrap: anywhere; }
+.ask-opts { list-style: none; padding: 0; margin: 0.3rem 0; }
+.ask-opts li { padding: 0.1rem 0.5rem; border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 0.4rem; margin: 0.25rem 0; overflow-wrap: anywhere; }
+.ask-opts li.picked { border-color: #7bd389; }
+.ask-opts li.was { border-style: dashed; }
+.ask-mark { font-size: 0.8125rem; text-transform: uppercase; margin-right: 0.4rem; opacity: 0.8; }
+.ask-mark.ok { color: #7bd389; opacity: 1; }
 .linkish { background: none; border: none; padding: 0; color: var(--accent, #5aa9e6); text-decoration: underline; cursor: pointer; font: inherit; }
 .kb-line .good { color: #2fbf9b; font-weight: bold; }
 .kb-line .warn { color: var(--wait-fg); font-weight: bold; }
@@ -480,6 +492,7 @@ textarea, input, select { max-width: 100%; }
 .tab-menu-icon { flex: none; font-size: 1.125rem; line-height: 1; }
 .tab-menu-now { flex: 1 1 auto; white-space: normal; overflow-wrap: break-word; } /* P3: the tab name wraps */
 .tab-menu-other { flex: none; white-space: nowrap; }
+.tab-menu-switch { flex: none; color: var(--muted); font-size: 0.75em; }
 .tab-menu-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .tab-menu-item { border: none; border-radius: 0; border-left: 2px solid transparent; padding: 0.5rem 0.75rem 0.5rem 2.25rem; background: transparent;
   color: inherit; font-weight: 400; text-align: left; }
@@ -493,6 +506,8 @@ textarea, input, select { max-width: 100%; }
 .tab-menu-item.at .muted, .tab-menu-item.at .tab-menu-chord, .tab-menu-item.at .view-mark { color: inherit; }
 .tab-menu-item.dim:not(.at), .items-pop .row.dim:not(.at) { opacity: 0.5; }
 .tab-menu-none { padding: 0.5rem 0.75rem 0.5rem 2.25rem; margin: 0; }
+.tab-menu-help { margin: 0; padding: 0 0.75rem 0.375rem; }
+.tab-menu-current { margin-left: 0.5em; font-size: 0.75em; font-weight: 400; }
 
 /* The pictures a run made, on its run item (FileView.tsx RunPictures): a grid of small pictures, a press opens one. */
 .run-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.625rem; }
@@ -717,6 +732,13 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .menu-btn { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; }
 .menu-btn kbd, .top-more-menu kbd { font: inherit; font-size: 0.6875rem; font-weight: 400; padding: 0 0.3125rem; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--card); }
 .top .start-btn { margin-left: auto; }
+.top-notifications { position: relative; display: grid; place-items: center; flex: none; width: 1.25rem; height: 1.25rem; padding: 0; border-radius: 50%; }
+.top-notifications svg { width: 0.625rem; height: 0.625rem; }
+.top-notifications[aria-pressed="true"] { color: var(--live); }
+.top-notification-dot, .top-notification-mark { position: absolute; top: 0; right: 0; width: 0.375rem; height: 0.375rem; border: 1px solid var(--card); border-radius: 50%; }
+.top-notification-dot { background: var(--live); }
+.top-notification-mark { display: grid; place-items: center; background: var(--wait); color: var(--wait-fg); font-size: 0.25rem; font-weight: 700; line-height: 1; }
+.push-error { max-width: min(24rem, calc(100vw - 8rem)); overflow-wrap: anywhere; }
 .top.folded .top-more { margin-left: auto; }
 .top.folded .pr { margin-left: 0; }
 /* a bar too narrow for its items (topFit.ts; the owner, 2026-12-26): the menu button, ⋯ and the right panel button on one

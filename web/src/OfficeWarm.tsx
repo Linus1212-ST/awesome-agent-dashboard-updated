@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListFilter, typedInto, useListFilter } from "./ListFilter";
 import { passes, wordsOf } from "./filter";
 import { freeFields } from "./filterFields";
-import { Popup } from "./Popup";
+import { closeLast, Popup } from "./Popup";
 import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
   usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, type InboxItem, type Plan, type PlanStep, type Run, type RunWith, useProjectSettings } from "./data";
@@ -37,6 +37,7 @@ import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, PanelHead, RUN_AT_WORK, RUN_HELD, Row, RunStrip, runTime, useDraft, type Panel } from "./OfficeOrch";
 import { ProjectReport } from "./ProjectReport";
+import { officeBack, type OfficeWhere } from "./officeNav";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -55,7 +56,7 @@ import "./office-warm.css";
 
 // "ship": the hall inside the Report mothership (the owner, 2026-12-25: "The hall inside the ship, the Report tag, tap and fly-in on the ship" / "do it")
 // "ux": the gate hall inside the UI/UX Hall watchtower (the owner, 2026-12-25: "the UI/UX tower and hall is not here, apply it", "B. Build and push straight")
-type Where = { at: "town" } | { at: "ship" } | { at: "ux" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
+type Where = OfficeWhere;
 /** The live town under every level (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"):
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
@@ -191,7 +192,7 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
   const p = w.at === "floor" ? plans.find((x) => x.id === w.plan) : undefined;
   return (
     <nav className="ow-path" aria-label="Where you are">
-      {w.at !== "town" && <button className="ow-back" onClick={() => go(w.at === "floor" ? { at: "building", project: w.project } : { at: "town" })}>‹ Back</button>}
+      {w.at !== "town" && <button className="ow-back" onClick={() => go(w.at === "floor" ? { at: "building", project: w.project } : { at: "town" })}>‹ Back (Esc)</button>}
       <button className="ow-crumb" onClick={() => go({ at: "town" })}>Town</button>
       {t && <>› <button className="ow-crumb" onClick={() => go({ at: "building", project: t.id })}>{t.name}</button></>}
       {p && <>› <span className="ow-crumb on">{p.title}</span></>}
@@ -350,16 +351,18 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
     const key = (e: KeyboardEvent) => {
       if (!plainKeyFor(e, wrapRef.current)) return;
       if (e.key.toLowerCase() === "h") { e.preventDefault(); setHudNow((on) => { const v = !on; try { localStorage.setItem("aad.office.hud", v ? "on" : "off"); } catch { /* no storage */ } return v; }); }
-      // Escape goes one step out: the open panel, then the level (a popup that has the focus took the key already; in
-      // Fullscreen Escape leaves the fullscreen, Split.tsx)
-      else if (e.key === "Escape" && !e.defaultPrevented && !wrapRef.current!.closest(".app.full")) outRef.current(e);
+      // Escape goes one step out: the open panel, then the level (a popup that has the focus took the key already); in the
+      // town the next one leaves Present or Fullscreen (Split.tsx)
+      else if (e.key === "Escape" && !e.defaultPrevented) outRef.current(e);
     };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, []);
   const outRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   outRef.current = (e) => {
-    if (panel || waitsOpen) { setPanel(null); setWaitsOpen(false); }
-    else if (w.at !== "town") go(w.at === "floor" ? { at: "building", project: w.project } : { at: "town" });
+    const up = officeBack(w);
+    if (closeLast()) { /* the top popup over the Office is closed */ }
+    else if (panel || waitsOpen) { setPanel(null); setWaitsOpen(false); }
+    else if (up) go(up);
     else return;
     e.preventDefault();
   };
@@ -385,7 +388,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
   const failed24 = useMemo(() => (runs24 ?? []).filter((r) => r.status === "failed").sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [runs24]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
-  const gap = (what: string) => <div ref={wrapRef} className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back</button></div>;
+  const gap = (what: string) => <div ref={wrapRef} className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back (Esc)</button></div>;
   if (w.at !== "town" && w.at !== "ship" && w.at !== "ux" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
@@ -445,7 +448,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
             <div className="ow-head ow-head-c">
               <OfficeMenu onWaits={() => showWaits(tower.plans.map((p) => p.id))} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
-              <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title={"Back to the town from " + tower.name + " (Esc)"} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
               floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
@@ -457,7 +460,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
           <div className="ow-over ow-over-b ow-over-s" key="ship">
             <div className="ow-head ow-head-c">
               <OfficeMenu onWaits={() => showWaits(true)} items={open} stats={[["Projects", String(towers.length)]]} />
-              <button className="ow-cm-t" title="Back to the town from the mothership" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title="Back to the town from the mothership (Esc)" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
               <span className="ow-cm-t ow-tc-t" title="The hall of the Report mothership: one avatar per project, the Report leader on the dais. Tap a project's name to go to its house.">Report · hall</span>
             </div>
           </div>
@@ -467,7 +470,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession, onStart }
           <div className="ow-over ow-over-b ow-over-s" key="ux">
             <div className="ow-head ow-head-c">
               <OfficeMenu onWaits={() => showWaits(true)} items={open} stats={[["Projects", String(towers.length)]]} />
-              <button className="ow-cm-t" title="Back to the town from the UI/UX Hall" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title="Back to the town from the UI/UX Hall (Esc)" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
               <span className="ow-cm-t ow-tc-t" title="The gate hall of the UI/UX Hall: one gate per wall, one stand per scored rule. Each app with a UI stands at the gate of its worst wall, in the clear court with 0 wall fails, or on a waiting mat by the door when it has no measure yet.">UI/UX · hall</span>
             </div>
           </div>
@@ -721,7 +724,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, onWaits, link }: { plan: Plan
       {/* the corner: ≡ and ‹ Back to its building; every back button says only "Back" (the owner, 2026-12-18: "the back button using the plan name is too long, just keep the text back is enough with all of this button in all the screens") */}
       <div className="ow-head ow-head-c">
         <OfficeMenu onWaits={onWaits} items={waits} stats={game} />
-        <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
+        <button className="ow-cm-t" title={"Back to the building from " + plan.title + " (Esc)"} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>

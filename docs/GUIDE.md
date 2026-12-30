@@ -237,6 +237,11 @@ You can use the whole page with the keyboard. One box opens every tab and action
    same way. Runs, Report and Home open with no item popup.
 5. `Ctrl + Backspace` opens the item popup again. It works outside a text box.
 
+The menu marks the current tab and shows a message above the list when there are no matches. On a smaller screen,
+use **Change** beside the current tab to open the same picker.
+
+![Navigation menu showing the current tab and keyboard hints](img/navigation-menu.png)
+
 Keys inside a popup list:
 
 | Key | It does |
@@ -252,8 +257,9 @@ Keys inside a popup list:
   the box.
 - The actions in the box: Start a session, Start a plan, Split: Office + work, Present, Office fullscreen.
 - A tab picked in Office fullscreen ends the fullscreen and shows the tab.
-- With a panel open in the Office (All work, Waiting for you, a report), `Esc` closes the panel and the next `Esc` ends
-  the fullscreen. The button in the top right corner does the same, one step at a time.
+- In the Office `Esc` goes one step out: it closes the open panel (All work, Waiting for you, a report), then goes from a
+  floor to its building and from there to the town. In the town the next `Esc` ends the fullscreen. The button in the top
+  right corner closes the panel first too, then ends the fullscreen from any level.
 - The page has one view. Every tab is in the box. Work that started from the old Personal view is listed with the
   rest, with a green Personal tag.
 - A phone or a window under 900 px has no popup. The ☰ button opens the same box, and the list panel stays on the

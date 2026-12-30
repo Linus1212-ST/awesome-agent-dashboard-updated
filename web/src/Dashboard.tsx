@@ -334,7 +334,7 @@ export function Dashboard() {
   const phone = usePhone();
   const [phoneOpen, setPhoneOpen] = useState(!!opened.get("item"));
   const pickItem = (id: string) => (setPickedItem(id), setPhoneOpen(true), window.scrollTo(0, 0));
-  const [push, turnOnPush] = usePush();
+  const [push, togglePush, pushError, pushBusy] = usePush();
   const bridges = useBridges();
   // Runs tab box filter (the owner, 2026-12-02, "Box chips + count"); "" is every box
   const [runBox, setRunBox] = useState("");
@@ -571,7 +571,7 @@ export function Dashboard() {
         {topFolded && <button className="chip fold-top" aria-expanded={false} title="Show the top bar" aria-label="Show the top bar" onClick={() => setTopFolded(false)}>▾</button>}
         {keyNav && (
           <button className="chip menu-btn" aria-haspopup="dialog" title={`Every tab and action (${keyName("search")})`} onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
-            <span aria-hidden="true">☰</span> <b>{menuTabs.find((t) => t.id === tab)?.label ?? "Menu"}</b> <kbd>{keyName("search")}</kbd>
+            <span aria-hidden="true">☰</span> Menu: <b>{menuTabs.find((t) => t.id === tab)?.label ?? tab}</b> <kbd>{keyName("search")}</kbd>
           </button>
         )}
         {!topTight && <button className={waitCount ? "pill wait" : "pill"} onClick={openWaiting}>{waitLabel}</button>}
@@ -583,7 +583,27 @@ export function Dashboard() {
           {startLabel}
         </button>
         </>}
-        <TopMenu alert={health.newCode.length > 0 || push === "off" || (topTight && (waitCount > 0 || boxStats.length > 0))}
+        <button className="chip top-notifications" disabled={!push || push === "unsupported" || push === "home-screen" || push === "no-key" || pushBusy}
+          aria-label="Notifications" aria-describedby="push-status" aria-pressed={push === "on"}
+          title={pushError ?? (pushBusy ? "Updating notifications" : push === "on" ? "Notifications on - click to turn off" : push === "off" ? "Notifications off - click to turn on" : push ? PUSH_LABEL[push] : "Checking notification status")}
+          onClick={togglePush}>
+          {push === "on" ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2Zm6-6V11a6 6 0 0 0-5-5.91V4a1 1 0 0 0-2 0v1.09A6 6 0 0 0 6 11v5l-2 2v1h16v-1Z" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+              <path d="m3 3 18 18" />
+            </svg>
+          )}
+          {push === "on" && <span className="top-notification-dot" aria-hidden="true" />}
+          {push === "denied" && <span className="top-notification-mark" aria-hidden="true">!</span>}
+        </button>
+        <span id="push-status" className={pushError ? "stat bad push-error" : "sr-only"} role="status" aria-live="polite">
+          {pushError ?? (pushBusy ? "Updating notifications" : push === "on" ? "Notifications on" : push === "off" ? "Notifications off" : push === "denied" ? "Notifications blocked by browser settings" : push ? PUSH_LABEL[push] : "Checking notification status")}
+        </span>
+        <TopMenu alert={health.newCode.length > 0 || (topTight && (waitCount > 0 || boxStats.length > 0))}
           lines={[...(topTight ? boxStats : []),
             <span className="stat">{sessions.filter(isActive).length} active</span>,
             <span className="stat" title="list-price estimate; your plan is a subscription, not this bill">
@@ -600,7 +620,6 @@ export function Dashboard() {
             ...(topTight && !topFolded ? [{ id: "start", label: startLabel, run: openStart }] : []),
             { id: "split", label: split.mode === "off" ? "Split: Office + work" : "Back to one screen", run: () => split.setMode(toggleSplit(split.mode)) },
             { id: "fullscreen", label: "Office fullscreen", title: "Escape leaves", run: () => split.toggleFull() },
-            ...(push ? [{ id: "push", label: PUSH_LABEL[push], disabled: push !== "off", title: "A push when a run needs your approval and when a run ends", run: turnOnPush }] : []),
             { id: "keys", label: "Keyboard shortcuts", keys: keyName("keys"), run: () => window.dispatchEvent(new Event(SHORTCUTS_EVENT)) },
             { id: "fold", label: topFolded ? "Show the top bar" : "Fold the top bar", run: () => setTopFolded((f) => !f) },
             { id: "signout", label: "Sign out", run: () => void (isLocal() ? localSignOut() : signOut(auth)) },

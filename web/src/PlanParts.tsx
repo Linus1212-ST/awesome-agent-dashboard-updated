@@ -818,8 +818,8 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
         </select>
       </label>
       {together > 0 && <span className="small muted">{together} ticked Together</span>}
-      <label className="small" title="On: the bridge ticks the check command each session proposes, so a done report runs it with no question. Off (default): you tick each one, or answer the inbox question">
-        <input type="checkbox" checked={!!picks?.autoTick} onChange={(e) => setAutoTick(plan.id, e.target.checked).catch(fail)} /> Auto-tick checks
+      <label className="small" title="On (default): on a done report the bridge runs the proposed check once in the plan's folder; a pass ticks it, a fail goes back to the session. Off: you tick each one, or answer the inbox question">
+        <input type="checkbox" checked={picks?.autoTick !== false} onChange={(e) => setAutoTick(plan.id, e.target.checked).catch(fail)} /> Auto-tick checks
       </label>
       {w && <span className="small muted">{id}: Claude · handoff {w.fresh}</span>}
       {chain && (on || ended) && (

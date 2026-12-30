@@ -128,8 +128,93 @@ def handoff_hints(log: Path | None, cwd: str = "", skills_dir: Path | None = Non
     return found[:HINT_LOGS], named[:HINT_SKILLS]
 
 
+AGENT_TOOLS = ("Agent", "Task")
+AGENTS_BYTES = 16 * 1024 * 1024  # an agent call may sit far back in a long session's log
+_NOTE = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>.*?<status>([^<]+)</status>(?:.*?<summary>(.*?)</summary>)?", re.S)
+
+
+def _notes(text: str, calls: dict) -> None:
+    for tid, status, summary in _NOTE.findall(text):
+        if tid in calls:
+            calls[tid]["state"], calls[tid]["summary"] = status.strip(), (summary or "").strip()
+
+
+def open_agents(log: Path | None) -> list[dict]:
+    """The agents the old session started and left open: a background agent whose last notice is not "completed"
+    (failed at a usage limit, stopped, killed) or that has no notice at all, and a waited-for agent with no result.
+    An agent started again later under the same description that finished is not open. Each: id, desc, type, model,
+    state, summary, prompt (whole). The owner's pick, 2026-12-28, plan 8e077bed s17 F1 ("F1 + F2 + F3"): after the
+    usage limit of 2026-12-28 the new session had no list of its 4 stopped agents and dug their prompts out of the log."""
+    try:
+        size = Path(log).stat().st_size
+        with open(log, "rb") as f:
+            f.seek(max(0, size - AGENTS_BYTES))
+            data = f.read().decode("utf-8", "replace")
+    except (OSError, TypeError):
+        return []
+    calls: dict[str, dict] = {}
+    order: list[str] = []
+    for raw in data.splitlines():
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("isSidechain"):
+            continue
+        if d.get("type") not in ("assistant", "user"):
+            # a notice may land as a queued command (queue-operation content, attachment prompt) and never as a user line
+            for text in (d.get("content"), (d.get("attachment") or {}).get("prompt") if isinstance(d.get("attachment"), dict) else None):
+                if isinstance(text, str) and "<tool-use-id>" in text:
+                    _notes(text, calls)
+            continue
+        content = (d.get("message") or {}).get("content")
+        if d["type"] == "user" and isinstance(content, str):
+            _notes(content, calls)
+            continue
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if d["type"] == "assistant" and b.get("type") == "tool_use" and b.get("name") in AGENT_TOOLS:
+                i = b.get("input") or {}
+                calls[b["id"]] = {"id": b["id"], "desc": str(i.get("description") or "subagent"),
+                                  "type": str(i.get("subagent_type") or "general-purpose"), "model": str(i.get("model") or ""),
+                                  "background": i.get("run_in_background", True) is not False,
+                                  "prompt": str(i.get("prompt") or ""), "state": "", "summary": ""}
+                order.append(b["id"])
+            elif d["type"] == "user" and b.get("type") == "tool_result" and b.get("tool_use_id") in calls:
+                a = calls[b["tool_use_id"]]
+                if not a["background"]:
+                    a["state"] = "failed" if b.get("is_error") else "completed"
+            elif d["type"] == "user" and b.get("type") == "text":
+                _notes(str(b.get("text") or ""), calls)
+    done = {calls[k]["desc"] for k in order if calls[k]["state"] == "completed"}
+    out = []
+    for k in order:
+        a = calls[k]
+        if a["state"] == "completed" or a["desc"] in done:
+            continue
+        a["state"] = a["state"] or "no end mark, it was still working when the session stopped"
+        out.append(a)
+    return out
+
+
+def agents_part(agents: list[dict]) -> str:
+    """The handoff's part on the agents the old session left open, each with its prompt whole."""
+    if not agents:
+        return ""
+    rows = ["## Agents the old session left open\nThese agents of the old session did not finish. They belong to the "
+            "old session: this session cannot message them. Check which of the files each was to write already exist, "
+            "then start each again with its prompt below, telling it what is already written. Start at most 3 at once."]
+    for a in agents:
+        why = f" ({a['summary']})" if a.get("summary") else ""
+        rows.append(f"### {a['desc']} · {a['state']}{why} · {a['type']}" + (f", model {a['model']}" if a["model"] else "")
+                    + f"\n{redact(a['prompt'], 10**9)}")
+    return "\n\n".join(rows)
+
+
 def handoff_prompt(old_sid: str, old_log: str, turns: list[dict], message: str, plan_id: str = "", context: int = 0,
-                   plan_parts: dict | None = None, feedback: list[str] | None = None, skills: list[str] | None = None) -> str:
+                   plan_parts: dict | None = None, feedback: list[str] | None = None, skills: list[str] | None = None,
+                   agents: list[dict] | None = None) -> str:
     """The new session's first prompt: the handoff, then the owner's message. G3 (the owner, 2026-11-18: "all 5 gap,
     fix one by one"): the plan's rules and lessons go in whole (plan_parts, the current version's parts), so a fresh
     session keeps them even when the last turns do not say them; and the owner's feedback log is named to read."""
@@ -155,6 +240,8 @@ def handoff_prompt(old_sid: str, old_log: str, turns: list[dict], message: str, 
     if skills:
         tail.append("## The skills of this work\nThe old session worked with these skills; load each with the Skill tool "
                     "before building: " + ", ".join(skills) + ".")
+    if agents:
+        tail.append(agents_part(agents))
     tail.append(f"## The owner's message now\n{message}")
     # P11 (the owner, 2026-12-13: "do P11"): every turn goes in whole, prompt and reply, never cut with "…" (a cut reply
     # showed on Sessions as "P8 is pushed and live (main 9f8ea45; I c…"). The newest turns go first; when the next older
