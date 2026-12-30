@@ -67,12 +67,19 @@ for t in threads: t.join()
 '''
 
 
+class Store(FakeStore):
+    """The fake store plus the list read a run's start makes (projects.inherited reads the projects)."""
+
+    def find(self, coll, with_id=False, **kw):
+        return [{**d, "__id": p.split("/", 1)[1]} if with_id else dict(d) for p, d in self.docs.items() if p.startswith(coll + "/")]
+
+
 def setup(tmp_path, monkeypatch, bg="1.5"):
     fake = tmp_path / "fake_live.py"
     fake.write_text(FAKE)
     work = tmp_path / "work"
     work.mkdir()
-    store = FakeStore()
+    store = Store()
     monkeypatch.setenv("BG", bg)
     monkeypatch.setattr(runs_mod, "IDLE_CLOSE", 0.5, raising=False)
     import agent_bridge.liveturn as lt
@@ -149,6 +156,34 @@ def test_a_lifecycle_line_after_a_result_opens_no_row_and_the_next_message_goes_
     first = json.loads((tmp_path / "out" / f"{autos[0]['id']}.out").read_text().splitlines()[0])
     assert first["subtype"] == "init"
     assert not [c for c in rows() if c["status"] in ("running", "new", "waiting")]
+
+
+def test_a_message_whose_folder_is_spelled_with_other_slashes_goes_into_the_live_process(tmp_path, monkeypatch):
+    """Message 59af7874 (2026-12-30) carried K:/Projects/Claude/cc, its session's process K:\\Projects\\Claude\\cc: the
+    text compare kept it waiting "turn" for 5 hours behind an idle process (the owner: "build it and push it")."""
+    store, runs, work = setup(tmp_path, monkeypatch, bg="3")
+    cmd(store, "c1", action="start", folder=str(work), prompt="bg start")
+    runs.step()
+    sid = store.get("commands/c1")["sessionId"]
+    until(runs, lambda: store.get("commands/c1")["status"] == "done")
+    other = str(work).replace("\\", "/") if "\\" in str(work) else str(work) + "/"
+    assert other != str(work)
+    cmd(store, "m2", action="message", sessionId=sid, cwd=other, prompt="two")
+    until(runs, lambda: store.get("commands/m2")["status"] == "done", 2.5)  # before the 3 s job ends
+    m2 = store.get("commands/m2")
+    assert m2["pid"] == store.get("commands/c1")["pid"] and m2["liveIn"] == "c1"
+
+
+def test_a_message_for_another_folder_does_not_go_into_the_live_process(tmp_path, monkeypatch):
+    store, runs, work = setup(tmp_path, monkeypatch, bg="2")
+    (work / "sub").mkdir()
+    cmd(store, "c1", action="start", folder=str(work), prompt="bg x")
+    runs.step()
+    sid = store.get("commands/c1")["sessionId"]
+    until(runs, lambda: store.get("commands/c1")["status"] == "done")
+    cmd(store, "m2", action="message", sessionId=sid, cwd=str(work / "sub"), prompt="two")
+    runs.step()
+    assert not store.get("commands/m2").get("liveIn")
 
 
 def test_a_turn_with_no_background_job_closes_input_and_the_process_ends(tmp_path, monkeypatch):

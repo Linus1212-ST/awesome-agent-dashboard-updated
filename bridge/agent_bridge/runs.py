@@ -1318,7 +1318,13 @@ class Runs:
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         step = str(c.get("stepId") or "")[:20]
-        if (model, effort, mode, kind, step) != live.setting or getattr(live, "cwd", None) != cwd:
+        if (model, effort, mode, kind, step) != live.setting:
+            return None
+        at = getattr(live, "cwd", None)
+        # one folder in two spellings is the same folder (K:/Projects/Claude/cc and K:\Projects\Claude\cc): message
+        # 59af7874 waited "turn" 5 hours behind an idle process on the text compare (the owner, 2026-12-30: "build it
+        # and push it")
+        if at != cwd and not _same_folder(at or "", cwd):
             return None
         if c.get("generate"):
             try:
