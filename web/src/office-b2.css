@@ -105,3 +105,12 @@
 }
 /* state badges never under the 13 px floor (the Now panel's rows on a phone were 12.75 px) */
 :is(.oo-panel, .oo-pane) .oo-ph { font-size: max(13px, 0.85em); }
+
+/* The Last reply pager (FileView PcText) in an Office pane: the Office button look, so its arrows read at full contrast */
+.oo-pane .ob2-text button[aria-label="earlier turn"], .oo-pane .ob2-text button[aria-label="later turn"] { background: #fff; color: #3b2414; border: 1px solid #c9a27a; box-shadow: 0 2px 6px rgba(120, 60, 20, 0.2); }
+.oo-pane .ob2-text button[aria-label="earlier turn"]:disabled, .oo-pane .ob2-text button[aria-label="later turn"]:disabled { opacity: 1; background: #f3e6d4; color: #6b4c30; }
+.ow[data-theme="galaxy"] .oo-pane .ob2-text button[aria-label="earlier turn"], .ow[data-theme="galaxy"] .oo-pane .ob2-text button[aria-label="later turn"] { background: rgba(10, 30, 60, 0.95); color: #e8f4ff; border-color: rgba(111, 231, 255, 0.45); box-shadow: none; }
+
+/* A Now row whose buttons hold a run's own buttons (RunActs): no button stretches to the row's height */
+.oo-acts:has(> .ob2-acts) { align-items: center; flex-wrap: wrap; }
+.oo-acts > .ob2-acts { justify-content: flex-end; }
