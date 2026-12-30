@@ -94,12 +94,12 @@ export function NowPanel({ names, show, live, free, held, failed, plans, steps, 
     const t = where(r.planId), hold = RUN_HELD.has(r.status);
     return (
       <div key={r.id} className="oo-row" data-run={r.id}>
-        <div><span className={"oo-ph " + (bad ? "failed" : hold ? "held" : "live")}>{bad ? "failed" : hold ? "⏸ " + r.status : "● " + (r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
+        <div><span className={"oo-ph " + (bad ? "failed" : hold ? "held" : "live")}>{bad ? "failed" : hold ? "⏸ " + r.status : "● " + (r.agentsAtWork && !RUN_AT_WORK.has(r.status) ? `agents at work (${r.agentsAtWork})` : r.status === "running" ? "live" : r.status)}</span><b>{runTitle(r, plans, names)}</b>
           <br /><em>{r.machine}{r.headline?.now ? ` · ${r.headline.now}` : ""}</em></div>
         <div className="oo-acts">
           {t && r.planId ? <button className="oo-b oo-st" onClick={() => onFloor(t.id, r.planId!)}>Open</button>
             : r.sessionId && onOpenSession ? <button className="oo-b oo-st" onClick={() => onOpenSession(r.sessionId!)}>Open</button> : null}
-          {!bad && <StopRun run={r} />}
+          {!bad && !(r.agentsAtWork && !RUN_AT_WORK.has(r.status)) && <StopRun run={r} />}
         </div>
       </div>
     );

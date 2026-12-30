@@ -12,12 +12,13 @@ import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
-import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
+import { RECENT_DAYS, isRead, newestFirst, useAgentsAtWork, withAtWork, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useProjects, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
 import { BoxChips, JobList, MessageBox, PlanFromSession, RUN_SHOWN, RunList, SearchBox } from "./Runs";
 import { type FilterState, FilterMore, ListFilter, typedInto, useHits, useListFilter } from "./ListFilter";
 import { wordsOf } from "./filter";
 import { useProjectSettings } from "./data";
+import { ThreadAgents } from "./RunAgents";
 import { defaultOf, projectOf } from "./projectData";
 import { inboxFields, namesOf, planFields, runFields, sessionFields } from "./filterFields";
 import { type SlimInbox, type SlimRun, type SlimSession, useAllRows, useFilterRows, useRowsById } from "./filterRows";
@@ -167,6 +168,9 @@ export function Dashboard() {
   useLeft(moreInbox, liveInbox, "inbox");
   const inbox = liveInbox ? newestFirst(dedupe([...liveInbox, ...moreInbox.rows]), "createdAt") : null;
   const liveRuns = useRuns();
+  // runs whose turn ended while their agents still work stay in "Runs going now" (the owner's pick, 2026-12-30: "A. All 3 fixes")
+  const atWork = useAgentsAtWork();
+  const goingRuns = useMemo(() => withAtWork(liveRuns, atWork), [liveRuns, atWork]);
   useLeft(moreRuns, liveRuns, "commands");
   const jobs = useJobs();
   const runs = liveRuns ? newestFirst(dedupe([...liveRuns, ...moreRuns.rows]), "createdAt") : null;
@@ -470,7 +474,7 @@ export function Dashboard() {
     { id: "inbox", label: "Inbox", badge: waiting > 0 && <span className="count">{waiting}</span> },
     { id: "plans", label: "Plans" },
     { id: "sessions", label: "Sessions" },
-    { id: "runs", label: "Runs", badge: (runs ?? []).some((r) => r.status === "running") && <span className="dot live inline" /> },
+    { id: "runs", label: "Runs", badge: ((runs ?? []).some((r) => r.status === "running") || atWork.length > 0) && <span className="dot live inline" /> },
     { id: "report", label: "Report", title: "Each run's own numbers: tokens, tool calls, first reply and first chunk time, cost" },
     { id: "projects", label: "Projects", title: "Projects above plans: each with its plans and its own KB records" },
     { id: "records", label: "Records", title: "Records with ids: decisions, attempts, lessons, rules, findings" },
@@ -734,7 +738,7 @@ export function Dashboard() {
             {/* what runs comes first; the web search is under the lists. The owner (2026-12-26): "the run setting need to move
                 to setting page": the settings of a run are in the Settings tab, group "Runs" */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
-              runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
+              runs={dedupeRuns([...moreRuns.rows, ...goingRuns])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
             <ListFilter f={rf} fields={rFields} rows={rRows} what="runs" text={slimText} box error={rSlim.error} />
             {rMode ? (
               <>
@@ -744,10 +748,10 @@ export function Dashboard() {
               </>
             ) : (
               <>
-                <RunList runs={(liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
+                <RunList runs={goingRuns.filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} projectOf={runProject} onOpenProject={openProjectFold} />
                 <JobList jobs={(jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
                 <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
+                {moreRuns.rows.length > 0 && <RunList runs={moreRuns.rows.filter((r) => onBox(r) && !goingRuns.some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} projectOf={runProject} onOpenProject={openProjectFold} />}
                 <ul className="list"><MoreRow pager={moreRuns} what="runs" auto={false} /></ul>
               </>
             )}
@@ -864,6 +868,8 @@ function SessionView({ s, runs, pinned, onPin }: { s: Session; runs: Run[]; pinn
         <BoxTag name={s.machine} /> {s.workType} · last {ago(s.lastAt)} · {s.messages} replies
         {s.subagents > 0 && <> · {s.subagents} {s.subagents === 1 ? "subagent" : "subagents"}</>} · {Object.keys(s.models).map(shortModel).join(", ")}
       </p>
+      {/* the agents still at work in this thread, on its first screen (the owner's pick, 2026-12-30: "A. All 3 fixes") */}
+      <ThreadAgents sessionId={s.id} cwd={s.cwd} />
       <MessageBox key={s.id} s={s} runs={runs} />
       <PlanFromSession s={s} runs={runs} />
       <Section id="session.lastPrompt" title="Last prompt" shut>

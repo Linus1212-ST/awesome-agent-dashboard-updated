@@ -14,7 +14,7 @@ import { freeFields } from "./filterFields";
 import { Popup } from "./Popup";
 import { flushSync } from "react-dom";
 import { sendAsk, sendMessage, setLead, setOfficeRole, stopRun, useCommand, useLeads, useAllPlans, useAllSteps, useCheckRuns, useInbox, useOfficeRoles, usePlanCopies, usePlanInbox, usePlanMoves, usePlanPicks,
-  usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, type InboxItem, type Plan, type PlanStep, type Run, type RunWith } from "./data";
+  usePlanResults, usePlanRuns, usePlanSteps, usePlanVersions, useProjects, useResultItems, useRuns, useAgentsAtWork, withAtWork, type InboxItem, type Plan, type PlanStep, type Run, type RunWith } from "./data";
 import { RunWithPicker } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { ACTS, TurnRow } from "./TurnRow";
@@ -361,7 +361,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   const sessionNames = useMemo(() => new Map((sessions ?? []).map((x) => [x.id, x.title])), [sessions]);
   const liveRuns = useMemo(() => (live ?? []).filter((r) => r.action !== "stop" && r.action !== "job_stop"), [live]);
   // live = at work now; paused and waiting runs go to their own "held" list (the owner, 2026-12-20)
-  const workRuns = useMemo(() => liveRuns.filter((r) => RUN_AT_WORK.has(r.status)), [liveRuns]);
+  // a run whose turn ended while its agents still work counts as live, "agents at work (n)" (the owner's pick, 2026-12-30: "A. All 3 fixes")
+  const atWork = useAgentsAtWork();
+  const workRuns = useMemo(() => withAtWork(liveRuns.filter((r) => RUN_AT_WORK.has(r.status)), atWork.filter((r) => !liveRuns.some((x) => x.id === r.id))), [liveRuns, atWork]);
   const heldRuns = useMemo(() => liveRuns.filter((r) => RUN_HELD.has(r.status)), [liveRuns]);
   // a free session at work (heartbeat under 3 min) counts as live once; one the dashboard started already has its run row
   const freeLive = useMemo(() => free.filter((f) => f.live && !workRuns.some((r) => r.sessionId === f.id)).map((f) => ({ id: f.id, t: f.t })), [free, workRuns]);

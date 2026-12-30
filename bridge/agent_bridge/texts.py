@@ -460,7 +460,7 @@ class Texts:
 
         sid = _out_session(out) or self._run_field(run_id, "sessionId")
         log = self.log_of(sid) if sid else None
-        rows = agents_of(out, log.with_suffix("") / "subagents" if log else None)
+        rows = agents_of(out, log.with_suffix("") / "subagents" if log else None, self._host_check(run_id))
         for a in rows:
             if a["kind"] == "reporter" and a["state"] == "at work" and a.get("run"):
                 st = self._run_field(a["run"], "status")
@@ -471,6 +471,35 @@ class Texts:
                 elif st in ("failed", "lost"):
                     a["state"] = "failed"
         return rows
+
+    def _host_check(self, run_id: str):
+        """A call that says whether the claude process the run's agents live in still runs: the run's pid, made within
+        2 minutes of its start (of the process's first row for a row fed into a live process), so a reused pid is never
+        taken. None when the record names no pid (not known: nothing changes). Asked once per read."""
+        try:
+            c = (self.store.get(f"commands/{run_id}") or {}) if self.store is not None else {}
+        except Exception:  # noqa: BLE001: the board is drawn without it
+            return None
+        pid = c.get("pid")
+        if not pid:
+            return None
+        started = str(c.get("startedAt") or "")
+        if c.get("liveIn"):
+            try:
+                started = str((self.store.get(f"commands/{c['liveIn']}") or {}).get("startedAt") or started)
+            except Exception:  # noqa: BLE001
+                pass
+        if not started:
+            return None
+        said: list[bool] = []
+
+        def alive() -> bool:
+            if not said:
+                from .runs import live_claude
+
+                said.append(live_claude(pid, started) is not None)
+            return said[0]
+        return alive
 
     def agent_marks(self, run_ids: list) -> dict:
         """The mark of each listed run's row: its agents counted by state ({run id: {n, done, work, bad}}); a run with

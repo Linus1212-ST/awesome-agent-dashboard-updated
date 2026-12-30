@@ -33,7 +33,7 @@
 .oo-bar { height: 10px; background: #efdcc0; border-radius: 6px; overflow: hidden; display: flex; }
 .oo-bar s { display: block; background: #2e7d4f; text-decoration: none; }
 .oo-bar u { display: block; background: #b3261e; text-decoration: none; }
-.oo-ph { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 0.85em; color: #fff; background: #8a5a2b; margin-right: 6px; }
+.oo-ph { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: max(13px, 0.85em); color: #fff; background: #8a5a2b; margin-right: 6px; }
 .oo-ph.build { background: #1d5fa8; } .oo-ph.optimize { background: #6a3d9a; } .oo-ph.verify, .oo-ph.live { background: #2e7d4f; }
 .oo-ph.failed { background: #b3261e; } .oo-ph.remove { background: #5a5a5a; }
 .oo-ph.held { background: #5a6677; }
