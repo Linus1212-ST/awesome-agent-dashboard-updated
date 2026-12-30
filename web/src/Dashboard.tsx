@@ -863,13 +863,13 @@ function SessionView({ s, runs, pinned, onPin }: { s: Session; runs: Run[]; pinn
   return (
     <article data-quote-session={s.id}>
       <h1 className="session-head"><span className="grow">{s.title}</span><PinButton on={pinned} onToggle={onPin} big /></h1>
+      {/* the agents still at work in this thread, above the session line (the owner's picks, 2026-12-30: "A. All 3 fixes", "A. Move it above the session line") */}
+      <ThreadAgents sessionId={s.id} cwd={s.cwd} />
       {/* the short line; the folder, the start and the prompt count are the first line of the Last prompt fold (the owner, 2026-12-28: "the text in all area I see mostly no need display so first is optimize it"; his pick on the preview: "A. Build all as shown") */}
       <p className="meta" data-session-line>
         <BoxTag name={s.machine} /> {s.workType} · last {ago(s.lastAt)} · {s.messages} replies
         {s.subagents > 0 && <> · {s.subagents} {s.subagents === 1 ? "subagent" : "subagents"}</>} · {Object.keys(s.models).map(shortModel).join(", ")}
       </p>
-      {/* the agents still at work in this thread, on its first screen (the owner's pick, 2026-12-30: "A. All 3 fixes") */}
-      <ThreadAgents sessionId={s.id} cwd={s.cwd} />
       <MessageBox key={s.id} s={s} runs={runs} />
       <PlanFromSession s={s} runs={runs} />
       <Section id="session.lastPrompt" title="Last prompt" shut>
