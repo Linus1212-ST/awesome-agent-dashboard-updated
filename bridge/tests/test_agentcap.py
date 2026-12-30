@@ -253,9 +253,36 @@ def test_a_number_of_zero_refuses_every_one_of_that_kind(box):
 
 def test_a_broken_setting_falls_back_to_the_rule(tmp_path):
     from agent_bridge.agentcap import limits
-    rule = {"hand": {"max": 3, "model": "opus"}, "think": {"max": 1, "model": "fable"}}
+    rule = {"hand": {"max": 3, "model": "opus"}, "think": {"max": 1, "model": "fable"}, "main": ["fable", "opus"],
+            "helpers": ["Explore", "web-fetch"]}
     assert limits(tmp_path / "none.sqlite") == rule
     assert limits(make_db(tmp_path / "a.sqlite", {"subAgents": "x"})) == rule
-    bad = {"subAgents": {"hand": {"max": 99, "model": "gpt"}, "think": {"max": True, "model": ""}}}
+    bad = {"subAgents": {"hand": {"max": 99, "model": "gpt"}, "think": {"max": True, "model": ""}, "main": ["gpt"],
+                         "helpers": "Explore"}}
     assert limits(make_db(tmp_path / "b.sqlite", bad)) == rule
     assert limits(make_db(tmp_path / "c.sqlite", {"subAgents": {"hand": {"max": 5}}}))["hand"] == {"max": 5, "model": "opus"}
+
+
+def test_the_main_agent_runs_on_the_owner_s_models(box):
+    """The owner, 2026-12-29: "thread will be only 1 main agent as Fable of Opus start the work"; 2026-12-30: "build
+    and push both" (the field Main agent)."""
+    box.main("claude-sonnet-5-5")
+    why = box.pre(1, model="opus")
+    assert "main agent runs on Sonnet" in why and "Fable or Opus" in why
+    assert "main agent runs on Sonnet" in box.pre(2, subagent_type="Explore", model="haiku")  # a helper too
+    set_runs(box, {"subAgents": {"main": ["sonnet", "opus"]}})
+    assert box.pre(3, model="opus") is None
+    box.main("claude-fable-5-2")
+    assert "Opus or Sonnet" in box.pre(4, model="opus")  # Fable taken off the list
+    set_runs(box, {"subAgentCap": False, "subAgents": {"main": ["sonnet"]}})
+    assert box.pre(5, model="opus") is None  # the switch off refuses nothing
+
+
+def test_the_owner_sets_the_helper_types(box):
+    set_runs(box, {"subAgents": {"helpers": ["Plan", " web-fetch ", "bad name!", "Plan"]}})
+    assert box.pre(1, model="haiku", subagent_type="Plan") is None
+    assert box.pre(2, model="haiku", subagent_type="web-fetch") is None
+    why = box.pre(3, model="haiku", subagent_type="Explore")  # taken off the list: no helper any more
+    assert "refused" in why and "(Plan, web-fetch)" in why
+    set_runs(box, {"subAgents": {"helpers": []}})
+    assert "none set" in box.pre(4, model="haiku", subagent_type="web-fetch")

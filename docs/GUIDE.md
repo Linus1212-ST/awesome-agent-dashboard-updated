@@ -94,7 +94,9 @@ One session has one main agent; it thinks first. A hook counts the sub agents it
 
 A refused call tells the agent why. The settings are the last group of the Settings tab's Runs, "Sub agents": the
 switch (Cap, On or Off), and for each kind (Hand work, Thinking) a number from 0 to 9 and a model (Opus, Fable, Sonnet,
-Haiku). The numbers above are the start values. The hook reads all of it on every call, so a change applies to running
+Haiku), the models the main agent may run on (Main agent; start: Fable and Opus; on another model the session's sub
+agent calls are refused), and the agent types that count as a get-data helper (Get-data helpers; start: Explore,
+web-fetch). The numbers above are the start values. The hook reads all of it on every call, so a change applies to running
 sessions too. A box gets the hook from the right panel: Bridge health, pick the box, "Sub agent hook",
 "Copy the hook to this box". That writes these entries into the box's `~/.claude/settings.json` (the file before the
 change is kept beside it as `settings.json.before-agentcap`):

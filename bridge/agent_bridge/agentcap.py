@@ -41,6 +41,10 @@ think: {max, model}}, set in Settings, Runs, group "Sub agents", read on every c
 value falls back to the rule as he typed it: 3 on Opus for the hand work, 1 on Fable for the thinking. A sub agent on
 the thinking model is a thinker; one on the hand-work model (or on a model the hook cannot read) is hand work; any
 other model passes only for a get-data helper.
+Two more fields of the same setting (the owner, 2026-12-30: "build and push both"): main = the models the main agent
+may run on (his rule: "1 main agent as Fable of Opus"; a session whose main agent runs on another model gets every
+sub agent call refused, since the hook sees only those calls and cannot stop the run itself), and helpers = the agent
+types that count as a get-data helper (start: Explore, web-fetch; an empty list means no helper).
 """
 
 from __future__ import annotations
@@ -71,6 +75,7 @@ def state_dir() -> Path:
     return Path(os.environ.get("AAD_AGENTCAP_DIR") or Path(tempfile.gettempdir()) / "agentcap")
 
 
+MAIN = ("fable", "opus")  # the rule as typed: "1 main agent as Fable of Opus"
 MODELS = ("opus", "fable", "sonnet", "haiku")  # the model families the owner can pick for a kind
 MAX_PICK = 9  # the largest number the page offers
 NAME = {"opus": "Opus", "fable": "Fable", "sonnet": "Sonnet", "haiku": "Haiku"}
@@ -106,6 +111,12 @@ def limits_of(prefs: dict) -> dict:
         mx, md = row.get("max"), str(row.get("model") or "").lower()
         ok = isinstance(mx, int) and not isinstance(mx, bool) and 0 <= mx <= MAX_PICK
         out[kind] = {"max": mx if ok else n, "model": md if md in MODELS else model}
+    main = [str(m).lower() for m in sub["main"]] if isinstance(sub.get("main"), list) else []
+    main = [m for m in ("fable", "opus", "sonnet", "haiku") if m in main]  # read in the order of the rule
+    out["main"] = main or list(MAIN)  # no model left would refuse every session: the rule stands in
+    hs = sub.get("helpers")
+    out["helpers"] = ([h for h in dict.fromkeys(str(x).strip() for x in hs) if re.fullmatch(r"[A-Za-z0-9_.:-]{1,60}", h)][:20]
+                      if isinstance(hs, list) else list(HELPERS))
     return out
 
 
@@ -136,6 +147,10 @@ def kind_of(fam: str, helper: bool, lim: dict) -> str | None:
 
 def ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def names(models: list[str]) -> str:
+    return " or ".join(NAME[m] for m in models)
 
 
 def now_text(lim: dict) -> str:
@@ -274,12 +289,18 @@ def answer(ev: dict, db: Path | None = None, root: Path | None = None) -> dict |
         typ = ti.get("subagent_type") or "general-purpose"
         model, why = call_model(ev)
         fam = family(model)
-        helper = typ in HELPERS
+        helper = typ in lim["helpers"]
+        main_fam = family(main_model(ev.get("transcript_path", "")))
+        if on and main_fam and main_fam not in lim["main"]:  # a model the hook cannot read ("") is not refused
+            return deny(f"Sub agent cap: this session's main agent runs on {NAME.get(main_fam, 'another model')}; the "
+                        f"main agent runs on {names(lim['main'])} (Settings, Runs, Sub agents, Main agent), so it "
+                        "starts no sub agent. Do the work yourself. Rule: the owner, 2026-12-29: \"thread will be only "
+                        "1 main agent as Fable of Opus start the work\".")
         kind = kind_of(fam, helper, lim)
         if kind is None and on:
             hand = lim["hand"]["model"]
             return deny(f"Sub agent cap: a {typ} sub agent on {model} ({why}) is refused. Another model is only for a "
-                        f"get-data helper ({', '.join(HELPERS)}); work that touches the owner's data runs on "
+                        f"get-data helper ({', '.join(lim['helpers']) or 'none set'}); work that touches the owner's data runs on "
                         f"{NAME[hand]}: pass model: \"{hand}\". Rule: the owner, 2026-12-30: \"Small task like crawl or "
                         f"get data then yes, working touch my data with the flow then Opus only\". {now_text(lim)}.")
         kind = kind or "hand"
@@ -312,7 +333,7 @@ def answer(ev: dict, db: Path | None = None, root: Path | None = None) -> dict |
             else:  # started with no Agent call before it (a finished sub agent woken by a message): count it too
                 tp = agent_transcript(ev, aid)
                 model = main_model(tp)
-                helper = typ in HELPERS
+                helper = typ in limits(db)["helpers"]
                 st.items.append({"call": None, "agent": aid, "kind": kind_of(family(model), helper, limits(db)) or "hand",
                                  "model": model, "type": typ, "helper": helper, "desc": "woken again", "t": now,
                                  "transcript": tp})
@@ -379,7 +400,7 @@ def box_state(settings: Path | None = None, db: Path | None = None) -> dict:
     return {"file": path.as_posix(), "command": want, "installed": not missing and not other, "missing": missing,
             "other": other, "on": prefs.get("subAgentCap") is not False, "maxHand": lim["hand"]["max"],
             "maxThink": lim["think"]["max"], "handModel": lim["hand"]["model"], "thinkModel": lim["think"]["model"],
-            "helpers": list(HELPERS), "error": error}
+            "helpers": lim["helpers"], "mainModels": lim["main"], "error": error}
 
 
 def install(settings: Path | None = None, db: Path | None = None) -> dict:

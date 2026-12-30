@@ -1029,19 +1029,32 @@ export type BoxPrefs = { provider?: ProviderName } & Partial<Record<ProviderName
 // 2026-12-30: "I can config the numbers with the runs and models like I type in prompt previously so next time I can
 // change manually". The rule as he typed it (2026-12-29) is the start value: 3 on Opus for the hand work, 1 on Fable to think.
 export type SubKind = { max: number; model: string };
-export type SubAgents = { hand: SubKind; think: SubKind };
+// main: the models the main agent may run on ("1 main agent as Fable of Opus"); helpers: the agent types that count as a
+// get-data helper and may run on any model (the owner, 2026-12-30: "build and push both")
+export type SubAgents = { hand: SubKind; think: SubKind; main: string[]; helpers: string[] };
+export const MAIN_ORDER = ["fable", "opus", "sonnet", "haiku"]; // the main agent's models, read in the order of the rule
+export const HELPER_NAME = /^[A-Za-z0-9_.:-]{1,60}$/;
+// the helper list as typed in its field: names split by commas or spaces; the names the hook would drop are told apart
+export function helperList(text: string): { ok: string[]; bad: string[] } {
+  const all = [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+  return { ok: all.filter((h) => HELPER_NAME.test(h)).slice(0, 20), bad: all.filter((h) => !HELPER_NAME.test(h)) };
+}
 export const SUB_MODELS: [string, string][] = [["opus", "Opus"], ["fable", "Fable"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
 export const SUB_MAX = 9;
-export const SUB_RULE: SubAgents = { hand: { max: 3, model: "opus" }, think: { max: 1, model: "fable" } };
+export const SUB_RULE: SubAgents = { hand: { max: 3, model: "opus" }, think: { max: 1, model: "fable" }, main: ["fable", "opus"], helpers: ["Explore", "web-fetch"] };
 // the saved value as the hook reads it: a missing or unknown part falls back to the rule (the same checks as limits_of)
 export function subAgentsOf(x: unknown): SubAgents {
   const sub = (x && typeof x === "object" ? x : {}) as Record<string, { max?: unknown; model?: unknown } | undefined>;
+  const raw = sub as Record<string, unknown>;
+  const picked = Array.isArray(raw.main) ? raw.main.map((m) => String(m).toLowerCase()) : [];
+  const main = MAIN_ORDER.filter((m) => picked.includes(m));
+  const helpers = Array.isArray(raw.helpers) ? helperList(raw.helpers.map(String).join(",")).ok : SUB_RULE.helpers;
   const one = (k: "hand" | "think"): SubKind => {
     const mx = sub[k]?.max, md = String(sub[k]?.model ?? "").toLowerCase();
     return { max: typeof mx === "number" && Number.isInteger(mx) && mx >= 0 && mx <= SUB_MAX ? mx : SUB_RULE[k].max,
       model: SUB_MODELS.some(([m]) => m === md) ? md : SUB_RULE[k].model };
   };
-  return { hand: one("hand"), think: one("think") };
+  return { hand: one("hand"), think: one("think"), main: main.length ? main : SUB_RULE.main, helpers };
 }
 export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; subAgents: SubAgents; boxes: Record<string, BoxPrefs> };
 export function useRunPrefs(): RunPrefs | null {
