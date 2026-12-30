@@ -61,7 +61,14 @@ export function useSplit(open: TabId): { mode: SplitMode; setMode: (m: SplitMode
   // Escape leaves Present and Full, unless a popup or a dialog took the key first (they mark it handled)
   useEffect(() => {
     if (mode !== "present" && mode !== "full") return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); setMode(escapeMode(mode, before.current)); } };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const insideOffice = [...document.querySelectorAll<HTMLElement>(".ow[data-office]")]
+        .some((el) => el.dataset.office !== "town" && el.getClientRects().length > 0);
+      if (insideOffice) return;
+      e.preventDefault();
+      setMode(escapeMode(mode, before.current));
+    };
     document.addEventListener("keydown", key);
     // in browser fullscreen the browser takes Escape itself and only ends the fullscreen: Full ends with it
     const gone = () => { if (mode === "full" && !document.fullscreenElement) setMode(escapeMode("full", before.current)); };

@@ -60,9 +60,12 @@ h1 { font-size: 1.25rem; font-weight: 500; margin: 0 0 0.5rem; }
 h2 { font-size: 0.875rem; font-weight: 500; margin: 1.125rem 0 0.375rem; color: var(--muted); }
 /* Buttons: a thick coloured outline, a tint and bold text by role, so they never look like a status text (the owner's
    pick, 2026-11-10: "Outlined by role"). Default role: secondary (teal); .primary main (blue); .danger (red). */
-button { font: inherit; font-weight: 600; padding: 0.3125rem 0.75rem; border-radius: 8px; border: 2px solid var(--second); background: var(--second-bg); color: var(--second); cursor: pointer; }
-button:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+button { font: inherit; font-weight: 600; padding: 0.3125rem 0.75rem; border-radius: 8px; border: 2px solid var(--second); background: var(--second-bg); color: var(--second); cursor: pointer; transition: filter 140ms ease, box-shadow 140ms ease, border-color 140ms ease, background-color 140ms ease; }
+button:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16); }
 button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, .term:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* :where keeps this below the components that draw their own focus (file tree, split handle, run tree) */
+:where([role="button"], [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 table { width: 100%; border-collapse: collapse; }
 td { padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
@@ -103,7 +106,7 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 .tiles p { margin: 0; }
 .balance td + td { padding-left: 0.625rem; }
 .big { font-size: 1.375rem; font-weight: 500; font-variant-numeric: tabular-nums; text-align: left; }
-.card { max-width: 420px; margin: 15vh auto; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.card { max-width: 420px; margin: 15vh auto; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08); }
 /* local mode's sign-in (main.tsx LocalLogin): a name, a password and one button, each on its own line */
 .login { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 /* an input takes its label's size (the page-wide input rule), so the label stays at body size and its word is the small one */
@@ -127,10 +130,10 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 .gr { grid-area: gr; }
 .app > [hidden] { display: none; }
 .panel-btn { padding: 0 0.5rem; font-size: 1rem; line-height: 1.2; }
-.top { grid-area: top; display: flex; gap: 1rem; align-items: center; padding: 0.625rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.top { grid-area: top; display: flex; gap: 1rem; align-items: center; padding: 0.625rem 1rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(12px); flex-wrap: wrap; z-index: 20; }
 .top .right { margin-left: auto; }
 .stat { font-size: 0.8125rem; }
-.side { grid-area: side; border-right: 1px solid var(--line); overflow: auto; }
+.side { grid-area: side; border-right: 1px solid var(--line); overflow: auto; background: color-mix(in srgb, var(--card) 42%, var(--bg)); }
 .main { grid-area: main; overflow: auto; padding: 1rem 1.5rem; }
 .usage { grid-area: usage; border-left: 1px solid var(--line); overflow: auto; padding: 0 1rem 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0.75rem; border-bottom: 1px solid var(--line); }
@@ -172,7 +175,8 @@ button.ag-stop { border-color: var(--bad); color: var(--bad); }
 .ag-rep { border-left: 3px solid var(--second); padding-left: 0.5rem; }
 .ag-live .ag-st { margin: 0; }
 .list { list-style: none; margin: 0; padding: 0; }
-.row { display: flex; gap: 0.625rem; align-items: flex-start; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.row { display: flex; gap: 0.625rem; align-items: flex-start; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--line); cursor: pointer; transition: background-color 130ms ease, border-color 130ms ease; }
+.row:hover:not(.on) { background: color-mix(in srgb, var(--accent-bg) 55%, transparent); }
 .row.on { background: var(--accent-bg); }
 /* P2 (W1 contrast 4.5:1, the owner's OK 2026-12-12 "Build P2"): the picked row's muted text in the row colour */
 .row.on .muted, .row.on .more-btn { color: inherit; }
@@ -322,6 +326,7 @@ td + td { padding-left: 0.75rem; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr) !important; /* P18 (the owner, 2026-12-14: "Build P18"): the column shrinks to the screen, a wide card never widens the page */ grid-template-areas: "top" "side" "main" "usage"; height: auto; }
+  .top { position: sticky; top: 0; }
   .gutter, .panel-btn:not(.pr) { display: none; } /* the right toggle stays (the owner, 2026-12-14: "build it and show too, when hidden top I want to see 3 things: reveal top, <n> waiting for me, reveal right") */
   .side, .usage { border: none; }
   .side { max-height: 50vh; }

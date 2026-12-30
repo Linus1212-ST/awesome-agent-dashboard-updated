@@ -35,6 +35,7 @@ import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
 import { ProjectReport } from "./ProjectReport";
+import { officeBack, type OfficeWhere } from "./officeNav";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -53,7 +54,7 @@ import "./office-warm.css";
 
 // "ship": the hall inside the Report mothership (the owner, 2026-12-25: "The hall inside the ship, the Report tag, tap and fly-in on the ship" / "do it")
 // "ux": the gate hall inside the UI/UX Hall watchtower (the owner, 2026-12-25: "the UI/UX tower and hall is not here, apply it", "B. Build and push straight")
-type Where = { at: "town" } | { at: "ship" } | { at: "ux" } | { at: "building"; project: string } | { at: "floor"; project: string; plan: string; view: "list" | "office" };
+type Where = OfficeWhere;
 /** The live town under every level (the owner, 2026-12-18: "zoom in will match the style and no glitch for user to see"):
  * the floor hands its robots to it through this link. */
 type Bots = { roles: RoleNow[]; onRole: (r: Role) => void } | null;
@@ -202,7 +203,7 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
   const p = w.at === "floor" ? plans.find((x) => x.id === w.plan) : undefined;
   return (
     <nav className="ow-path" aria-label="Where you are">
-      {w.at !== "town" && <button className="ow-back" onClick={() => go(w.at === "floor" ? { at: "building", project: w.project } : { at: "town" })}>‹ Back</button>}
+      {w.at !== "town" && <button className="ow-back" onClick={() => go(w.at === "floor" ? { at: "building", project: w.project } : { at: "town" })}>‹ Back (Esc)</button>}
       <button className="ow-crumb" onClick={() => go({ at: "town" })}>Town</button>
       {t && <>› <button className="ow-crumb" onClick={() => go({ at: "building", project: t.id })}>{t.name}</button></>}
       {p && <>› <span className="ow-crumb on">{p.title}</span></>}
@@ -259,6 +260,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     setTrans({ dir: d > depth ? "in" : "out", from: last.current, R, W, H, shiftOld: above, shiftNew, sc, list: d < depth ? entry.current[d + 1]?.list ?? 0 : 0 });
     goNow(x);
   };
+  const whereNow = useRef(w); whereNow.current = w;
+  const goNowLatest = useRef(go); goNowLatest.current = go;
   useLayoutEffect(() => {
     if (!trans) return;
     const o = oldRef.current, n = newRef.current;
@@ -350,7 +353,15 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   const [hud, setHudNow] = useState(() => { try { return localStorage.getItem("aad.office.hud") !== "off"; } catch { return true; } });
   const setHud = (on: boolean) => { setHudNow(on); try { localStorage.setItem("aad.office.hud", on ? "on" : "off"); } catch { /* no storage */ } };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { const el = e.target as HTMLElement | null; if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key === "Escape") {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
+        const parent = officeBack(whereNow.current);
+        if (parent) { e.preventDefault(); goNowLatest.current(parent); }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
       if (e.key.toLowerCase() === "h") { e.preventDefault(); setHudNow((on) => { const v = !on; try { localStorage.setItem("aad.office.hud", v ? "on" : "off"); } catch { /* no storage */ } return v; }); } };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, []);
@@ -368,7 +379,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   const failed24 = useMemo(() => (runs24 ?? []).filter((r) => r.status === "failed").sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), [runs24]);
   if (!projects || !all) return <p className="muted">Loading the town</p>;
   // a short read gap (the plan list refreshing) never moves you: the place waits, with a way back
-  const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back</button></div>;
+  const gap = (what: string) => <div className="ow"><Path w={{ at: "town" }} towers={towers} plans={plans} go={go} /><p className="muted">Reading {what}</p><button className="ow-back" onClick={() => go({ at: "town" })}>‹ Back (Esc)</button></div>;
   if (w.at !== "town" && w.at !== "ship" && w.at !== "ux" && !towers.some((t) => t.id === w.project)) return gap("the project");
   const sumXp = (ps: Plan[]) => ps.reduce((a, p) => a + (xp?.[p.id]?.xp ?? 0), 0);
   const daysOf = (ps: Plan[]) => ps.flatMap((p) => xp?.[p.id]?.days ?? []);
@@ -430,7 +441,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
             <div className="ow-head ow-head-c">
               <OfficeMenu onOpen={onOpenItem} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
-              <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title={"Back to the town from " + tower.name + " (Esc)"} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
               floors={tower.plans.map((p, i) => { const f = tower.floors.find((x) => x.id === p.id)!; return { plan: p, n: tower.plans.length - i, xp: xp?.[p.id]?.xp ?? 0, working: f.working, waits: f.waits }; })}
@@ -442,7 +453,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
           <div className="ow-over ow-over-b ow-over-s" key="ship">
             <div className="ow-head ow-head-c">
               <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
-              <button className="ow-cm-t" title="Back to the town from the mothership" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title="Back to the town from the mothership (Esc)" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
               <span className="ow-cm-t ow-tc-t" title="The hall of the Report mothership: one avatar per project, the Report leader on the dais. Tap a project's name to go to its house.">Report · hall</span>
             </div>
           </div>
@@ -452,7 +463,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
           <div className="ow-over ow-over-b ow-over-s" key="ux">
             <div className="ow-head ow-head-c">
               <OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)]]} />
-              <button className="ow-cm-t" title="Back to the town from the UI/UX Hall" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
+              <button className="ow-cm-t" title="Back to the town from the UI/UX Hall (Esc)" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
               <span className="ow-cm-t ow-tc-t" title="The gate hall of the UI/UX Hall: one gate per wall, one stand per scored rule. Each app with a UI stands at the gate of its worst wall, in the clear court with 0 wall fails, or on a waiting mat by the door when it has no measure yet.">UI/UX · hall</span>
             </div>
           </div>
@@ -699,7 +710,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
       {/* the corner: ≡ and ‹ Back to its building; every back button says only "Back" (the owner, 2026-12-18: "the back button using the plan name is too long, just keep the text back is enough with all of this button in all the screens") */}
       <div className="ow-head ow-head-c">
         <OfficeMenu onOpen={onOpenItem} items={waits} plans={[plan]} stats={game} />
-        <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
+        <button className="ow-cm-t" title={"Back to the building from " + plan.title + " (Esc)"} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>
