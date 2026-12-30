@@ -216,3 +216,46 @@ def test_hooks_over_the_signed_port(tmp_path, monkeypatch):
         assert code == 200 and a["installed"] is True and f.exists()
     finally:
         srv.shutdown()
+
+
+def set_runs(box, runs):
+    con = sqlite3.connect(box.db)
+    con.execute("update docs set data=? where path='meta/runs'", (json.dumps(runs),))
+    con.commit()
+    con.close()
+
+
+def test_the_owner_sets_the_numbers(box):
+    """The owner, 2026-12-30: "I can config the numbers with the runs and models like I type in prompt previously"."""
+    set_runs(box, {"subAgents": {"hand": {"max": 2, "model": "opus"}, "think": {"max": 2, "model": "fable"}}})
+    assert [box.pre(n, model="opus") for n in (1, 2)] == [None, None]
+    why = box.pre(3, model="opus")
+    assert "3rd hand-work sub agent" in why and "at most 2 on Opus for the hand work" in why
+    assert [box.pre(n, model="fable") for n in (4, 5)] == [None, None]
+    assert "3rd Fable sub agent" in box.pre(6, model="fable")
+
+
+def test_the_owner_sets_the_models(box):
+    set_runs(box, {"subAgents": {"hand": {"max": 3, "model": "sonnet"}, "think": {"max": 1, "model": "opus"}}})
+    assert box.pre(1, model="sonnet") is None and box.pre(2, model="opus") is None
+    assert [i["kind"] for i in box.running()] == ["hand", "think"]
+    assert "2nd Opus sub agent (thinker)" in box.pre(3, model="opus")
+    why = box.pre(4, model="fable", subagent_type="general-purpose")  # neither kind's model, and no helper
+    assert "refused" in why and 'model: "sonnet"' in why
+    assert box.pre(5, model="haiku", subagent_type="Explore") is None  # a get-data helper still passes
+
+
+def test_a_number_of_zero_refuses_every_one_of_that_kind(box):
+    set_runs(box, {"subAgents": {"think": {"max": 0, "model": "fable"}}})
+    assert "1st Fable sub agent" in box.pre(1, model="fable")
+    assert box.pre(2, model="opus") is None  # the hand work keeps the rule's 3
+
+
+def test_a_broken_setting_falls_back_to_the_rule(tmp_path):
+    from agent_bridge.agentcap import limits
+    rule = {"hand": {"max": 3, "model": "opus"}, "think": {"max": 1, "model": "fable"}}
+    assert limits(tmp_path / "none.sqlite") == rule
+    assert limits(make_db(tmp_path / "a.sqlite", {"subAgents": "x"})) == rule
+    bad = {"subAgents": {"hand": {"max": 99, "model": "gpt"}, "think": {"max": True, "model": ""}}}
+    assert limits(make_db(tmp_path / "b.sqlite", bad)) == rule
+    assert limits(make_db(tmp_path / "c.sqlite", {"subAgents": {"hand": {"max": 5}}}))["hand"] == {"max": 5, "model": "opus"}

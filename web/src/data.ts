@@ -1025,12 +1025,30 @@ export const DEFAULT_EFFORT = "medium";
 // run takes on that bridge, and per provider the model and effort. The bridge reads boxes.<its name>.claude (run_with).
 export type BoxPick = { model?: string; effort?: string; server?: string };
 export type BoxPrefs = { provider?: ProviderName } & Partial<Record<ProviderName, BoxPick>>;
-export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; boxes: Record<string, BoxPrefs> };
+// The sub agent cap's numbers and models (bridge agentcap.py limits_of reads meta/runs subAgents on every call). The owner,
+// 2026-12-30: "I can config the numbers with the runs and models like I type in prompt previously so next time I can
+// change manually". The rule as he typed it (2026-12-29) is the start value: 3 on Opus for the hand work, 1 on Fable to think.
+export type SubKind = { max: number; model: string };
+export type SubAgents = { hand: SubKind; think: SubKind };
+export const SUB_MODELS: [string, string][] = [["opus", "Opus"], ["fable", "Fable"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
+export const SUB_MAX = 9;
+export const SUB_RULE: SubAgents = { hand: { max: 3, model: "opus" }, think: { max: 1, model: "fable" } };
+// the saved value as the hook reads it: a missing or unknown part falls back to the rule (the same checks as limits_of)
+export function subAgentsOf(x: unknown): SubAgents {
+  const sub = (x && typeof x === "object" ? x : {}) as Record<string, { max?: unknown; model?: unknown } | undefined>;
+  const one = (k: "hand" | "think"): SubKind => {
+    const mx = sub[k]?.max, md = String(sub[k]?.model ?? "").toLowerCase();
+    return { max: typeof mx === "number" && Number.isInteger(mx) && mx >= 0 && mx <= SUB_MAX ? mx : SUB_RULE[k].max,
+      model: SUB_MODELS.some(([m]) => m === md) ? md : SUB_RULE[k].model };
+  };
+  return { hand: one("hand"), think: one("think") };
+}
+export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; subAgents: SubAgents; boxes: Record<string, BoxPrefs> };
 export function useRunPrefs(): RunPrefs | null {
   const [p, setP] = useState<RunPrefs | null>(null);
   useEffect(() => onSnapshot(doc(db, "meta", "runs"), (d) => {
     const x = d.data() ?? {};
-    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), autoDelete: x.autoDelete === true, subAgentCap: x.subAgentCap !== false, boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
+    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), autoDelete: x.autoDelete === true, subAgentCap: x.subAgentCap !== false, subAgents: subAgentsOf(x.subAgents), boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
   }), []);
   return p;
 }
@@ -1038,7 +1056,7 @@ export function useRunPrefs(): RunPrefs | null {
 // and off"; the delete gate hook (bridge dangerhook.py) reads it on every call, so a switch applies to running runs too
 // subAgentCap: the owner, 2026-12-30, "Implement turn on/off toggle in setting page"; the sub agent cap hook (bridge
 // agentcap.py) reads meta/runs subAgentCap on every call, so a switch applies to running sessions too; on unless false
-export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean }>) =>
+export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; subAgents: SubAgents }>) =>
   setDoc(doc(db, "meta", "runs"), { ...p, changedAt: new Date().toISOString() }, { merge: true });
 // one bridge's run setting: maps merge deep on the bridge (localdb deep_merge), so the other bridges' settings stay
 export const setBoxPrefs = (box: string, p: BoxPrefs) =>

@@ -8,7 +8,8 @@ import { Section } from "./Section";
 // tap. The switch itself is meta/runs subAgentCap (Settings, Runs), read by the hook on every call.
 
 export type HookState = { file: string; command: string; installed: boolean; missing: string[]; other: string[]; on: boolean;
-  maxHand: number; maxThink: number; helpers: string[]; error: string };
+  maxHand: number; maxThink: number; handModel?: string; thinkModel?: string; helpers: string[]; error: string };
+const cap = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
 export const OLD_BRIDGE = "This box's bridge is older: update and restart it, then copy.";
 
 // The header word, read at a glance (the owner reads the header, not the body).
@@ -28,7 +29,7 @@ export function HookBody({ box, st, old, error, ask, busy, onAsk, onCopy, onCanc
       {old && <p className="warn-text">{OLD_BRIDGE}</p>}
       {st && (
         <>
-          <p>At most {st.maxHand} Opus sub agents and {st.maxThink} Fable sub agent at one time; the Workflow tool is locked.</p>
+          <p>At most {st.maxHand} {cap(st.handModel ?? "opus")} sub agents and {st.maxThink} {cap(st.thinkModel ?? "fable")} sub agent at one time; the Workflow tool is locked.</p>
           <p>Switch: {st.on ? "on" : "off"} (Settings, Runs)</p>
           <p className="muted">{st.file}</p>
           {!st.installed && (st.missing ?? []).length > 0 && (
