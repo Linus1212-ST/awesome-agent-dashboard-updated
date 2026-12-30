@@ -35,21 +35,27 @@
 .app.split.full { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr); grid-template-areas: "office"; }
 .app.split.full > .top, .app.split.full > .main, .app.split.full > .side:not(.items-pop) { display: none; }
 .split-office { position: relative; }
-.split-leave { position: sticky; top: 0; float: right; z-index: 5; margin: 0 0 0.25rem 0.5rem; }
+/* D (the owner, 2026-12-17: "I want the map in building office to be bigger"): the way out and ⛶ lie on the Office's own head,
+   in its chip size and colours, so the Office keeps the whole pane. --acts is the room the head keeps for them */
+.split-acts { position: absolute; top: calc(1rem + 10px); right: calc(1.25rem + 12px); z-index: 5; display: flex; gap: 8px; }
+.split-acts .split-leave { font-size: 17px; line-height: 1.3; min-height: 36px; padding: 0 14px; margin: 0; white-space: nowrap;
+  background: var(--sky-bar); color: var(--sky-fg); border: 1px solid var(--sky-edge); border-radius: 999px; box-shadow: var(--sky-glass); backdrop-filter: blur(12px) saturate(1.3); }
+@media (pointer: coarse) { .split-acts .split-leave { min-height: 44px; } }
+.split-office:has(.ow[data-theme="galaxy"]) .split-leave { --sky-bar: rgba(4, 14, 34, 0.94); --sky-fg: #e8f4ff; --sky-edge: rgba(111, 231, 255, 0.45); border-radius: 4px; }
+.split-office { --acts: 165px; } .split-office[data-split="present"] { --acts: 385px; } .split-office[data-split="full"] { --acts: 245px; }
+.split-office .ow-head { padding-right: var(--acts); } .split-office .ow-tc { max-width: calc(100% - var(--acts)); }
+/* a narrow Office: each button is its sign only, so the place's name keeps its room */
+.split-office { container: pane / inline-size; }
+@container pane (max-width: 559px) { .split-acts .split-leave { width: 44px; padding: 0; } .split-leave .w { display: none; } .split-office > * { --acts: 60px; } }
+@container pane (max-width: 699px) { .app.present .split-acts .split-leave { width: 44px; padding: 0; } .app.present .split-leave .w { display: none; } .app.present .split-office > * { --acts: 112px; } }
 /* Phone and narrow windows (900 px and less): one column, Office above the work, the page scrolls as one, no
    sideways scroll; the list panel keeps its place above the body as on the normal phone page */
 @media (max-width: 900px) {
-  .app.split, .app.split.present { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none; grid-template-areas: "top" "office" "side" "main"; height: auto; }
-  /* Present narrow: one screen high, Office on top (--present-office-v % of the height), the handle, the work below */
-  .app.split.present { grid-template-columns: minmax(0, 1fr) !important; height: 100dvh;
-    grid-template-rows: calc(var(--present-office-v, 45) * 1dvh) 12px minmax(0, 1fr); grid-template-areas: "office" "handle" "main"; }
+  .app.split:not(.present) { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none; grid-template-areas: "top" "office" "side" "main"; height: auto; }
+  .app.split.present { height: 100dvh; }
   .app.split.present > .side:not(.items-pop) { display: none; }
   .app.split.present > .split-office { overflow: auto; border-bottom: none; }
-  .present-handle { cursor: row-resize; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .present-handle::before { width: 3rem; height: 4px; }
-  /* the corner buttons sit on their own row, so the Office header keeps its width on a phone */
-  .app.split.present .split-leave { float: none; position: static; margin: 0 0.5rem 0.5rem 0; }
-  .present-handle:hover::before, .present-handle:focus-visible::before, .present-handle.drag::before { width: 5rem; height: 4px; }
+  .split-acts { top: calc(0.75rem + 10px); right: calc(0.75rem + 12px); }
   .app.split:not(.present) > .present-handle, .sheet-bar { display: none; }
   .app.split > .side:not(.items-pop) { display: block; }
   .app.split > .side[hidden] { display: none; }
@@ -58,30 +64,29 @@
   .app.split.full > .side:not(.items-pop) { display: none; }
   .app.split.full > .split-office { border-bottom: none; }
 }
+/* Present narrow (NARROW in Split.tsx): one screen high, Office on top (--present-office-v % of the height), the handle, the
+   work below. A phone on its side has no height for that: there the two stay side by side */
+@media (max-width: 900px) and (min-height: 501px) {
+  .app.split.present { grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: calc(var(--present-office-v, 45) * 1dvh) 12px minmax(0, 1fr); grid-template-areas: "office" "handle" "main"; }
+  .present-handle { cursor: row-resize; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .present-handle::before { width: 3rem; height: 4px; }
+  .present-handle:hover::before, .present-handle:focus-visible::before, .present-handle.drag::before { width: 5rem; height: 4px; }
+}
 /* Full fills the whole screen (the owner, 2026-12-16: "the fullscreen is not full when a black is in the right side"): no dark
-   frame around the Office, the cream reaches every edge; the Leave button floats on the cream at the top right */
-.app.split.full > .split-office { padding: 0; background: #fbf1e1; }
+   frame around the Office, it reaches every edge; the Leave button floats on it at the top right */
+.app.split.full > .split-office { padding: 0; background: var(--bg); }
 .app.split.full > .split-office .ow-zoomwrap, .app.split.full > .split-office .ow { border-radius: 0; }
-.app.split.full .split-leave { margin: 0.5rem 0.75rem 0 0.5rem; }
-/* the Leave chip takes no room in Full (the owner, 2026-12-16: "the black area caused by the chip leave"): it lies on the
-   Office's own top bar, in the Office's cream colours, and the bar keeps space for it on the right */
-.app.split.full .split-leave { position: fixed; top: 0.5rem; right: 0.75rem; float: none; margin: 0; z-index: 60;
-  background: #fffaf2; color: #2b1d14; border: 2px solid #e3c9a6; }
-.app.split.full .split-leave:hover, .app.split.full .split-leave:focus-visible { border-color: #2b1d14; }
-.app.split.full .ow-head { padding-right: var(--leave-w, 10.5rem); }
+/* the Leave chip takes no room in Full (the owner, 2026-12-16: "the black area caused by the chip leave") */
+.app.split.full .split-acts { position: fixed; top: 10px; right: 12px; z-index: 60; }
 /* Full: the drawing is the whole screen (the owner, 2026-12-17: "in the full office view I want the full background apply to
    the full screen, for now the top and bottom still has different color so the zoom effect is not so good"). The town's
    canvas and the house's sky lie under the whole Office; the head, the town bar and the note float on it, each in its own
    chip, so no band of another colour is left at the top or the bottom. The floor keeps its cream, the same as its drawing. */
 .app.split.full .ow-zoom > .ow { position: relative; }
-.app.split.full .ow-zoom > .ow > .ow-head, .app.split.full .ow-town-bar, .app.split.full .ow-zoom > .ow > .ow-note { position: relative; z-index: 2; pointer-events: none; }
-.app.split.full .ow-head > *, .app.split.full .ow-head .ow-game > *, .app.split.full .ow-town-bar > * { pointer-events: auto; }
-.app.split.full .ow-head .ow-game { pointer-events: none; }
-.app.split.full .ow-path { background: rgba(255, 250, 242, 0.92); border-radius: 14px; padding: 0.1rem 0.4rem; box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
-.app.split.full .ow-town-bar { align-self: flex-start; }
-.app.split.full .ow-town-bar .ow-chip, .app.split.full .ow-head .ow-stat { box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
-.app.split.full .ow-zoom > .ow > .ow-note { align-self: flex-start; margin: 0; background: rgba(255, 250, 242, 0.92); border-radius: 14px; padding: 0.1rem 0.7rem;
-  box-shadow: 0 4px 12px rgba(60, 40, 20, 0.18); }
+.app.split.full .ow-zoom > .ow > .ow-head { position: relative; z-index: 2; pointer-events: none; }
+.app.split.full .ow-head > * { pointer-events: auto; }
+.app.split.full .ow-path { background: var(--card); border-radius: 14px; padding: 0.1rem 0.4rem; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); }
 /* the town: its stage box covers the whole Office, under the head (drag and wheel still reach the town: the box is inside it) */
 .app.split.full .ow-town .ow-stagebox { position: absolute; inset: 0; z-index: 1; overflow: hidden; align-items: center;
   background: radial-gradient(ellipse at 50% 50%, #fff4dd 30%, #ead8bd 100%); }
@@ -89,17 +94,3 @@
 .app.split.full .ow-town .ow-stage { border-radius: 0; }
 /* a tall phone: the whole town across the width, in the room between the town bar and the note */
 .app.split.full .ow-town .ow-stagebox[data-fit="contain"] { padding: var(--ow-top, 0px) 0 var(--ow-bot, 0px); box-sizing: border-box; }
-
-/* D (the owner, 2026-12-17: "I want the map in building office to be bigger so the text and label can easier to look and
-   feel"; "D: C + Office wider (62/38)"): in Split the Fullscreen chip sits on the Office's own head instead of a strip
-   beside it, so the Office takes the whole column; the town buttons stay on one smaller row; the note line is not drawn */
-.split-office[data-split="split"] > .split-leave { position: absolute; float: none; top: 1.35rem; right: 1.9rem; margin: 0; font-size: 0.7rem; padding: 0.1rem 0.7rem; }
-.split-office[data-split="split"] .ow-head { padding-right: 8.5rem; }
-.split-office[data-split="split"] .ow-town-bar { gap: 0.35rem; }
-.split-office[data-split="split"] .ow-town-bar .ow-chip { font-size: 0.65rem; padding: 0.1rem 0.65rem; min-height: 34px; white-space: nowrap; }
-.split-office[data-split="split"] .ow > .ow-note { display: none; }
-@media (max-width: 900px) {
-  .split-office[data-split="split"] > .split-leave { top: 1.2rem; right: 1.4rem; }
-  .split-office[data-split="split"] .ow-head { padding-right: 7.5rem; }
-  .split-office[data-split="split"] .ow-town-bar .ow-chip { font-size: 0.8rem; min-height: 32px; }
-}

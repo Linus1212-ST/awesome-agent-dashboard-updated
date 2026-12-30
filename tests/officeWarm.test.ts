@@ -50,6 +50,15 @@ describe("town", () => {
     expect(t[0].floors[0]).toEqual({ id: "new", working: 1, waits: 1 });
     expect(t.reduce((a, x) => a + x.floors.length, 0)).toBe(plans.length);
   });
+  it("an archived project has no house, the others keep their place and colour, and it is back while a run works in it", () => {
+    const three: Project[] = [{ id: "kai", name: "kai" }, { id: "b", name: "Shop", archivedAt: "2026-12-16T00:00:00+00:00" }, { id: "c", name: "Docs" }];
+    const all = towersOf([three[0], { ...three[1], archivedAt: "" }, three[2]], [plan("shop", "b")], [], [], now);
+    const left = towersOf(three, [plan("shop", "b")], [], [], now);
+    expect(left.map((x) => [x.id, x.slot])).toEqual([["kai", 0], ["c", 2]]);
+    expect(left[1].colour).toBe(all[2].colour);
+    expect(left.flatMap((x) => x.plans)).toEqual([]); // its plan does not move into the default's house
+    expect(towersOf(three, [plan("shop", "b")], [run("r", "shop", { status: "running", endedAt: undefined })], [], now).map((x) => x.id)).toEqual(["kai", "b", "c"]);
+  });
 });
 
 describe("XP", () => {

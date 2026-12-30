@@ -8,6 +8,7 @@ import { QUOTE_EVENT, type QuoteAsk } from "./quote";
 import { DEFAULT_LAYOUT, fit, gridColumns, loadLayout, maxWidth, MIN_PANEL, saveLayout, type Layout } from "./layout";
 import { SettingsSide, SettingsView } from "./Settings";
 import { OfficeTab } from "./OfficeTab";
+import type { OfficeStart } from "./OfficeWarm";
 import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
@@ -158,6 +159,8 @@ export function Dashboard() {
   }, [pins, liveSessions, sessions]);
   const source = useSource(); // which bridges answer now (fs.ts)
   const [startProject, setStartProject] = useState(""); // Start here on the Projects page: the project the form starts on
+  const [startFolder, setStartFolder] = useState(""); // + Session in a house of the Office: the folder its plans use
+  const [startOffice, setStartOffice] = useState(false); // the form was opened from the Office: it takes the Office's look
   const [startText, setStartText] = useState(""); // Check on an app row of the Projects page: the check written in the Start box
   const [starting, setStarting] = useState<StartKind | null>(null); // D1: the Start popup, open on session or plan
   const [spendDays, setSpendDays] = useState(1); // the spend range: today by default (the owner's words, 2026-11-13)
@@ -183,11 +186,12 @@ export function Dashboard() {
   const [settings] = useSettings();
   // one view (the owner, 2026-12-26: "B. Remove the Personal view"); a link opens its own tab
   const linkTab: TabId | null = opened.get("run") ? "runs" : opened.get("plan") ? "plans" : opened.get("item") ? "inbox" : null;
-  const [openTab, setTab] = useState<TabId>(linkTab ?? settings.startTab);
+  const [openTab, setOpenTab] = useState<TabId>(linkTab ?? settings.startTab);
   // the Office's free sessions (walkers, the hall, ships, comets) open their session in the Sessions tab
   const openSessionTab = (id: string) => { void openSession(id).then((ok) => { if (ok) setTab("sessions"); }); };
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
+  const setTab = (t: TabId) => { if (t !== "office") split.leaveFull(); setOpenTab(t); };
   const tab = split.tab;
   const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t);
   useEffect(() => { if (!shownTab(tab)) setTab(shownTab(settings.startTab) ? settings.startTab : "inbox"); }, [settings.hiddenTabs]);
@@ -505,10 +509,8 @@ export function Dashboard() {
     const t = setTimeout(() => setCodeNote((c) => (c?.n === codeNote.n ? null : c)), 12000);
     return () => clearTimeout(t);
   }, [codeNote]);
-  // G15 (the owner, 2026-12-30: "B. Hand off to backoffice"): in Office fullscreen a tab pick or a Ctrl + Space code that
-  // opens a tab leaves fullscreen for the mode it came from, so the tab is on screen (Office itself stays)
-  const leaveFull = (t: TabId) => { if (split.mode === "full" && t !== "office") split.toggleFull(); };
-  const goTab = (t: TabId) => { leaveFull(t); setTab(t); };
+  // G15 (the owner, 2026-12-30: "B. Hand off to backoffice"): setTab leaves Office fullscreen for any other tab, so a tab pick or Ctrl + Space code shows it
+  const goTab = (t: TabId) => setTab(t);
   const codeCtx: CodeCtx = {
     inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
     current: tab === "sessions" ? current : undefined,
@@ -523,7 +525,6 @@ export function Dashboard() {
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
   const pickTab = (t: TabId) => {
-    leaveFull(t);
     setTab(t);
     if (t === "runs" || t === "report") closeItems(); else setItemsOpen(true);
   };
@@ -538,6 +539,7 @@ export function Dashboard() {
   const waitCount = waiting;
   const waitLabel = `${waiting} waiting for you`;
   const startLabel = "+ Start";
+  const startInOffice: OfficeStart = (kind, project, folder) => { setStartProject(project); setStartFolder(folder); setStartText(""); setStartOffice(true); setStarting(kind); };
   const openStart = () => setStarting(tab === "plans" ? "plan" : "session");
   const boxStats = [
     source.source === "none" && <span className="stat wait-fg" data-boxes="none">{noDataText(bridges.list)}</span>,
@@ -640,7 +642,7 @@ export function Dashboard() {
         <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>
       </header>
-      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); setStartText(""); }} project={startProject} text={startText} />
+      <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); setStartFolder(""); setStartText(""); setStartOffice(false); }} project={startProject} folder={startFolder} text={startText} office={startOffice} />
 
       <TabHold />
       <ShortcutPopup />
@@ -724,7 +726,7 @@ export function Dashboard() {
         )}
       </aside>
       <SplitOffice mode={split.mode} onMode={split.setMode} onFull={split.toggleFull}>
-        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly full={split.mode === "full"} />
+        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly full={split.mode === "full"} onStart={startInOffice} />
       </SplitOffice>
       {split.mode === "split" && (
         <SheetBar title={<>{menuTabs.find((t) => t.id === tab)?.label} {menuTabs.find((t) => t.id === tab)?.badge}</>}
@@ -782,7 +784,7 @@ export function Dashboard() {
             <PlaySessions />
           </>
         ) : tab === "office" ? (
-          <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onOpenSession={openSessionTab} onPickPlan={setPickedPlan} bridges={bridges} />
+          <OfficeTab plans={plans ?? []} plan={plan ?? undefined} onOpenItem={openItem} onOpenSession={openSessionTab} onPickPlan={setPickedPlan} bridges={bridges} onStart={startInOffice} />
         ) : tab === "plans" ? (
           plan ? (
             <>

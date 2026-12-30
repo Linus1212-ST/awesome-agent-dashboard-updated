@@ -1121,6 +1121,8 @@ class Inbox:
         if project and not projects.get(self.store, project):
             names = ", ".join(p["id"] for p in projects.all_projects(self.store)) or "none"
             raise ValueError(f"No project {project!r}; the projects are {names}. Leave it out for the default project.")
+        if project:
+            projects.takes_work(self.store, project)
         plan_id = uuid.uuid4().hex[:20]
         doc = {
             "id": plan_id, "title": redact(title, 200), "project": project or projects.default_project(self.store), "sessionId": self.session_id, "machine": self.machine,

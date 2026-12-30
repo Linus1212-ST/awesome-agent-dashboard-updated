@@ -6,9 +6,22 @@
 // - a dim backdrop closes it on a press (never on a drag that started inside)
 // - when it goes away with the focus inside, the focus goes back to what opened it, never to nothing
 // The key rules of rows inside (Tab = pick, Up and Down) stay with each menu, in keyNav.ts.
-import { useEffect, useRef, type FocusEvent, type HTMLAttributes, type KeyboardEvent as ReactKey, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useSyncExternalStore, type FocusEvent, type HTMLAttributes, type KeyboardEvent as ReactKey, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { focusInto } from "./keyNav";
+
+// the popups open now, the last opened one at the end; panel: it stays until it is closed (a menu goes by a press outside)
+export const openPopups: { box: { current: HTMLElement | null }; panel: boolean; close: () => void }[] = [];
+const watch = new Set<() => void>(), told = () => watch.forEach((f) => f());
+/** Close one thing over the Office, the top one: the open form (its open list first), else the Office's last popup. False: nothing was open. */
+export function closeLast(): boolean {
+  const form = document.querySelector<HTMLDialogElement>("dialog[open]");
+  const last = openPopups.filter((x) => x.box.current?.closest(form ? "dialog[open]" : ".split-office")).pop();
+  if (last) last.close(); else form?.close();
+  return !!(last || form);
+}
+/** Is a panel open in the Office of Split, Present or Full? */
+export const usePanelOpen = () => useSyncExternalStore((f) => { watch.add(f); return () => watch.delete(f); }, () => openPopups.some((x) => x.panel && !!x.box.current?.closest(".split-office")));
 
 export type PopupProps = {
   onClose: () => void;
@@ -59,8 +72,15 @@ export function Popup({ onClose, className, as = "div", role = "dialog", label, 
   const esc = (e: { key: string; defaultPrevented: boolean; preventDefault: () => void; stopPropagation: () => void }) => {
     if (e.key !== "Escape" || e.defaultPrevented || live.current.busy) return;
     e.preventDefault(); e.stopPropagation();
-    live.current.onClose(); giveBack.current();
+    shut();
   };
+  const shut = () => { if (!live.current.busy) { live.current.onClose(); giveBack.current(); } };
+  useEffect(() => {
+    const me = { box, panel: !outside, close: shut };
+    openPopups.push(me); told();
+    return () => { openPopups.splice(openPopups.indexOf(me), 1); told(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per popup; shut reads only refs
+  }, []);
   // read at the first draw, before a control inside takes the focus by itself (autoFocus)
   const opener = useRef<HTMLElement | null>(typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null));
   useEffect(() => {
@@ -134,7 +154,7 @@ export function ModalPopup({ open, onClose, className, labelledBy, children }: {
   useEffect(() => {
     const d = box.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) { d.showModal(); d.querySelector<HTMLElement>("[data-first]")?.focus(); } // the field to fill in, not the first button
     else if (!open && d.open) d.close();
   }, [open]);
   return (

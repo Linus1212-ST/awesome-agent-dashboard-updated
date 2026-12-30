@@ -31,4 +31,16 @@ describe("start form", () => {
     expect(html).toContain("Example project");
     expect(html).not.toContain("install Claude Code");
   });
+  it("over the Office the picks and the start button sit in the text's own box; elsewhere the order stays", () => {
+    const at = (html: string, k: string) => html.indexOf(k);
+    const office = renderToStaticMarkup(createElement(StartForm, { office: true })), page = renderToStaticMarkup(createElement(StartForm, {}));
+    const inBox = office.slice(at(office, "oo-box"), at(office, "Keep the session"));
+    expect(at(inBox, "<textarea")).toBeLessThan(at(inBox, 'data-mark="project"'));
+    expect(inBox).toContain("No project");
+    expect(at(inBox, "Where it runs")).toBeLessThan(at(inBox, "Start session"));
+    expect(office).not.toContain('data-mark="run-target"');
+    expect(office.match(/class="primary"/g)).toHaveLength(1);
+    expect(at(page, 'data-mark="run-target"')).toBeLessThan(at(page, "<textarea"));
+    expect(page).not.toContain("oo-pill");
+  });
 });

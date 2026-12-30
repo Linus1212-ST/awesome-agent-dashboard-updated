@@ -14,6 +14,7 @@ import { Popup } from "./Popup";
 import { doc, onSnapshot, projectStatus } from "./fs";
 import { InboxView } from "./Inbox";
 import { Md } from "./Markdown";
+import { ago } from "./fmt";
 import type { InboxItem } from "./data";
 
 type Step = { id: string; title: string; does: string; state: string; runs: number; card: string | null };
@@ -27,7 +28,6 @@ export type ProjectStatus = { project: string; name: string; at: string; plans: 
 const REFRESH_MS = 30_000;
 const cnt = (steps: Step[], st: string) => steps.filter((s) => s.state === st).length;
 const agentsText = (a: Record<string, number>) => Object.entries(a).sort().map(([k, v]) => `${v} ${k}`).join(" · ");
-const when = (iso?: string) => { if (!iso) return ""; const d = new Date(iso); return isNaN(+d) ? iso : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 const stateWord = (s: string) => (s === "now" ? "current" : s);
 
 /** The reporter's lines, sorted by the word each starts with ("Waits for you:", "Open:", "Done:", "Note:"); no line is dropped. */
@@ -69,10 +69,10 @@ export function ProjectReport({ project, onClose, onWalk, onOpenItem }: { projec
     read(); const t = setInterval(read, REFRESH_MS); return () => { live = false; clearInterval(t); };
   }, [project]);
   const head = (title: string, sub: React.ReactNode, back?: () => void) => (
-    <div className="pr-head">{back && <button className="oo-b oo-st" onClick={back}>Back</button>}
+    <div className="pr-head">{back && <button className="oo-b oo-st" onClick={back}>‹ Back</button>}
       <div className="pr-t"><b>{title}</b><small>{sub}</small></div>
-      {!back && onWalk && <button className="oo-b oo-st" title="Walk into the project's house" onClick={() => onWalk(project)}>Walk in</button>}
-      <button className="oo-b oo-st" onClick={onClose}>Hide</button></div>);
+      {!back && onWalk && <button className="oo-b oo-st" title="Walk into the project's house" onClick={() => onWalk(project)}>Go to its house</button>}
+      <button className="oo-x" aria-label="Close" title="Close (Esc)" onClick={onClose}>✕</button></div>);
   let body: React.ReactNode;
   if (st === undefined) body = <>{head("Report", "reading")}<p className="pr-none">Reading the project</p></>;
   else if (!st) body = <>{head("Report", "")}<p className="pr-none">No bridge answered. The report needs the bridge on.</p></>;
@@ -88,8 +88,8 @@ export function ProjectReport({ project, onClose, onWalk, onOpenItem }: { projec
       body = <>
         {head(plan.title, <><span className={"pr-chip " + plan.phase}>{plan.phase}</span>plan of {st.name}</>, () => setNav({}))}
         <div className="pr-part pr-now"><h4>Now</h4><div className="pr-tiles">
-          <Tile n={`${cnt(plan.steps, "done")}/${plan.steps.length}`} label="steps done" /><Tile n={plan.live.length} label="at work" cls={plan.live.length ? "now" : ""} />
-          <Tile n={f} label="failed" cls={f ? "bad" : ""} /><Tile n={n} label="agents" /><Tile n={plan.waits.length} label="wait you" cls={plan.waits.length ? "wait" : ""} /></div>
+          <Tile n={`${cnt(plan.steps, "done")}/${plan.steps.length}`} label="steps done" /><Tile n={plan.live.length} label="running" cls={plan.live.length ? "now" : ""} />
+          <Tile n={f} label="failed" cls={f ? "bad" : ""} /><Tile n={n} label="agents" /><Tile n={plan.waits.length} label="waiting for you" cls={plan.waits.length ? "wait" : ""} /></div>
           <p className="pr-none">{agentsText(plan.agents) || "no agent yet"} · {plan.runs} runs</p>
           {plan.live.length > 0 && <ul>{plan.live.map((l) => <li key={l.id}><b>{l.step}</b> {l.now || "at work"}</li>)}</ul>}</div>
         {plan.waits.length > 0 && <div className="pr-part pr-wait"><h4>Waits for you</h4>{plan.waits.map((w) => <Card key={w.id} id={w.id} onOpen={onOpenItem} />)}</div>}
@@ -105,21 +105,21 @@ export function ProjectReport({ project, onClose, onWalk, onOpenItem }: { projec
         {head(st.name, "project report")}
         <div className="pr-part pr-now"><h4>Now</h4><div className="pr-tiles">
           <Tile n={st.plans.length} label="plans" /><Tile n={steps.length ? `${cnt(steps, "done")}/${steps.length}` : "–"} label="steps done" />
-          <Tile n={st.live.length} label="at work" cls={st.live.length ? "now" : ""} /><Tile n={failed} label="failed 24 h" cls={failed ? "bad" : ""} />
-          <Tile n={st.waits.length} label="wait you" cls={st.waits.length ? "wait" : ""} /></div>
+          <Tile n={st.live.length} label="running" cls={st.live.length ? "now" : ""} /><Tile n={failed} label="failed 24 h" cls={failed ? "bad" : ""} />
+          <Tile n={st.waits.length} label="waiting for you" cls={st.waits.length ? "wait" : ""} /></div>
           {st.waits.length > 0 && <ul>{st.waits.map((w) => <li key={w.id}>{w.title}</li>)}</ul>}</div>
         {st.plans.length > 0 && <div className="pr-part pr-plan"><h4>Plans <em>{st.plans.length} · at work first, then waiting, then newest</em></h4>
           {shown.map((p) => (
             <button key={p.id} className="pr-prow" data-plan={p.id} onClick={() => setNav({ plan: p.id })}>
               <span className="pr-pt"><span className={"pr-chip " + p.phase}>{p.phase}</span><b>{p.title}</b></span><span className="pr-num">{cnt(p.steps, "done")}/{p.steps.length}</span>
-              <span className="pr-m"><Bar steps={p.steps} /><span>{agentsText(p.agents)}</span>{p.live.length > 0 && <span className="pr-at">● {p.live.length} at work</span>}
-                {p.waits.length > 0 && <span className="pr-wb">{p.waits.length} wait you</span>}</span></button>))}
+              <span className="pr-m"><Bar steps={p.steps} /><span>{agentsText(p.agents)}</span>{p.live.length > 0 && <span className="pr-at">● {p.live.length} running</span>}
+                {p.waits.length > 0 && <span className="pr-wb">{p.waits.length} waiting for you</span>}</span></button>))}
           {st.plans.length > 5 && <button className="pr-more" onClick={() => setAll(!all)}>{all ? "Fewer" : `All ${st.plans.length} plans`}</button>}</div>}
         <div className="pr-part pr-cardp"><h4>Newest card</h4>{st.newest ? <>
-          <div className="pr-line"><div><b>{st.newest.title}</b><em>{when(st.newest.at)} · {st.newest.status}</em></div>
-            <button className={"oo-b " + (open ? "oo-st" : "oo-go")} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Details"}</button></div>
+          <div className="pr-line"><div><b>{st.newest.title}</b><em>{ago(st.newest.at)} · {st.newest.status}</em></div>
+            <button className="oo-b oo-st" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the card" : "Read the card"}</button></div>
           {open && <Card id={st.newest.id} onOpen={onOpenItem} />}</> : <p className="pr-none">none yet</p>}</div>
-        <div className="pr-part pr-rep"><h4>Report{rep?.at && <em>{when(rep.at)}{typeof rep.costUsd === "number" ? ` · $${rep.costUsd.toFixed(2)}` : ""}</em>}</h4>
+        <div className="pr-part pr-rep"><h4>Report{rep?.at && <em>{ago(rep.at)}{rep.costUsd ? ` · $${rep.costUsd.toFixed(2)}` : ""}</em>}</h4>
           {rep?.text ? reportGroups(rep.text).map(([k, v]) => (
             <details key={k} open={k === "Waits for you"}><summary>{k} <i>{v.length}</i></summary><Md text={v.map((x) => "- " + x).join("\n")} /></details>))
             : <p className="pr-none">none yet: made when this project's next run ends</p>}</div></>;

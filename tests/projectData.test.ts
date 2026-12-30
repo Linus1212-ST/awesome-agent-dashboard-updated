@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capOf, defaultOf, deleteWhy, filterGroups, groupProjects, jobParts, nameWhy, partMode, partState, projectOf, shownPlans, sortJobs, usd2, type BigJob, type BigPart } from "../web/src/projectData";
+import { capOf, defaultOf, deleteWhy, filterGroups, groupProjects, inUse, jobParts, nameWhy, partMode, partState, projectOf, shownPlans, sortJobs, usd2, type BigJob, type BigPart } from "../web/src/projectData";
 import type { Plan, Project } from "../web/src/data";
 
 // Plan 54825b10 s4: "A project management page: list, create, rename, set the default, move a plan, see each project's
@@ -127,5 +127,15 @@ describe("the big job card's words", () => {
     const j = (id: string, state: BigJob["state"], createdAt: string) => ({ ...job, id, state, createdAt });
     expect(sortJobs([j("old-done", "done", "2026-12-01"), j("new-done", "done", "2026-12-20"), j("asks", "asks", "2026-12-02"), j("on", "on", "2026-12-10")]).map((x) => x.id))
       .toEqual(["on", "asks", "new-done", "old-done"]);
+  });
+});
+
+describe("an archived project", () => {
+  const list: Project[] = [{ id: "kai", name: "kai" }, { id: "old", name: "Old shop", archivedAt: "2026-12-16T00:00:00+00:00" }, { id: "back", name: "Back", archivedAt: "" }];
+  it("is in no list new work picks from; one brought back is", () => {
+    expect(inUse(list).map((p) => p.id)).toEqual(["kai", "back"]);
+  });
+  it("keeps its name taken, and says why", () => {
+    expect(nameWhy("old shop", list)).toBe("A project named old shop exists already (archived).");
   });
 });

@@ -19,7 +19,7 @@ import { LiveText, PcText } from "./FileView";
 import { Md } from "./Markdown";
 import { useDraft } from "./OfficeOrch";
 import { useMoveSession } from "./SessionProject";
-import { CONTEXT_LIMIT, capOf, jobParts, partMode, partState, sendBigJob, useBigJobs, useProjectStats, usd2, type BigJob } from "./projectData";
+import { CONTEXT_LIMIT, capOf, inUse, jobParts, partMode, partState, sendBigJob, useBigJobs, useProjectStats, usd2, type BigJob } from "./projectData";
 import { INTENT_FIELDS, filledIntent, useIntent } from "./IntentBox";
 import { shortModel } from "./runTarget";
 import { onSendKey, sendKeyHint } from "./sendKey";
@@ -176,7 +176,7 @@ function SessionHead({ s, state, live }: { s: Session; state: string; live?: Run
           <label htmlFor={"ob2-move-" + s.id}>Move to</label>
           <select id={"ob2-move-" + s.id} value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">pick a project</option>
-            {projects.filter((p) => p.id !== linked).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {inUse(projects).filter((p) => p.id !== linked).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             {linked && <option value="-">No project</option>}
           </select>
           <button className="oo-b oo-go2 oo-small" data-act="move" disabled={!to} onClick={() => { mover.move(s.id, to === "-" ? "" : to, s.title); setTo(""); }}>Move</button>

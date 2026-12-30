@@ -9,6 +9,7 @@
 // a session on the picked bridge; the next ones go to that session; a new bridge, project or plan starts a new one.
 import { useEffect, useRef, useState } from "react";
 import { sendMessage, startRun, useOpenPlans, useProjects, useProjectSettings, useFamily, useRunDoc, type Plan } from "./data";
+import { inUse } from "./projectData";
 import { LiveText, PcText } from "./FileView";
 import { otherPopupOpen } from "./keyNav";
 import { Popup } from "./Popup";
@@ -48,7 +49,7 @@ export function PresentWork() {
   useEffect(() => keep(PICKS_KEY, picks), [picks]);
   useEffect(() => keep(THREAD_KEY, thread), [thread]);
 
-  const projects = useProjects();
+  const every = useProjects(), projects = every && inUse(every);
   const settings = useProjectSettings();
   const openPlans = useOpenPlans();
   const fallback = settings?.defaultProject || projects?.[0]?.id || "";

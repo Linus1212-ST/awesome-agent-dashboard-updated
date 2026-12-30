@@ -86,8 +86,8 @@ Optional:
 
 <p align="center"><img src="img/guide-office.svg" alt="Town, floor, worker, red !, and the order dock" width="900"></p>
 
-<p align="center"><img src="img/office-now.png" alt="The Now panel over the town at noon: runs and plans with Open, Stop and Run all" width="900"></p>
-<p align="center"><sub>Now: every live run and open plan, one tap to open, stop or run</sub></p>
+<p align="center"><img src="img/office-now.png" alt="The All work panel over the town at night: runs, failures and plans, each with its button" width="900"></p>
+<p align="center"><sub>All work: every live run, failure and open plan, one tap to open, stop or run</sub></p>
 
 <p align="center"><img src="img/office-galaxy.png" alt="The Galaxy theme: each project a star system" width="900"></p>
 <p align="center"><sub>Galaxy theme: the same data as space (pictures: real screens; names changed)</sub></p>

@@ -10,7 +10,9 @@ import {
   useRunPrefs, type Fresh, type RunWith,
   type LocalModel, type Machine, type Run, type Session, type Job, useAgentsAtWork } from "./data";
 import { keepFolder } from "./codes";
-import { ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, shortModel, useBridges, useRunTarget } from "./runTarget";
+import { announce } from "./announce";
+import { ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, shortModel, useBridges, useRunTarget, type Raw } from "./runTarget";
+import { Pill, Rows, RunsOn } from "./RunsOn";
 import { postTo, registry } from "./bridge";
 import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
@@ -19,9 +21,10 @@ import { LiveText, PcText, RunPictures } from "./FileView";
 import { RunAgents, RunMark, ThreadAgents, useAgentMarks } from "./RunAgents";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
+import { usePhone } from "./phone";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { useFamily, useProjects, useProjectSettings } from "./data";
-import { defaultOf } from "./projectData";
+import { defaultOf, inUse } from "./projectData";
 import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
@@ -81,21 +84,24 @@ export const scoreText = (x: LocalModel) =>
 // personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
 // text: opened by Check on an app row (ProjectApps.tsx): the check is written in the box; it has its own kept draft, so
 // the owner's own unsent text of a plain start is never replaced
-export function StartForm({ plan = false, personal = false, project: preset = "", text = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string; text?: string }) {
+// office: opened over the Office: the same form as one text box, with the picks and the start button inside it (RunsOn)
+export function StartForm({ plan = false, personal = false, project: preset = "", folder: presetFolder = "", text = "", office = false, onStarted }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string; folder?: string; text?: string; office?: boolean; onStarted?: () => void }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
-  const local = t.provider === "local";
+  const local = t.provider === "local", phone = usePhone();
   const [files, setFiles] = useState<string[]>([]);
-  const [folder, setFolder] = useState("");
+  const [folder, setFolder] = useState(presetFolder);
   const [keep, setKeep] = useState(true);
   const [prompt, setPrompt] = useKept(text ? "start.check" : plan ? "start.plan" : personal ? "start.personal" : "start.session");
   useEffect(() => { if (text) setPrompt(text); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState("");
+  useEffect(() => setError(""), [plan]); // the other kind's message
   const [busy, setBusy] = useState(false);
-  const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
+  const plainPath = (p: string) => p.replace(/\\/g, "/").toLowerCase(); // a plan keeps its folder as its own machine wrote it
+  const path = (folder && folders.find((f) => plainPath(f.path) === plainPath(folder))?.path) || folders[0]?.path || "";
   // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
   // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
-  const projects = useProjects(), projectSettings = useProjectSettings();
+  const every = useProjects(), projects = every && inUse(every), projectSettings = useProjectSettings();
   // preset: opened by Start here on the Projects page (the owner, 2026-12-22, fix B): the start carries that project,
   // a session's too, so its first run reads that project's KB and the Projects page counts it there
   const [pickedProject, setPickedProject] = useState(preset);
@@ -113,7 +119,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   async function start() {
     if (t.why) return setError(t.why);
     if (!prompt.trim()) return setError(local ? "Write what the local model should do first." : "Write what the session should do first.");
-    if (!local && !path) return setError(`No work folder on ${t.box}. Add one below, or set WORK_ROOTS in its bridge's .env.`);
+    if (!local && !path) return setError(`No work folder on ${t.box}. Add one ${office ? "under Where it runs" : "below"}, or set WORK_ROOTS in its bridge's .env.`);
     setBusy(true);
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
@@ -122,6 +128,8 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
       setAsk([]);
+      announce(plan ? "Plan started" : local ? "Local run started" : "Session started");
+      onStarted?.();
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
     }
@@ -129,10 +137,13 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   }
 
   const m = t.models.find((x) => x.name === t.model);
-  return (
-    <div className="start-form">
-      <RunTargetPicker t={t} bridges={bridges} set={(r) => (setRaw(r), setError(""), setFiles([]))} claudeOnly={plan ? "a plan is a Claude session" : ""} />
-      {local && m && <p className="small model-score" data-mark="score">{t.box} / {m.name}{m.server ? ` · ${m.server}` : ""}{m.quant ? ` · ${m.quant}` : ""} · {scoreText(m)}</p>}
+  const addFolder = !plan && !local && <AddFolder machines={bridges.map((b) => ({ name: b.name }) as Machine)} onFail={office ? setError : undefined} />;
+  const setTarget = (r: Raw) => (setRaw(r), setError(""), setFiles([]));
+  const score = local && m && <p className="small model-score" data-mark="score">{t.box} / {m.name}{m.server ? ` · ${m.server}` : ""}{m.quant ? ` · ${m.quant}` : ""} · {scoreText(m)}</p>;
+  const where = (
+    <>
+      <RunTargetPicker t={t} bridges={bridges} set={setTarget} claudeOnly={plan ? "a plan is a Claude session" : ""} />
+      {score}
       {!local && (
         <select value={path} onChange={(e) => setFolder(e.target.value)} aria-label="work folder">
           {!folders.length && <option value="">no work folder on {t.box || "this bridge"}</option>}
@@ -142,34 +153,93 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         </select>
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
-      {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
+    </>
+  );
+  const hints = plan && <PlanSetupHints t={t} hasFolder={!!path} />;
+  const forProject = (
+    <>
+      {hints}
       {(plan || !local) && !!projects?.length && (
-        <label className="small start-project" data-mark="project">Project{" "}
+        <label className="start-project small" data-mark="project"><span>Project</span>{" "}
           <select value={plan ? project : sessionProject} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
             {!plan && <option value="">No project</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{plan && p.id === fallbackProject ? " (default)" : ""}</option>)}
           </select>
         </label>
       )}
+    </>
+  );
+  const pickFiles = local && t.box && <FilePicker key={t.box} machine={t.box} picked={files} onChange={setFiles} />;
+  const extras = (
+    <>
       {canAsk && <AskProjects projects={projects!} picked={asked} onChange={setAsk} />}
-      {local && t.box && <FilePicker key={t.box} machine={t.box} picked={files} onChange={setFiles} />}
+      {pickFiles}
       {!plan && !local && (
         <label className="small keep-session">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> keep the session
           <span className="muted guide"> (untick for a one-off job: nothing is saved, no session on the list, no message after)</span>
         </label>
       )}
+    </>
+  );
+  const box = (
+    <>
       <textarea
-        rows={3}
+        rows={office ? 4 : 3}
+        data-first
         value={prompt}
-        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"} (${sendKeyHint()})`}
+        placeholder={`${plan ? "What should the plan be about?" : local ? "What should the local model answer? The picked files go with it." : "What should the session do?"}${office && phone ? "" : ` (${sendKeyHint()})`}`}
         onKeyDown={onSendKey(start, busy || !!t.why)}
         onChange={(e) => {
           setPrompt(e.target.value);
           setError("");
         }}
       />
-      {error && <p className="bad small">{error}</p>}
+    </>
+  );
+  const failed = error && <p className="bad small">{error}</p>;
+  const send = (
+    <button className="primary" disabled={busy || !!t.why} title={t.why} onClick={start}>
+      {busy ? "Starting" : local ? "Run locally" : office ? `Start ${plan ? "plan" : "session"}` : "Start"}
+    </button>
+  );
+  const whyNot = t.why && <span className="muted small"> {t.why}</span>;
+  const nameOf = (id: string) => projects?.find((p) => p.id === id)?.name ?? id;
+  const inProject = plan ? project : sessionProject;
+  const inBox = office && (
+    <>
+      <div className="oo-box">
+        {box}
+        <div className="oo-tools">
+          {!local && !!projects?.length && (
+            <Pill mark="project" label={plan ? "The plan's project" : "The session's project"} text={inProject ? <><em>in</em> {nameOf(inProject)}</> : "No project"}>
+              {(close) => <Rows label="Project" value={inProject} onPick={(id) => (setPickedProject(id), close())}
+                items={[...(plan ? [] : [{ v: "", text: "No project" }]), ...projects.map((p) => ({ v: p.id, text: p.name, sub: plan && p.id === fallbackProject ? "default" : "" }))]} />}
+            </Pill>
+          )}
+          <RunsOn t={t} bridges={bridges} set={setTarget} claudeOnly={plan} folders={folders} path={path} onFolder={setFolder}>{addFolder}</RunsOn>
+          {send}
+        </div>
+      </div>
+      {failed}{whyNot}{hints}{score}
+      {!local && ( /* a session's own row; for a plan it folds away (office-orch.css), so the dialog glides to its new height */
+        <div className={"oo-fold" + (plan ? " shut" : "")}><div><div className="oo-tools">
+          <label className="keep-session"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Keep the session</label>
+          {!!projects?.length && !projects.some((p) => p.id === pickedProject) && (
+            <Pill label="Ask other projects" text={asked.length ? <><em>asks</em> {asked.map(nameOf).join(", ")}</> : "Ask other projects"}>
+              {() => <Rows many label="Ask other projects" note="It reads what these projects know, read-only" value={asked} items={projects!.map((p) => ({ v: p.id, text: p.name })).sort((a, b) => a.text.toLowerCase().localeCompare(b.text.toLowerCase()))}
+                onPick={(id) => setAsk(asked.includes(id) ? asked.filter((x) => x !== id) : [...asked, id])} />}
+            </Pill>
+          )}
+          {!keep && <span className="muted">One-off: nothing is saved, no session on the list, no message after</span>}
+        </div></div></div>
+      )}
+      {pickFiles}
+    </>
+  );
+  return (
+    <div className="start-form">
+      {inBox || <>{where}{forProject}{extras}{box}{failed}</>}
       <p className="muted small guide">
         {plan
           ? "Starts one session on that bridge that plans with you: its questions come to the inbox, its versions show here."
@@ -177,11 +247,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
             ? `Runs ${t.model || "the model"} on the ${m?.server === "vllm" ? "vLLM" : "Ollama"} of ${t.box} through its bridge, not Claude Code: prompt in, answer out, no tools. Files only from that bridge's work folders. Counted in tokens, $0.`
             : "Runs your own Claude Code on that bridge. Every tool call that needs approval comes to the inbox."}
       </p>
-      <button className="primary" disabled={busy || !!t.why} title={t.why} onClick={start}>
-        {local ? "Run locally" : "Start"}
-      </button>
-      {t.why && <span className="muted small"> {t.why}</span>}
-      {!plan && !local && <AddFolder machines={bridges.map((b) => ({ name: b.name }) as Machine)} />}
+      {!office && <>{addFolder}<div className="start-end">{send}{whyNot}</div></>}
     </div>
   );
 }
@@ -285,7 +351,8 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
 }
 
 // Step i4 (the owner's choice, 2026-11-12: "Bridge checks"): add a work folder on a machine; usable with no restart.
-function AddFolder({ machines }: { machines: Machine[] }) {
+// onFail: given by the Office's form, where this sits in a list that closes when the focus leaves it: the form says a refusal too
+function AddFolder({ machines, onFail }: { machines: Machine[]; onFail?: (why: string) => void }) {
   const [open, setOpen] = useState(false);
   const [machine, setMachine] = useState(machines[0]?.name ?? "");
   const [name, setName] = useKept("addfolder.name");
@@ -294,6 +361,7 @@ function AddFolder({ machines }: { machines: Machine[] }) {
   const [busy, setBusy] = useState(false);
   if (!open) return <p className="small"><button onClick={() => setOpen(true)}>Add a work folder</button></p>;
   async function add() {
+    if (busy) return;
     const m = machine || machines[0]?.name;
     if (!m || !name.trim() || !folder.trim()) return setNote({ ok: false, text: "Pick a machine, give a name and the whole path." });
     setBusy(true);
@@ -302,6 +370,7 @@ function AddFolder({ machines }: { machines: Machine[] }) {
     try {
       await addRoot(m, name.trim(), folder.trim(), (ok, why) => {
         setBusy(false);
+        if (!ok) onFail?.(why);
         setNote({ ok, text: ok ? `Added ${why} in ${((Date.now() - sent) / 1000).toFixed(1)} s: pick it above.` : why });
         if (ok) (setName(""), setFolder(""));
       });
@@ -320,11 +389,11 @@ function AddFolder({ machines }: { machines: Machine[] }) {
           ))}
         </select>
       )}
-      <input value={name} placeholder="name, such as labs" onChange={(e) => (setName(e.target.value), setNote(null))} />
+      <input autoFocus={!!onFail} value={name} placeholder="name, such as labs" onChange={(e) => (setName(e.target.value), setNote(null))} />
       <input value={folder} placeholder="whole path, such as K:\Projects\new" onChange={(e) => (setFolder(e.target.value), setNote(null))} />
       {note && <p className={(note.ok ? "muted" : "bad") + " small"}>{note.text}</p>}
       <p className="muted small guide">The bridge refuses a drive root, your user folder, AppData and .ssh.</p>
-      <button disabled={busy} onClick={add}>Add</button>
+      <button aria-disabled={busy} onClick={add}>Add</button>{/* not disabled: that drops the focus, and the Office's list closes before the answer */}
     </div>
   );
 }

@@ -3,8 +3,8 @@
 // and office plan"). Town -> building -> floor (OfficeWarm.tsx). The Split pane shows the same Office.
 import type { Plan } from "./data";
 import type { Bridges } from "./Health";
-import { OfficeWarm } from "./OfficeWarm";
+import { OfficeWarm, type OfficeStart } from "./OfficeWarm";
 
-export function OfficeTab({ plans, onOpenItem, onOpenSession, full, bridges }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean; full?: boolean }) {
-  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} onOpenSession={onOpenSession} full={full} bridges={bridges as Bridges | undefined} />;
+export function OfficeTab({ plans, onOpenItem, onOpenSession, full, bridges, onStart }: { plans: Plan[]; plan?: Plan; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; onPickPlan?: (id: string) => void; bridges?: unknown; nowOnly?: boolean; full?: boolean; onStart?: OfficeStart }) {
+  return <OfficeWarm plans={plans} onOpenItem={onOpenItem} onOpenSession={onOpenSession} full={full} bridges={bridges as Bridges | undefined} onStart={onStart} />;
 }

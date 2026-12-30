@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { useCommand, useProjectSettings, useProjects, type Project, type ProjectSettings } from "./data";
 import { useBridges } from "./runTarget";
-import { COST_CAP, capOf, defaultOf, sendProjects, usd2, type ProjectOp } from "./projectData";
+import { COST_CAP, capOf, defaultOf, inUse, sendProjects, usd2, type ProjectOp } from "./projectData";
 
 export function ProjectsAndJobs() {
   const projects = useProjects(), settings = useProjectSettings();
@@ -39,7 +39,7 @@ export function ProjectsAndJobsBody({ projects, settings, press, error }: {
         <div className="set-ctl">
           <select value={fallback} aria-label="Default project"
             onChange={(e) => press("set_default", { project: e.target.value }, `Set default project ${projects.find((p) => p.id === e.target.value)?.name ?? e.target.value}`)}>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {inUse(projects).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
       </div>

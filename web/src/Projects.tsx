@@ -14,7 +14,7 @@ import { useActive } from "./pageReads";
 import { useCommand, useProjectSettings, type Plan, type Project } from "./data";
 import { useKept } from "./kept";
 import { useBridges } from "./runTarget";
-import { FREE_SECTION, defaultOf, deleteWhy, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
+import { FREE_SECTION, defaultOf, deleteWhy, groupProjects, inUse, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
 import { ago, cutAt, nf } from "./fmt";
 import { HALL, HallApps, ProjectApps, type AppCheck, type AppPress } from "./ProjectApps";
 
@@ -40,8 +40,8 @@ function useGroups(d: ProjectsData, recs: Recs) {
     if (!d.projects || !d.plans) return null;
     const projects = [...d.projects].sort((a, b) => a.name.localeCompare(b.name));
     const fallback = defaultOf(settings, projects);
-    return { projects, fallback, groups: groupProjects(projects, d.plans, recs ?? [], fallback)// the default first, then the built-in projects (the owner, 2026-12-24: "3 created project at begin"), then the rest by name
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Number(!!b.project.builtIn) - Number(!!a.project.builtIn)) };
+    return { projects, fallback, groups: groupProjects(projects, d.plans, recs ?? [], fallback)// the default first, then the built-in projects (the owner, 2026-12-24: "3 created project at begin"), then the rest by name, the archived ones last
+      .sort((a, b) => Number(!!a.project.archivedAt) - Number(!!b.project.archivedAt) || Number(b.isDefault) - Number(a.isDefault) || Number(!!b.project.builtIn) - Number(!!a.project.builtIn)) };
   }, [d.projects, d.plans, recs, settings]);
 }
 
@@ -52,12 +52,12 @@ export function ProjectsSide({ data, recs, picked, onPick }: { data: ProjectsDat
   return (
     <ul className="list">
       <li className={picked === "" ? "row on" : "row"} onClick={() => onPick("")}>
-        <div className="grow"><div className="title">All projects</div><div className="muted small">{g.projects.length} projects · {shownPlans(g.groups)} plans</div></div>
+        <div className="grow"><div className="title">All projects</div><div className="muted small">{countWords(g.projects)} · {shownPlans(g.groups)} plans</div></div>
       </li>
       {g.groups.map((x) => (
         <li key={x.project.id} className={picked === x.project.id ? "row on" : "row"} onClick={() => onPick(x.project.id)}>
           <div className="grow">
-            <div className="title">{x.project.name}{x.isDefault && <span className="pj-def"> (default)</span>}{x.project.builtIn && <span className="muted"> (built in)</span>}</div>
+            <div className="title">{x.project.name}{x.isDefault && <span className="pj-def"> (default)</span>}{x.project.builtIn && <span className="muted"> (built in)</span>}{x.project.archivedAt && <span className="muted"> (archived)</span>}</div>
             <div className="muted small">{x.plans.length} plans{recs ? ` · ${nf(x.records)} records` : ""}</div>
           </div>
         </li>
@@ -65,6 +65,11 @@ export function ProjectsSide({ data, recs, picked, onPick }: { data: ProjectsDat
     </ul>
   );
 }
+
+const countWords = (projects: readonly Project[]) => {
+  const n = inUse(projects).length, put = projects.length - n;
+  return `${n} ${n === 1 ? "project" : "projects"}${put ? ` · ${put} archived` : ""}`;
+};
 
 type Press = (op: ProjectOp, on: { project?: string; name?: string; plan?: Plan; value?: { kind: string; target: string } }, words: string) => void;
 
@@ -140,10 +145,19 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
     nameSent();
     setName("");
   };
+  const fold = (g: ProjectGroup) => (
+    <Section key={g.project.id + (narrowed ? ":found" : "")} id={"projects." + g.project.id} open={g.isDefault} main={narrowed}
+      title={<span className={g.isDefault ? "pj-def" : undefined}>{g.project.name}{g.isDefault ? " (default)" : ""}{g.project.builtIn ? " (built in)" : ""}</span>}
+      extra={`${g.plans.length} ${narrowed ? "found" : g.plans.length === 1 ? "plan" : "plans"}${allOf(stats?.projects[g.project.id])} · ${recsLoaded ? `${nf(g.records)} records` : "records loading"}${headStat(stats?.projects[g.project.id])}`}>
+      <ProjectCard g={g} projects={projects} recsLoaded={recsLoaded} press={press} stat={stats === undefined ? undefined : stats?.projects[g.project.id] ?? null} days={stats?.days ?? 30}
+        onStart={g.project.archivedAt ? undefined : onStart} onOpenSession={onOpenSession} sessions={sessions} onCheck={g.project.archivedAt ? undefined : onCheck} />
+    </Section>
+  );
+  const put = shown.filter((g) => g.project.archivedAt);
   return (
     <div className="pj" data-projects>
       <h1>Projects</h1>
-      <p className="muted small">{projects.length} projects · {total} plans.<span className="guide"> A plan belongs to one project; a project has its own KB records.</span></p>
+      <p className="muted small">{countWords(projects)} · {total} plans.<span className="guide"> A plan belongs to one project; a project has its own KB records.</span></p>
       <div className="pj-bar" role="search">
         <input type="search" className="pj-find" value={q} onChange={(e) => setQ(typedInto(lf, fields, rows)(e.target.value))} placeholder="Search plans by title or id" aria-label="Search plans by title or id" />
         <span className="stat" data-shown>{left} of {total} plans</span>
@@ -158,14 +172,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
       </div>
       {error && <p className="bad small" role="alert" data-refused>{error}</p>}
       {shown.length === 0 && <p className="muted">No plan matches. Clear the search to see every project.</p>}
-      {shown.map((g) => (
-        <Section key={g.project.id + (narrowed ? ":found" : "")} id={"projects." + g.project.id} open={g.isDefault} main={narrowed}
-          title={<span className={g.isDefault ? "pj-def" : undefined}>{g.project.name}{g.isDefault ? " (default)" : ""}{g.project.builtIn ? " (built in)" : ""}</span>}
-          extra={`${g.plans.length} ${narrowed ? "found" : g.plans.length === 1 ? "plan" : "plans"}${allOf(stats?.projects[g.project.id])} · ${recsLoaded ? `${nf(g.records)} records` : "records loading"}${headStat(stats?.projects[g.project.id])}`}>
-          <ProjectCard g={g} projects={projects} recsLoaded={recsLoaded} press={press} stat={stats === undefined ? undefined : stats?.projects[g.project.id] ?? null} days={stats?.days ?? 30}
-            onStart={onStart} onOpenSession={onOpenSession} sessions={sessions} onCheck={onCheck} />
-        </Section>
-      ))}
+      {shown.filter((g) => !g.project.archivedAt).map(fold)}
       {/* the sessions with no plan and no project, under the last project; hidden while a search or a project pick narrows the page */}
       {stats && !narrowed && !pj && (stats.free.runs > 0 || (stats.free.all ?? 0) > 0) && (
         <Section id={FREE_SECTION} title="No project" extra={`${nf(stats.free.all ?? stats.free.sessions)} ${(stats.free.all ?? stats.free.sessions) === 1 ? "session" : "sessions"}${headStat(stats.free)}`}>
@@ -173,6 +180,12 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
             <p className="muted small guide">Sessions started with no plan and no project. Their runs read the default project's KB. Move puts a session into a project.</p>
             <StatBlock stat={stats.free} days={stats.days} onOpenSession={onOpenSession} list={sessions && stats.free.all != null ? sessions("", stats.free.all) : undefined} />
           </div>
+        </Section>
+      )}
+      {put.length > 0 && (
+        <Section key={"archived" + (narrowed || pj ? ":found" : "")} id="projects.archived" title="Archived" extra={`${put.length} ${put.length === 1 ? "project" : "projects"}`} open={false} main={narrowed || !!pj}>
+          <p className="muted small guide">Put away: no house in the Office and not in any list you pick a project from. Plans, sessions and records stay as they are; Unarchive brings the project back.</p>
+          {put.map(fold)}
         </Section>
       )}
     </div>
@@ -269,11 +282,11 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(g.project.name);
   const [moving, setMoving] = useState("");
-  const others = projects.filter((p) => p.id !== g.project.id);
+  const others = inUse(projects).filter((p) => p.id !== g.project.id);
   const [to, setTo] = useState("");
   const target = others.some((p) => p.id === to) ? to : others[0]?.id ?? "";
   // a built-in project is locked (the owner, 2026-12-24: "A. Locked"): no Rename, no Set default, Delete off
-  const builtIn = !!g.project.builtIn;
+  const builtIn = !!g.project.builtIn, archived = !!g.project.archivedAt;
   const why = builtIn ? "built in: never deleted" : deleteWhy(g);
   const appPress: AppPress = (op, p, app, value) => press(op, { project: p.id, name: app, value }, op === "add_app" ? `Add app ${app} to project ${p.name}` : `Remove app ${app} from project ${p.name}`);
   const renameWhy = renaming ? nameWhy(name, projects, g.project.id) : "";
@@ -286,7 +299,8 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
     <div data-project={g.project.id}>
       <div className="pj-bar">
         {onStart && <button className="chip primary" data-start-here title={`Start a session or a plan in project ${g.project.name}`} onClick={() => onStart(g.project.id)}>Start here</button>}
-        {!g.isDefault && !builtIn && <button className="chip" onClick={() => press("set_default", { project: g.project.id }, `Set default project ${g.project.name}`)}>Set default</button>}
+        {archived && <button className="chip primary" onClick={() => press("unarchive", { project: g.project.id }, `Unarchive project ${g.project.name}`)}>Unarchive</button>}
+        {!g.isDefault && !builtIn && !archived && <button className="chip" onClick={() => press("set_default", { project: g.project.id }, `Set default project ${g.project.name}`)}>Set default</button>}
         {renaming ? (
           <>
             <input type="text" value={name} autoFocus aria-label={`New name for ${g.project.name}`} onChange={(e) => setName(e.target.value)}
@@ -296,12 +310,16 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
             {renameWhy && <span className="bad small" role="alert">{renameWhy}</span>}
           </>
         ) : !builtIn && <button className="chip" onClick={() => { setName(g.project.name); setRenaming(true); }}>Rename</button>}
+        {!g.isDefault && !builtIn && !archived && (
+          <button className="chip" title="Take it out of the Office and out of every project list. Nothing is deleted; Unarchive brings it back."
+            onClick={() => press("archive", { project: g.project.id }, `Archive project ${g.project.name}`)}>Archive</button>
+        )}
         <button className="chip pj-del" disabled={!!why} onClick={() => press("delete", { project: g.project.id }, `Delete project ${g.project.name}`)}>
           Delete{why ? ` (${why})` : " (empty: allowed)"}
         </button>
         {g.isDefault && <span className="muted small guide">a new plan with no project goes here</span>}
       </div>
-      {g.project.id === HALL ? <HallApps projects={projects} onCheck={onCheck} /> : !builtIn && <ProjectApps project={g.project} press={appPress} onCheck={onCheck} />}
+      {g.project.id === HALL ? <HallApps projects={inUse(projects)} onCheck={onCheck} /> : !builtIn && <ProjectApps project={g.project} press={appPress} onCheck={onCheck} />}
       <EverythingLine project={g.project.id} />
       <StatBlock stat={stat} days={days} onOpenSession={onOpenSession} list={sessions && stat?.all != null ? sessions(g.project.id, stat.all) : undefined} />
       {g.plans.length === 0 && <p className="muted small">No plans here.<span className="guide"> Move on a plan moves it here, and its KB records follow it.</span></p>}

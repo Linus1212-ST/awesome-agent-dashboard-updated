@@ -113,7 +113,7 @@ function SpendPart({ usage, span, setSpan, read }: { usage: Usage[]; span: numbe
                 {r.parts.map((v, j) => { const y1 = y(acc + v), y0 = y(acc); acc += v; return v > 0 ? <rect key={j} x={x0} y={y1} width={Math.max(1, bw * 0.76)} height={Math.max(0.5, y0 - y1)} fill={colorOf(j)} opacity={0.75} /> : null; })}
                 {i % every === 0 && <text x={x0 + bw * 0.38} y={H - 8} textAnchor="middle" className="ob2-axis">{r.day.slice(5)}</text>}
               </g>); })}
-            <polyline fill="none" stroke="#3b2414" strokeWidth={1.5} points={rows.map((r, i) => `${L + i * bw + bw / 2},${y(r.total)}`).join(" ")} />
+            <polyline fill="none" stroke="var(--fg)" strokeWidth={1.5} points={rows.map((r, i) => `${L + i * bw + bw / 2},${y(r.total)}`).join(" ")} />
             {rows.map((r, i) => <circle key={r.day} cx={L + i * bw + bw / 2} cy={y(r.total)} r={3.5} className="ob2-dot"><title>{`${r.day}: ${usd(r.total)}`}</title></circle>)}
           </svg>
         )}

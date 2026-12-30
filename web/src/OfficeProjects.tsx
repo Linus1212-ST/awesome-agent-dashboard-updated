@@ -8,7 +8,7 @@ import { OfficePane, useOfficeNav } from "./OfficePane";
 import { useProjectsData } from "./Projects";
 import { MoveSession, useMoveSession } from "./SessionProject";
 import { HALL, appState } from "./ProjectApps";
-import { deleteWhy, defaultOf, groupProjects, nameWhy, sendProjects, sessionState, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type SessionLink } from "./projectData";
+import { deleteWhy, defaultOf, groupProjects, inUse, nameWhy, sendProjects, sessionState, usd2, useProjectStats, type ProjectGroup, type ProjectOp, type ProjectStat, type SessionLink } from "./projectData";
 import { useCommand, usePager, useProjectSettings, type Plan, type Project, type UiApp } from "./data";
 import { projectCounts, where } from "./fs";
 import { useActive } from "./pageReads";
@@ -46,7 +46,7 @@ export function ProjectsPane({ id, onClose, onBack }: { id?: string; onClose: ()
     const projects = [...data.projects].sort((a, b) => a.name.localeCompare(b.name));
     const fallback = defaultOf(settings, projects);
     return { projects, groups: groupProjects(projects, data.plans, [], fallback)
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || Number(!!b.project.builtIn) - Number(!!a.project.builtIn)) };
+      .sort((a, b) => Number(!!a.project.archivedAt) - Number(!!b.project.archivedAt) || Number(b.isDefault) - Number(a.isDefault) || Number(!!b.project.builtIn) - Number(!!a.project.builtIn)) };
   }, [data.projects, data.plans, settings]);
   const one = id && g ? g.groups.find((x) => x.project.id === id) : undefined;
   const { press, state, bad } = usePress();
@@ -104,7 +104,7 @@ function AllProjects({ groups, projects, press, stats }: { groups: ProjectGroup[
               <li key={g.project.id} data-project={g.project.id}>
                 <button className="ob1-row" onClick={() => nav?.open({ kind: "projects", id: g.project.id })}>
                   <b>{g.project.name}</b>
-                  {g.isDefault && <em className="ob1-tag">default</em>}{g.project.builtIn && <em className="ob1-tag">built in</em>}
+                  {g.isDefault && <em className="ob1-tag">default</em>}{g.project.builtIn && <em className="ob1-tag">built in</em>}{g.project.archivedAt && <em className="ob1-tag">archived</em>}
                   <span className="ob1-muted"> {g.plans.length} plan{g.plans.length === 1 ? "" : "s"}{s ? ` · ${nf(s.all ?? s.sessions)} sessions` : ""}{s?.running ? ` · ${s.running} running` : ""}</span>
                 </button>
                 {hits.length > 0 && <ul className="ob1-rows ob1-sub-rows">{hits.slice(0, 5).map((r) => (
@@ -138,7 +138,7 @@ function useCounts(project: string) {
 function OneProject({ g, projects, press, stat, mover }: { g: ProjectGroup; projects: Project[]; press: Press; stat?: ProjectStat; mover: ReturnType<typeof useMoveSession> }) {
   const nav = useOfficeNav();
   const p = g.project;
-  const builtIn = !!p.builtIn;
+  const builtIn = !!p.builtIn, archived = !!p.archivedAt;
   const by = useCounts(p.id);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(p.name);
@@ -158,11 +158,14 @@ function OneProject({ g, projects, press, stat, mover }: { g: ProjectGroup; proj
         <div className="oo-tile"><b>{stat ? usd2(stat.costUsd) : "none"}</b><span>cost 30 days</span></div>
         <div className="oo-tile"><b>{by ? nf(by.records ?? 0) : by === null ? "none" : "reading"}</b><span>KB records</span></div>
       </div>
-      <Part title="Project" band="go" extra={g.isDefault ? "default" : builtIn ? "built in" : undefined} data="project">
+      <Part title="Project" band="go" extra={g.isDefault ? "default" : builtIn ? "built in" : archived ? "archived" : undefined} data="project">
         <div className="ob1-acts">
-          {nav?.toHouse && <button className="oo-b oo-go" data-act="house" onClick={() => nav.toHouse!(p.id)}>Go to the house</button>}
-          {!g.isDefault && !builtIn && <button className="oo-b oo-st" data-act="set_default" onClick={() => press("set_default", { project: p.id }, `Set default project ${p.name}`)}>Set default</button>}
+          {!archived && nav?.toHouse && <button className="oo-b oo-go" data-act="house" onClick={() => nav.toHouse!(p.id)}>Go to the house</button>}
+          {archived && <button className="oo-b oo-go" data-act="unarchive" onClick={() => press("unarchive", { project: p.id }, `Unarchive project ${p.name}`)}>Unarchive</button>}
+          {!g.isDefault && !builtIn && !archived && <button className="oo-b oo-st" data-act="set_default" onClick={() => press("set_default", { project: p.id }, `Set default project ${p.name}`)}>Set default</button>}
           {!builtIn && !renaming && <button className="oo-b oo-st" data-act="rename" onClick={() => { setName(p.name); setRenaming(true); }}>Rename</button>}
+          {!g.isDefault && !builtIn && !archived && <button className="oo-b oo-st" data-act="archive" title="Take it out of the Office and out of every project list. Nothing is deleted; Unarchive brings it back."
+            onClick={() => press("archive", { project: p.id }, `Archive project ${p.name}`)}>Archive</button>}
           {why ? <span className="ob1-muted" data-delete-why>Delete: {why}</span>
             : <TwoPress label="Delete" again="Press again to delete" cls="oo-stop" data="delete" title="Empty project: deleted by the bridge"
               act={() => press("delete", { project: p.id }, `Delete project ${p.name}`)} />}
@@ -177,7 +180,7 @@ function OneProject({ g, projects, press, stat, mover }: { g: ProjectGroup; proj
           </div>
         )}
       </Part>
-      {p.id === HALL ? <HallApps projects={projects} /> : !builtIn && <Apps project={p} press={press} />}
+      {p.id === HALL ? <HallApps projects={inUse(projects)} /> : !builtIn && <Apps project={p} press={press} />}
       <Plans g={g} projects={projects} press={press} />
       <Sessions project={p.id} total={stat?.all} projects={projects} mover={mover} />
     </>
@@ -243,7 +246,7 @@ function Plans({ g, projects, press }: { g: ProjectGroup; projects: Project[]; p
   const nav = useOfficeNav();
   const [n, setN] = useState(10);
   const [moving, setMoving] = useState("");
-  const others = projects.filter((p) => p.id !== g.project.id);
+  const others = inUse(projects).filter((p) => p.id !== g.project.id);
   const [to, setTo] = useState("");
   const target = others.some((p) => p.id === to) ? to : others[0]?.id ?? "";
   return (

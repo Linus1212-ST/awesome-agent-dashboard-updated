@@ -81,16 +81,17 @@ export function streak(days: string[], now: number): number {
 }
 export { level, XP_LEVEL };
 
-export type Tower = { id: string; name: string; colour: string; plans: Plan[]; floors: { id: string; working: number; waits: number }[] };
-/** One tower per project, one floor per plan, newest plan on top; plans with no project go to the default one. */
+/** slot: its number among all projects, archived ones counted: its place, its look and its colour stay when another is archived */
+export type Tower = { id: string; name: string; colour: string; slot: number; plans: Plan[]; floors: { id: string; working: number; waits: number }[] };
+/** One tower per project that is not archived, one floor per plan, newest plan on top; plans with no project go to the default one. */
 export function towersOf(projects: Project[], plans: Plan[], runs: Run[], open: InboxItem[], now: number, fallback = "kai"): Tower[] {
   const ids = projects.map((p) => p.id);
   const home = (p: Plan) => (p.project && ids.includes(p.project) ? p.project : ids.includes(fallback) ? fallback : ids[0]);
   return projects.map((pr, i) => {
     const mine = plans.filter((p) => home(p) === pr.id).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-    return { id: pr.id, name: pr.name || pr.id, colour: colourOf(i), plans: mine,
+    return { id: pr.id, name: pr.name || pr.id, colour: colourOf(i), slot: i, plans: mine,
       floors: mine.map((p) => ({ id: p.id, working: runs.filter((r) => r.planId === p.id && working(r, now)).length, waits: open.filter((x) => x.planId === p.id && isOpen(x)).length })) };
-  });
+  }).filter((t, i) => !projects[i].archivedAt || t.floors.some((f) => f.working > 0)); // an archived house is back while a run works in it
 }
 
 // Sessions with no plan (the owner, 2026-12-19: "the office view and galaxy view not having free style session, Add a way to
