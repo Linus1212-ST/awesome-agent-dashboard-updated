@@ -501,7 +501,10 @@ export function Dashboard() {
     const t = setTimeout(() => setCodeNote((c) => (c?.n === codeNote.n ? null : c)), 12000);
     return () => clearTimeout(t);
   }, [codeNote]);
-  const goTab = (t: TabId) => setTab(t);
+  // G15 (the owner, 2026-12-30: "B. Hand off to backoffice"): in Office fullscreen a tab pick or a Ctrl + Space code that
+  // opens a tab leaves fullscreen for the mode it came from, so the tab is on screen (Office itself stays)
+  const leaveFull = (t: TabId) => { if (split.mode === "full" && t !== "office") split.toggleFull(); };
+  const goTab = (t: TabId) => { leaveFull(t); setTab(t); };
   const codeCtx: CodeCtx = {
     inbox: inbox ?? [], waits, sessions: sessions ?? [], runs: runs ?? [],
     current: tab === "sessions" ? current : undefined,
@@ -516,6 +519,7 @@ export function Dashboard() {
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
   const pickTab = (t: TabId) => {
+    leaveFull(t);
     setTab(t);
     if (t === "runs" || t === "report") closeItems(); else setItemsOpen(true);
   };
@@ -697,7 +701,7 @@ export function Dashboard() {
         )}
       </aside>
       <SplitOffice mode={split.mode} onMode={split.setMode} onFull={split.toggleFull}>
-        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly />
+        <OfficeTab plans={plans ?? []} onOpenItem={openItem} onOpenSession={openSessionTab} bridges={bridges} nowOnly full={split.mode === "full"} />
       </SplitOffice>
       {split.mode === "split" && (
         <SheetBar title={<>{menuTabs.find((t) => t.id === tab)?.label} {menuTabs.find((t) => t.id === tab)?.badge}</>}

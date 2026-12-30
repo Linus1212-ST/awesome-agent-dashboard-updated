@@ -35,6 +35,14 @@ import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, RUN_AT_WORK, RUN_HELD, RunStrip, StartSheet, useDraft, type Panel } from "./OfficeOrch";
 import { ProjectReport } from "./ProjectReport";
+import { OfficeNavProvider, useOfficeNav, type OfficeNav, type Pane } from "./OfficePane";
+import { ItemPane } from "./OfficeItem";
+import { RunPane, SessionPane } from "./OfficeSession";
+import { PlanPane } from "./OfficePlan";
+import { ProjectsPane } from "./OfficeProjects";
+import { RecordsPane } from "./OfficeRecords";
+import { CostPane, useCostLine } from "./OfficeCost";
+import { BridgeChip, BridgePane } from "./OfficeBridge";
 const VIEW_W = 1280, VIEW_H = 720;
 const ZOOM_MS = 750;
 /** the least height the Office takes: a pane shorter than this (Present on a phone, 380 px) scrolls the rest */
@@ -166,6 +174,7 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true, on
   const wxWord = (x: Wx) => (x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow");
   const box = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const n = items.length;
+  const nav = useOfficeNav(), cost = useCostLine();
   return (
     <div className="ow-cm" ref={box} data-waits={n}>
       <button ref={menuBtn} className="ow-cm-b" aria-expanded={open} aria-haspopup="true" aria-label={n ? `Office menu, ${n} waiting for you` : "Office menu"} title="Theme, counts and what waits for you"
@@ -190,6 +199,13 @@ export function OfficeMenu({ items, plans, stats, theme, onTheme, sky = true, on
           {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
           <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">HOLD {n}</span> waiting for you</span><button onClick={() => { setOpen(false); setWaits(true); }}>Open</button></>
             : <span className="muted">Nothing waits</span>}</div>
+          {/* the frontoffice panes the backoffice tabs had (the owner, 2026-12-30: G11 to G14 "A. Build in the Office") */}
+          {nav && <>
+            <div className="ow-cm-r"><span>Projects</span><button data-menu="projects" onClick={() => { setOpen(false); nav.open({ kind: "projects" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Records</span><button data-menu="records" onClick={() => { setOpen(false); nav.open({ kind: "records" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Cost{cost ? <> · <b>{cost}</b></> : null}</span><button data-menu="cost" onClick={() => { setOpen(false); nav.open({ kind: "cost" }); }}>Open</button></div>
+            <div className="ow-cm-r"><span>Bridges</span><button data-menu="bridge" onClick={() => { setOpen(false); nav.open({ kind: "bridge" }); }}>Open</button></div>
+          </>}
         </Popup>
       )}
       {waits && <WaitsPanel items={items} plans={plans} onOpen={onOpen} onClose={() => setWaits(false)} />}
@@ -211,9 +227,41 @@ function Path({ w, towers, plans, go }: { w: Where; towers: Tower[]; plans: Plan
 }
 
 
-export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans: Plan[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void }) {
+export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: outSession, full = false }: { plans: Plan[]; onOpenItem?: (id: string) => void; onOpenSession?: (id: string) => void; full?: boolean }) {
   const projects = useProjects(), all = useAllPlans(), live = useRuns(), inbox = useInbox(), results = useResultItems(), steps = useAllSteps(), checks = useCheckRuns();
   const [w, setW] = useState<Where>(() => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? "") as Where; } catch { return { at: "town" }; } });
+  // the frontoffice panes (OfficePane.tsx; the owner, 2026-12-30: G1 to G14 "A. Build in the Office", "B. Office-made
+  // controls per gap"): one pane at a time, Back walks the panes opened before it. In Office fullscreen every Open in the
+  // Office opens its pane here (G1: the work tabs are hidden there); beside the work side (Split, Present, the Office tab
+  // with a work tab) Open in Inbox and Open session still go to the backoffice tab, which is on screen.
+  const [panes, setPanes] = useState<Pane[]>([]);
+  const pane = panes.at(-1);
+  const openPane = (p: Pane) => { setPanel(null); setWaitsOpen(false); setPanes((s) => [...s.filter((x) => JSON.stringify(x) !== JSON.stringify(p)), p].slice(-8)); };
+  const nav: OfficeNav = {
+    open: openPane,
+    openItem: (id) => openPane({ kind: "item", id }),
+    openSession: (id) => openPane({ kind: "session", id }),
+    openRun: (id) => openPane({ kind: "run", id }),
+    openPlan: (id, tab) => openPane({ kind: "plan", id, tab }),
+    toFloor: (project, plan) => { setPanes([]); go({ at: "floor", project, plan, view: "office" }); },
+    toHouse: (project) => { setPanes([]); go({ at: "building", project }); },
+  };
+  const onOpenItem = full || !outItem ? nav.openItem : outItem;
+  const onOpenSession = full || !outSession ? nav.openSession : outSession;
+  const paneOf = (p: Pane) => {
+    const close = () => setPanes([]), back = panes.length > 1 ? () => setPanes((s) => s.slice(0, -1)) : undefined;
+    const k = JSON.stringify(p);
+    switch (p.kind) {
+      case "item": return <ItemPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "session": return <SessionPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "run": return <RunPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "plan": return <PlanPane key={k} id={p.id} tab={p.tab} onClose={close} onBack={back} />;
+      case "projects": return <ProjectsPane key={k} id={p.id} onClose={close} onBack={back} />;
+      case "records": return <RecordsPane key={k} q={p.q} onClose={close} onBack={back} />;
+      case "cost": return <CostPane key={k} onClose={close} onBack={back} />;
+      case "bridge": return <BridgePane key={k} onClose={close} onBack={back} />;
+    }
+  };
   const goNow = (x: Where) => { setW(x); try { sessionStorage.setItem(KEY, JSON.stringify(x)); } catch { /* no storage */ } };
   const plans = all ?? [];
   const [theme, setThemeNow] = useState<"town" | "galaxy">(() => { try { return localStorage.getItem(THEME) === "galaxy" ? "galaxy" : "town"; } catch { return "town"; } });
@@ -375,8 +423,10 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   // the orchestration parts, the same in the town and the galaxy (the owner, 2026-12-20: "yes the dock in galaxy theme")
   const orch = (tower?: Tower) => (
     <>
-      <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); }}
-        onWaits={() => { setPanel(null); setWaitsOpen(!waitsOpen); }} />
+      <OrderDock live={workRuns.length + freeLive.length} held={heldRuns.length} waits={open.length} failed={failed24.length} panel={panel} setPanel={(p) => { setPanel(p); setWaitsOpen(false); setPanes([]); }}
+        onWaits={() => { setPanel(null); setPanes([]); setWaitsOpen(!waitsOpen); }} />
+      {pane && paneOf(pane)}
+      <BridgeChip onOpen={() => nav.open({ kind: "bridge" })} />
       {panel?.kind === "now" && <NowPanel names={sessionNames} show={panel.show} live={workRuns} free={freeLive} held={heldRuns} failed={failed24} plans={plans} steps={steps ?? []} towers={towers} waits={open.length}
         onClose={() => setPanel(null)} onFloor={(project, id) => { setPanel(null); go({ at: "floor", project, plan: id, view: "office" }); }} onOpenSession={onOpenSession} />}
       {panel?.kind === "start" && <StartSheet key={(panel.plan ? "p" : "s") + (tower?.id ?? "")} plan={panel.plan} tower={tower} onClose={() => setPanel(null)} />}
@@ -391,14 +441,14 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
     </>
   );
   if (w.at === "town" && theme === "galaxy") {
-    return zoom(
+    return <OfficeNavProvider value={nav}>{zoom(
       <div className="ow" data-office="town" data-theme="galaxy" data-hud={hud ? "on" : "off"}>
         <GalaxyView towers={towers} plans={plans} live={live ?? []} inbox={inbox ?? []} free={free} onOpenSession={onOpenSession}
           menu={<OfficeMenu onOpen={onOpenItem} items={open} plans={plans} stats={[["Projects", String(towers.length)], ["Plans", String(plans.length)]]} theme="galaxy" onTheme={setTheme} />}
           onFloor={(project, plan) => go({ at: "floor", project, plan, view: "office" })} onBuilding={(project) => go({ at: "building", project })} />
         {orch()}
       </div>
-    );
+    )}</OfficeNavProvider>;
   }
   // town, building and floor are one live 3D town (the owner, 2026-12-18): the camera flies between them; the building's
   // approved front stands over the street ("B. Approved front, live town behind"), the floor is the house cut open
@@ -414,6 +464,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
   const best = xp ? [...plans].sort((a, b) => (xp[b.id]?.week ?? 0) - (xp[a.id]?.week ?? 0))[0] : undefined;
   const pxp = tower ? sumXp(tower.plans) : 0;
   return (
+    <OfficeNavProvider value={nav}>
     <div ref={wrapRef} className="ow-zoomwrap ow-world" data-zoom="none" data-hud={hud ? "on" : "off"} style={fitH ? { height: fitH } : undefined}>
       <div className="ow" data-office={w.at} data-project={tower?.id} data-plan={plan?.id}>
         {/* the corner: ≡ and the place's title only, like the galaxy (the owner, 2026-12-18: "the building town need the top left
@@ -430,6 +481,8 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
             <div className="ow-head ow-head-c">
               <OfficeMenu onOpen={onOpenItem} items={open.filter((x) => tower.plans.some((p) => p.id === x.planId))} plans={plans}
                 stats={[["Level", `${level(pxp)} · ${tower.plans.length} floor${tower.plans.length === 1 ? "" : "s"}`]]} />
+              {/* G11: this house's project (rename, default, apps, its plans and sessions) */}
+              <button className="ow-cm-t" data-act="project" title={"The project " + tower.name + ": rename, default, apps, move"} onClick={() => nav.open({ kind: "projects", id: tower.id })}>Project</button>
               <button className="ow-cm-t" title={"Back to the town from " + tower.name} onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back</button>
             </div>
             <FloorRows id={tower.id} steps={steps ?? []} anchors={(id, n, mx) => link.current.anchors?.(id, n, mx) ?? null} canvasOf={() => link.current.canvas?.() ?? null}
@@ -462,6 +515,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem, onOpenSession }: { plans
       {w.at === "floor" && plan && w.view === "office" && <RunStrip key={"s:" + plan.id} plan={plan} />}
       {orch(tower)}
     </div>
+    </OfficeNavProvider>
   );
 }
 
@@ -691,6 +745,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
   const sw = (v: "list" | "office") => go({ ...w, view: v });
   const row = roles.find((r) => r.role === role)!;
   // in the live town the robots walk the house's own floor; tags open the role's runs
+  const nav = useOfficeNav();
   const botData = roles.map((r) => ({ role: r.role, now: r.now, failed: r.failed, runs: r.runs.length, wait: r.wait }));
   useEffect(() => { link?.current.setBots?.({ roles: botData, onRole: (r) => { setRole(r); sw("list"); } }); }, [JSON.stringify(botData), link]);
   useEffect(() => () => link?.current.setBots?.(null), [link]);
@@ -700,6 +755,8 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
       <div className="ow-head ow-head-c">
         <OfficeMenu onOpen={onOpenItem} items={waits} plans={[plan]} stats={game} />
         <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
+        {/* G8 to G10: the plan's own pane (phase, status, rename, steps, board, files, harness, ledger, messages, versions) */}
+        {nav && <button className="ow-cm-t" data-act="plan" title={"The plan " + plan.title + ": phase, steps, board, files"} onClick={() => nav.openPlan(plan.id)}>Plan</button>}
       </div>
       <div className="ow-switch" role="tablist" aria-label="Floor view">
         <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>

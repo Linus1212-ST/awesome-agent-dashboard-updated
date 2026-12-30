@@ -22,6 +22,7 @@ import { STATUS_ASK, askedAdd, askedList, leaderPrompt, uxAskedAdd, uxAskedList,
 import { appState, checkPrompt } from "./ProjectApps";
 import { InboxView } from "./Inbox";
 import { RunAgents } from "./RunAgents";
+import { useOfficeNav } from "./OfficePane";
 import "./office-orch.css";
 
 const LIVE = new Set(["new", "waiting", "running", "paused", "stopping"]);
@@ -330,6 +331,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   const versions = usePlanVersions(plan.id), stepRows = usePlanSteps(plan.id), ticks = useHarness(plan.id), picks = usePlanPicks(plan.id), prefs = useRunPrefs();
   const chain = usePlanChain(plan.id), runs = usePlanRuns(plan.id);
   const [note, setNote] = useState(""), [starting, setStarting] = useState("");
+  const nav = useOfficeNav();
   const v = versions?.filter((x) => x.parts).sort((a, b) => b.n - a.n)[0];
   const rows = v?.parts?.steps ?? [];
   const st = (id: string) => stepRows?.find((s) => s.stepId === id)?.state as string | undefined;
@@ -359,7 +361,7 @@ export function RunStrip({ plan, inline = false }: { plan: Plan; inline?: boolea
   return (
     <div className={"oo-strip oo-panel" + (inline ? " oo-inline" : "")} role="toolbar" aria-label="Run this plan">
       <span className={"oo-ph " + ph}>{phaseName(ph)}</span><b>{head}</b>
-      {!runsOn ? <em>Run is off in {phaseName(ph)}: move the plan on its page</em> : on ? (
+      {!runsOn ? <><em>Run is off in {phaseName(ph)}</em>{nav && <button className="oo-b oo-st" data-act="phase" onClick={() => nav.openPlan(plan.id, "phase")}>Move the phase</button>}</> : on ? (
         <button className="oo-b oo-stop" onClick={() => stopChain(plan.id).catch(fail)}>■ {chain?.only ? "Stop run selected" : "Stop run all"}</button>
       ) : (<>
         {next && <button className="oo-b oo-go" disabled={starting === next.id} onClick={runNext}>{starting === next.id ? `Starting ${next.id}` : `▶ Run ${next.id}`}</button>}
