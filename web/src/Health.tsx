@@ -8,6 +8,7 @@ import { noBoxes, reloadBoxes, useSource } from "./fs";
 import { dt, tm } from "./fmt";
 import type { Job } from "./data";
 import { Section } from "./Section";
+import { SubAgentHook } from "./SubAgentHook";
 import { TempClean } from "./TempClean";
 
 // The health panel (plan 4672cf3d step i10). The owner's choices, 2026-11-12: "Ping through the tunnel" (this page asks
@@ -377,6 +378,7 @@ function BridgeDetail({ box, list, st, restart, busy, plug, work = [] }: {
       </table>
       <OllamaWork box={box.name} o={h?.ollama} work={work} />
       {st?.kind === "ok" && <TempClean box={box} />}
+      {st?.kind === "ok" && <SubAgentHook box={box} />}
       {st?.kind === "ok" && h?.hostBoxes?.map((x) => <HostBox key={x.name} bridge={box} name={x.name} host={x.host} />)}
       {h?.resources && (h.resources.low?.length || h.resources.error) ? (
         <p className="small bad-text" data-resources-low>

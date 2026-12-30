@@ -32,6 +32,7 @@ import { useBeatsSince, useRunsSince, useSessions } from "./data";
 import { ROLE_COLOUR, ROLE_LIST, ROLE_NAME, XP_LEVEL, floorRoles, isOpen, level, runKind, runName, streak, tapsOf, towersOf, xpOfPlans, type Role, type Tower } from "./office3d/model";
 import type { Stage } from "./office3d/stage";
 import { onSky, onTod, onWx, setTod, setWx, skyPlace, startSky, todMode, todNow, wxMode, wxNow, type Tod, type Wx } from "./office3d/styles";
+import { onTags, setTagsAll, tagsAll } from "./office3d/tagMode";
 import type { RoleNow } from "./office3d/floorSim";
 import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
@@ -157,6 +158,8 @@ export function OfficeMenu({ items, stats, theme, onTheme, sky = true, onWaits }
   // each row has Auto (the owner, 2026-12-27: "still keep the manual to override it", "A. Until you press Auto"): Auto shows what it reads now
   const [, redraw] = useState(0);
   useEffect(() => onSky(() => redraw((x) => x + 1)), []);
+  useEffect(() => onTags(() => redraw((x) => x + 1)), []);
+  const tagAll = tagsAll();
   const tod = todNow(), wx = wxNow(), tm = todMode(), wm = wxMode(), pl = skyPlace();
   const wxWord = (x: Wx) => (x === "clear" ? "Clear" : x === "rain" ? "Rain" : "Snow");
   const box = useRef<HTMLDivElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
@@ -178,6 +181,10 @@ export function OfficeMenu({ items, stats, theme, onTheme, sky = true, onWaits }
               onClick={() => setWx("auto")}>Auto{wm === "auto" ? " · " + (pl === "ok" ? wxWord(wx) : "no place") : ""}</button>
             {(["clear", "rain", "snow"] as const).map((x) =>
             <button key={x} aria-pressed={wm === x} title="W" onClick={() => setWx(x)}>{wxWord(x)}</button>)}</span></div>}
+          {/* house tags hidden until the camera comes close, All shows every one (the owner, 2026-12-29: "The default tag of building in office view is hide, the when move move closer the tag will hover close the building, has button to show all.") */}
+          {sky && theme !== "galaxy" && <div className="ow-cm-r"><span>Tags</span><span className="ow-cm-seg">
+            <button aria-pressed={!tagAll} title="A house's tag shows when you come close to it" onClick={() => setTagsAll(false)}>Near</button>
+            <button aria-pressed={tagAll} title="Show every house's tag" onClick={() => setTagsAll(true)}>All</button></span></div>}
           {stats.map(([k, v, tip]) => <div key={k} className="ow-cm-r" title={tip}><span className="muted">{k}</span><b>{v}</b></div>)}
           <div className="ow-cm-r">{n ? <><span><span className="ow-cm-hold">{n}</span> waiting for you</span><button onClick={() => { setOpen(false); onWaits(); }}>Answer</button></>
             : <span className="muted">Nothing waits</span>}</div>

@@ -6,8 +6,9 @@
 // build and push it now").
 // Levels: Project (Now, Plans, Newest card, Report) -> Plan (Now, Waits for you, Steps) -> Step (Does, its card). Each
 // part has its own head and colour band. The live part is the bridge's projectStatus (projects.status), read on open and
-// every 30 s while open; the written Report is the newest reporter run the bridge sent when the project's last run ended
-// (projects.run_ended, at most 1 per project per hour). Cards are the Inbox card itself, office mode, with its buttons.
+// every 30 s while open; the written Report comes in the same answer, written by the bridge from the data and the run log
+// with no run (projects.direct_report; the owner, 2026-12-29: "no run sub agent for all plans ... the rest read from log,
+// data and then report directly"; before, a reporter run per project per hour). Cards are the Inbox card itself, office mode, with its buttons.
 import { useEffect, useState } from "react";
 import { Popup } from "./Popup";
 import { doc, onSnapshot, projectStatus } from "./fs";
@@ -118,7 +119,7 @@ export function ProjectReport({ project, onClose, onWalk, onOpenItem }: { projec
           <div className="pr-line"><div><b>{st.newest.title}</b><em>{ago(st.newest.at)} · {st.newest.status}</em></div>
             <button className="oo-b oo-st" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the card" : "Read the card"}</button></div>
           {open && <Card id={st.newest.id} onOpen={onOpenItem} />}</> : <p className="pr-none">none yet</p>}</div>
-        <div className="pr-part pr-rep"><h4>Report{rep?.at && <em>{ago(rep.at)}{typeof rep.costUsd === "number" ? ` · $${rep.costUsd.toFixed(2)}` : ""}</em>}</h4>
+        <div className="pr-part pr-rep"><h4>Report{rep?.at && <em>{ago(rep.at)}{rep.costUsd ? ` · $${rep.costUsd.toFixed(2)}` : ""}</em>}</h4>
           {rep?.text ? reportGroups(rep.text).map(([k, v]) => (
             <details key={k} open={k === "Waits for you"}><summary>{k} <i>{v.length}</i></summary><Md text={v.map((x) => "- " + x).join("\n")} /></details>))
             : <p className="pr-none">none yet: made when this project's next run ends</p>}</div></>;

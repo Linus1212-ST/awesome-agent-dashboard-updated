@@ -10,7 +10,7 @@ import { SHORTCUT_COUNT, ShortcutTable } from "./ShortcutMap";
 import { dt, nf } from "./fmt";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
 import { ProjectsAndJobs } from "./ProjectSettings";
-import { ModeSwitch } from "./RunSettings";
+import { ModeSwitch, Row, SubAgentSettings } from "./RunSettings";
 
 // Home left with the Personal view (the owner, 2026-12-26: "B. Remove the Personal view")
 export const TAB_NAME: Record<TabId, string> = {
@@ -22,15 +22,6 @@ const GROUPS = [
 ] as const;
 
 type Set = (p: Partial<Settings>) => void;
-
-function Row({ what, why, children }: { what: string; why: string; children: ReactNode }) {
-  return (
-    <div className="set-row">
-      <div className="set-what"><b>{what}</b><span className="small muted guide">{why}</span></div>
-      <div className="set-ctl">{children}</div>
-    </div>
-  );
-}
 
 function Pick<K extends keyof Settings>({ k, s, set, opts }: { k: K; s: Settings; set: Set; opts: [Settings[K], string][] }) {
   return (
@@ -180,6 +171,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
       {/* the owner (2026-12-26): "the run setting need to move to setting page" (it was under the lists of the Runs tab) */}
       <div className="set-group" id="set-runs"><Section id="settings.runs" title="Runs" extra={<span className="guide">for every run the dashboard sends, shared by every browser</span>}>
         <ModeSwitch />
+        <SubAgentSettings />
       </Section></div>
 
       <div className="set-group" id="set-time"><Section id="settings.time" title="Time and numbers">

@@ -62,6 +62,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
+from .citejoin import KB_STOP_ASK, join as join_cite, stream_before
 from .liveturn import LIVE_FLAGS, Live, LiveRow, copied_to, rest_of_turn
 
 # B (the owner's picks, 2026-12-02: "Fork only when cache is warm", "Used < 50%", capacity "Both": "a for claude and b
@@ -441,12 +442,16 @@ def live_claude(pid, started: str, slack: float = 120.0):
 def parse_result(out: str | None) -> dict:
     """claude's JSON result. An "is_error" result carries its message in "result", such as "Not logged in".
     A stream .out (STREAM, step i3) holds one event per line: its result is the last line of type "result"; a run
-    still working has none yet ({})."""
+    still working has none yet ({}). A turn the KB Stop hook sent back for its cite lines ends with those lines alone:
+    its result is the reply before the hook's ask joined with them (citejoin.py; the owner, 2026-12-30: "fix and push
+    with joining the reply solution")."""
     try:
         r = json.loads(out or "{}")
     except ValueError:
         r = None
-        for line in reversed((out or "").splitlines()):
+        lines = (out or "").splitlines()
+        for at in range(len(lines) - 1, -1, -1):
+            line = lines[at]
             if '"type":"result"' in line.replace(" ", ""):
                 try:
                     r = json.loads(line)
@@ -457,6 +462,11 @@ def parse_result(out: str | None) -> dict:
                 r = None
         if r is None:
             return {}
+        if KB_STOP_ASK in (out or "") and isinstance(r.get("result"), str) and not r.get("is_error"):
+            # the KB check sent the reply back for its cite lines: the result is that reply and the lines (citejoin.py)
+            before = stream_before(lines, at)
+            if before:
+                r = {**r, "result": join_cite(before, r["result"])}
     if isinstance(r, dict) and r.get("type") not in (None, "result"):  # a stream .out with one event line so far
         return {}
     return r if isinstance(r, dict) else {}
@@ -896,6 +906,13 @@ class Runs:
 
     def _act(self, c: dict, action) -> str | None:
         """One command, by its action."""
+        if action == "message" and c.get("status") == "new" and not c.get("project") and not c.get("planId"):
+            # a message run (an answer on a review, an ask back) works in its parent session's project (projects.inherited)
+            from . import projects
+            pj = projects.inherited(self.store, c)
+            if pj:
+                self.store.update(f"commands/{c['id']}", {"project": pj})
+                c = {**c, "project": pj}
         return (self._start(c) if action == "start" else self._message(c) if action == "message"
                     else self._stop(c) if action == "stop" else self._job_clear(c) if action == "job_clear" else self._job_stop(c) if action == "job_stop" else self._check(c) if action == "check"
                     else self._plan(c) if action == "plan" else self._approve_generated(c) if action == "approve_generated"
@@ -1301,7 +1318,13 @@ class Runs:
         mode, kind = self.mode(c), c.get("kind") if c.get("kind") in KINDS else ""
         model, effort = self.run_with(c)
         step = str(c.get("stepId") or "")[:20]
-        if (model, effort, mode, kind, step) != live.setting or getattr(live, "cwd", None) != cwd:
+        if (model, effort, mode, kind, step) != live.setting:
+            return None
+        at = getattr(live, "cwd", None)
+        # one folder in two spellings is the same folder (K:/Projects/Claude/cc and K:\Projects\Claude\cc): message
+        # 59af7874 waited "turn" 5 hours behind an idle process on the text compare (the owner, 2026-12-30: "build it
+        # and push it")
+        if at != cwd and not _same_folder(at or "", cwd):
             return None
         if c.get("generate"):
             try:

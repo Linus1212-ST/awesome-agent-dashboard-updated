@@ -657,6 +657,8 @@ def kb_stop(stdin=None, stdout=None) -> None:
     import json
     import sys
 
+    from .citejoin import KB_STOP_ASK
+
     stdin, stdout = stdin or sys.stdin.buffer, stdout or sys.stdout.buffer
     try:
         d = json.loads(stdin.read().decode("utf-8") or "{}")
@@ -678,7 +680,7 @@ def kb_stop(stdin=None, stdout=None) -> None:
         return
     if missing:
         stdout.write(json.dumps({"decision": "block", "reason": (
-            f"KB check: your reply does not cite {', '.join(missing)} (the records this prompt got). Add one short line per "
+            f"{KB_STOP_ASK} {', '.join(missing)} (the records this prompt got). Add one short line per "
             "id: how you used it, or why it does not apply. Change nothing else.")}).encode("utf-8"))
         stdout.flush()
 

@@ -185,7 +185,7 @@ export type Plan = {
   id: string; title: string; sessionId: string; machine: string; cwd: string; workType: string;
   firstTitle?: string; // the name the session gave, kept once the owner renames the plan (planName.ts)
   project?: string; // its project (bridge projects.py); none: the Settings default
-  status: "open" | "done" | "closed"; current: number; createdAt: string; updatedAt: string; closeNote?: string; // "done": the old word for closed
+  status: "open" | "done" | "closed" | "archived"; current: number; createdAt: string; updatedAt: string; closeNote?: string; // "done": the old word for closed; "archived": kept, in no report (bridge projects.py PLAN_ARCHIVED; the owner, 2026-12-29: "I'll have archive status from plan later so make the status")
   format?: number; // plan format number (bridge inbox.py PLAN_FORMAT); none: 1 with parts, else 0
   upgradedTo?: string; // the plan in the latest format this older plan moved to (bridge runs.py _upgrade_first)
   chosen?: number; // the version on the chosen line (default: the newest)
@@ -750,8 +750,12 @@ export async function setTemp(item: InboxItem, items: InboxItem[], back = false)
 export const useHeld = () => useCollection<InboxItem>("inbox@held", where("status", "==", "held"));
 // Close or reopen a plan: only the owner, on the page (2026-11-09, choice "Only you"). Closed is a label; nothing on
 // the plan stops ("make the close plan is just a status ... no blocking my action").
-export const setPlanStatus = (planId: string, status: "open" | "closed") =>
+// Archived (the owner, 2026-12-29: "make a button for plan page"): also a label, set here; an archived plan is in no
+// report and gets no reporter (bridge projects.py PLAN_ARCHIVED). Open takes it out of the archive.
+export const setPlanStatus = (planId: string, status: "open" | "closed" | "archived") =>
   updateDoc(doc(db, "plans", planId), { status, updatedAt: new Date().toISOString() });
+export const isArchived = (p: Pick<Plan, "status">) => p.status === "archived";
+export const statusWord = (p: Pick<Plan, "status">) => (isArchived(p) ? "Archived" : p.status !== "open" ? "Closed" : "Open");
 // Rename a plan: only the owner, on the page (planName.ts renameFields)
 export const renamePlan = (planId: string, fields: { title: string; firstTitle: string }) => updateDoc(doc(db, "plans", planId), fields);
 export const isClosed = (p: Pick<Plan, "status">) => p.status !== "open";
@@ -1021,18 +1025,51 @@ export const DEFAULT_EFFORT = "medium";
 // run takes on that bridge, and per provider the model and effort. The bridge reads boxes.<its name>.claude (run_with).
 export type BoxPick = { model?: string; effort?: string; server?: string };
 export type BoxPrefs = { provider?: ProviderName } & Partial<Record<ProviderName, BoxPick>>;
-export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; boxes: Record<string, BoxPrefs> };
+// The sub agent cap's numbers and models (bridge agentcap.py limits_of reads meta/runs subAgents on every call). The owner,
+// 2026-12-30: "I can config the numbers with the runs and models like I type in prompt previously so next time I can
+// change manually". The rule as he typed it (2026-12-29) is the start value: 3 on Opus for the hand work, 1 on Fable to think.
+export type SubKind = { max: number; model: string };
+// main: the models the main agent may run on ("1 main agent as Fable of Opus"); helpers: the agent types that count as a
+// get-data helper and may run on any model (the owner, 2026-12-30: "build and push both")
+export type SubAgents = { hand: SubKind; think: SubKind; main: string[]; helpers: string[] };
+export const MAIN_ORDER = ["fable", "opus", "sonnet", "haiku"]; // the main agent's models, read in the order of the rule
+export const HELPER_NAME = /^[A-Za-z0-9_.:-]{1,60}$/;
+// the helper list as typed in its field: names split by commas or spaces; the names the hook would drop are told apart
+export function helperList(text: string): { ok: string[]; bad: string[] } {
+  const all = [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+  return { ok: all.filter((h) => HELPER_NAME.test(h)).slice(0, 20), bad: all.filter((h) => !HELPER_NAME.test(h)) };
+}
+export const SUB_MODELS: [string, string][] = [["opus", "Opus"], ["fable", "Fable"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]];
+export const SUB_MAX = 9;
+export const SUB_RULE: SubAgents = { hand: { max: 3, model: "opus" }, think: { max: 1, model: "fable" }, main: ["fable", "opus"], helpers: ["Explore", "web-fetch"] };
+// the saved value as the hook reads it: a missing or unknown part falls back to the rule (the same checks as limits_of)
+export function subAgentsOf(x: unknown): SubAgents {
+  const sub = (x && typeof x === "object" ? x : {}) as Record<string, { max?: unknown; model?: unknown } | undefined>;
+  const raw = sub as Record<string, unknown>;
+  const picked = Array.isArray(raw.main) ? raw.main.map((m) => String(m).toLowerCase()) : [];
+  const main = MAIN_ORDER.filter((m) => picked.includes(m));
+  const helpers = Array.isArray(raw.helpers) ? helperList(raw.helpers.map(String).join(",")).ok : SUB_RULE.helpers;
+  const one = (k: "hand" | "think"): SubKind => {
+    const mx = sub[k]?.max, md = String(sub[k]?.model ?? "").toLowerCase();
+    return { max: typeof mx === "number" && Number.isInteger(mx) && mx >= 0 && mx <= SUB_MAX ? mx : SUB_RULE[k].max,
+      model: SUB_MODELS.some(([m]) => m === md) ? md : SUB_RULE[k].model };
+  };
+  return { hand: one("hand"), think: one("think"), main: main.length ? main : SUB_RULE.main, helpers };
+}
+export type RunPrefs = { mode: RunMode; model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; subAgents: SubAgents; boxes: Record<string, BoxPrefs> };
 export function useRunPrefs(): RunPrefs | null {
   const [p, setP] = useState<RunPrefs | null>(null);
   useEffect(() => onSnapshot(doc(db, "meta", "runs"), (d) => {
     const x = d.data() ?? {};
-    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), autoDelete: x.autoDelete === true, boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
+    setP({ mode: x.permissionMode === "auto" ? "auto" : "manual", model: String(x.model ?? ""), effort: String(x.effort ?? ""), freshOver: x.freshOver == null ? 300000 : Number(x.freshOver), stuckMinutes: x.stuckMinutes == null ? 5 : Number(x.stuckMinutes), autoDelete: x.autoDelete === true, subAgentCap: x.subAgentCap !== false, subAgents: subAgentsOf(x.subAgents), boxes: (x.boxes ?? {}) as Record<string, BoxPrefs> });
   }), []);
   return p;
 }
 // autoDelete: the owner, 2026-12-18, "B. Auto mode skips the delete gate", "the auto delete is a toggle I can switch on
 // and off"; the delete gate hook (bridge dangerhook.py) reads it on every call, so a switch applies to running runs too
-export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean }>) =>
+// subAgentCap: the owner, 2026-12-30, "Implement turn on/off toggle in setting page"; the sub agent cap hook (bridge
+// agentcap.py) reads meta/runs subAgentCap on every call, so a switch applies to running sessions too; on unless false
+export const setRunPrefs = (p: Partial<{ model: string; effort: string; freshOver: number; stuckMinutes: number; autoDelete: boolean; subAgentCap: boolean; subAgents: SubAgents }>) =>
   setDoc(doc(db, "meta", "runs"), { ...p, changedAt: new Date().toISOString() }, { merge: true });
 // one bridge's run setting: maps merge deep on the bridge (localdb deep_merge), so the other bridges' settings stay
 export const setBoxPrefs = (box: string, p: BoxPrefs) =>

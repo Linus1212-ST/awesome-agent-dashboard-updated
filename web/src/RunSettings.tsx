@@ -1,7 +1,18 @@
 // The settings of a run. The owner (2026-12-26): "the run setting need to move to setting page": drawn in the Settings tab,
 // group "Runs" (it was under the lists of the Runs tab). Its own file, so Settings does not pull in the Runs tab code.
-import { FRESH_OVER, STUCK_MINUTES, setRunMode, setRunPrefs, useRunMode, useRunPrefs } from "./data";
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
+import { FRESH_OVER, MAIN_ORDER, STUCK_MINUTES, SUB_MAX, SUB_MODELS, SUB_RULE, helperList, setRunMode, setRunPrefs, useRunMode, useRunPrefs, type RunPrefs, type SubAgents } from "./data";
 import { BridgeSettings } from "./runTarget";
+
+/** One setting: its name and why on the left, its controls on the right. */
+export function Row({ what, why, children, ...rest }: { what: string; why: string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className="set-row" {...rest}>
+      <div className="set-what"><b>{what}</b><span className="small muted guide">{why}</span></div>
+      <div className="set-ctl">{children}</div>
+    </div>
+  );
+}
 
 // One switch for every run the dashboard sends: starts, plans, messages and late answers.
 export function ModeSwitch() {
@@ -36,6 +47,86 @@ export function ModeSwitch() {
           ? "Auto: Claude Code approves most steps, the inbox gets the rest."
           : "Manual: every approval comes to the inbox."}
       </span>
+    </div>
+  );
+}
+
+// The sub agents of a session: the last group of Runs, on its own lines. The owner, 2026-12-30: "the sub agent group I
+// need it is the last group in Runs setting not append in the same line, and I can config the numbers with the runs
+// and models like I type in prompt previously so next time I can change manually." His prompt (2026-12-29): "max 3 sub
+// agents as Opus to do the hand work and implement, max 1 more sub agent as Fable to do the thinking". The hook (bridge
+// agentcap.py) reads the switch, the numbers and the models on every call, so a change applies to running sessions too.
+const KINDS: ["hand" | "think", string, string][] = [
+  ["hand", "Hand work", "Sub agents that build and do the hand work"],
+  ["think", "Thinking", "A second brain, only when the main agent has a clear goal for a separate think job"],
+];
+const nameOf = (m: string) => SUB_MODELS.find(([k]) => k === m)?.[1] ?? m;
+export function subAgentLine(on: boolean, s: SubAgents): string {
+  if (!on) return "Off: sub agents are not limited.";
+  return `On: the main agent on ${s.main.map(nameOf).join(" or ")}; at most ${s.hand.max} on ${nameOf(s.hand.model)} for the hand work and ${s.think.max} on ${nameOf(s.think.model)} for the thinking, at one time in a session.`;
+}
+export function SubAgentSettings() {
+  const prefs = useRunPrefs();
+  return prefs ? <SubAgentFields prefs={prefs} /> : null;
+}
+function SubAgentFields({ prefs }: { prefs: RunPrefs }) {
+  const on = prefs.subAgentCap !== false;
+  const s = prefs.subAgents;
+  const save = (kind: "hand" | "think", p: Partial<{ max: number; model: string }>) =>
+    setRunPrefs({ subAgents: { ...s, [kind]: { ...s[kind], ...p } } });
+  const same = s.hand.model === s.think.model;
+  // Main agent: a tap turns one model on or off; the last one stays (no model would refuse every session)
+  const flip = (m: string) => {
+    const main = s.main.includes(m) ? s.main.filter((x) => x !== m) : [...s.main, m];
+    if (main.length) void setRunPrefs({ subAgents: { ...s, main: MAIN_ORDER.filter((k) => main.includes(k)) } });
+  };
+  // Get-data helpers: typed as names, saved on Enter or on leaving the field
+  const saved = s.helpers.join(", ");
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const typed = helperList(text);
+  const keep = () => { if (typed.ok.join(", ") !== saved) void setRunPrefs({ subAgents: { ...s, helpers: typed.ok } }); else setText(saved); };
+  const changed = JSON.stringify(s) !== JSON.stringify(SUB_RULE);
+  return (
+    <div className="sub-agents" data-mark="sub-agents">
+      <h4 className="sub-agents-head">Sub agents</h4>
+      <p className="small" data-subline>{subAgentLine(on, s)}</p>
+      <Row what="Cap" why="On: the hook holds the numbers below and locks the Workflow tool">
+        <span className="seg" role="group" aria-label="Sub agent cap">
+          <button data-subcap="on" aria-pressed={on} onClick={() => setRunPrefs({ subAgentCap: true })}>On</button>
+          <button data-subcap="off" aria-pressed={!on} onClick={() => setRunPrefs({ subAgentCap: false })}>Off</button>
+        </span>
+      </Row>
+      <Row what="Main agent" why="The models it may run on; on another model its sub agent calls are refused" data-submain>
+        {MAIN_ORDER.map((m) => (
+          <button key={m} className={s.main.includes(m) ? "chip on" : "chip"} data-main={m} aria-pressed={s.main.includes(m)}
+            disabled={s.main.length === 1 && s.main[0] === m} onClick={() => flip(m)}>{nameOf(m)}</button>
+        ))}
+      </Row>
+      {KINDS.map(([kind, name, tip]) => (
+        <Row what={name} why={tip} key={kind} data-subkind={kind}>
+          <span>At most</span>
+          <select value={s[kind].max} aria-label={`${name}: how many sub agents`} onChange={(e) => save(kind, { max: Number(e.target.value) })}>
+            {Array.from({ length: SUB_MAX + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <span>on</span>
+          <select value={s[kind].model} aria-label={`${name}: which model`} onChange={(e) => save(kind, { model: e.target.value })}>
+            {SUB_MODELS.map(([m, n]) => <option key={m} value={m}>{n}</option>)}
+          </select>
+        </Row>
+      ))}
+      {same && <p className="warn-text small">Both kinds use {nameOf(s.hand.model)}: every sub agent counts as hand work, the thinking number is not used.</p>}
+      <Row what="Get-data helpers" why="Agent types that only get data: they may run on any model and take a hand-work place" data-subhelpers>
+        <input type="text" value={text} aria-label="get-data helper agent types" spellCheck={false} placeholder="none"
+          onChange={(e) => setText(e.target.value)} onBlur={keep}
+          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
+      </Row>
+      {typed.bad.length > 0 && <p className="warn-text small" data-subbad>Not a type name, left out: {typed.bad.join(", ")}</p>}
+      {changed && (
+        <Row what="Changed" why="The rule: Fable or Opus, 3 on Opus, 1 on Fable, Explore and web-fetch">
+          <button className="chip" data-subrule onClick={() => setRunPrefs({ subAgents: SUB_RULE })}>Back to the rule</button>
+        </Row>
+      )}
     </div>
   );
 }

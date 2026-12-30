@@ -28,6 +28,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .citejoin import KB_STOP_ASK, join as join_cite
 from .redact import redact
 from .runs import parse_result
 
@@ -193,7 +194,8 @@ def _text_of(content) -> str:
 def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
     """The turns of one log: each starts at a line the owner (or a dashboard message) typed and ends with the last
     assistant text before the next one. A response streams as several lines with one message id: the last line of an
-    id holds its whole text, so the turn's reply is the last id's last line."""
+    id holds its whole text, so the turn's reply is the last id's last line. A reply the KB Stop hook sent back for its
+    cite lines is joined with the answer that holds them (citejoin.py)."""
     turns: list[dict] = []
     with open(path, "rb") as f:
         for raw in f:
@@ -203,7 +205,11 @@ def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
                 continue
             kind = d.get("type")
             m = d.get("message") or {}
-            if kind == "user" and not d.get("isMeta"):
+            if kind == "user" and d.get("isMeta") and turns and KB_STOP_ASK in _text_of(m.get("content")):
+                ids = turns[-1]["_ids"]  # the KB check sent the reply back: keep it, the cite lines join it below
+                if ids:
+                    turns[-1]["_asked"] = next(reversed(ids.items()))
+            elif kind == "user" and not d.get("isMeta"):
                 text = _text_of(m.get("content"))
                 if text.strip():
                     turns.append({"n": len(turns) + 1, "at": d.get("timestamp") or "", "prompt": text.strip(), "_ids": {}})
@@ -217,7 +223,9 @@ def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
                     turns[-1]["at"] = d.get("timestamp") or turns[-1]["at"]
     out = []
     for t in turns:
-        text = next(reversed(t["_ids"].values()), "") if t["_ids"] else ""
+        mid, text = next(reversed(t["_ids"].items())) if t["_ids"] else ("", "")
+        if t.get("_asked") and t["_asked"][0] != mid:
+            text = join_cite(t["_asked"][1], text)
         out.append({"n": t["n"], "at": t["at"], "prompt": redact(t["prompt"], prompt_chars), "text": redact(text, NO_CAP)})
     return out
 

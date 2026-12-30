@@ -674,11 +674,141 @@ REPORT_ONLY_FREE = ("Refused: only a free session (no plan, no project) sends a 
                     "works for a plan or a project, and real work on a project stays inside that project.")
 
 
-def report_prompt(name: str, question: str) -> str:
+# -- The report job, cut again (the owner, 2026-12-29) -----------------------------------------------------------------
+# "no run sub agent for all plans, only active running plan got a sub agent to ask, the rest read from log, data and
+# then report directly start from latest active down to unactive ones." / "I'll have archive status from plan later so
+# make the status and exclude the plan with archive status". Measured on his database before this cut: 38 reporter runs
+# in 3 days cost $65.60 (20 sent by the leader over every project, 18 sent by run_ended after a project's last run).
+# So: a reporter is sent only into a plan that has a run going now, and only on an ask (start_report refuses the rest
+# with the direct report as its answer); every other plan is reported from the data and the run log by direct_report,
+# no run; run_ended sends nothing. A plan with the status PLAN_ARCHIVED is in no report.
+
+PLAN_ARCHIVED = "archived"   # a plan's status beside open, closed and done: kept, shown in no report
+ALL = ("all", "*")           # project_report(project="all"): every project's direct report in one answer
+
+
+def _one(text, n: int = 110) -> str:
+    return " ".join(str(text or "").split())[:n]
+
+
+def _card_at(i: dict | None) -> str:
+    """When a card was last written: its newest version (a result card is edited as the work goes on), else its start."""
+    return max(str((i or {}).get("editedAt") or ""), str((i or {}).get("createdAt") or ""))
+
+
+def _reported(pl: dict) -> bool:
+    """A plan a report shows: open, and never an archived one."""
+    return pl.get("status") != PLAN_ARCHIVED and pl.get("status") == "open"
+
+
+def report_rows(store, pid: str, cmds: list[dict] | None = None, inbox: list[dict] | None = None) -> list[dict]:
+    """The project's plans for a report, read from the data and the run log (no run): the plans with a run going now
+    first, then by their latest work (newest run or result card; a plan with neither by its own date), down to the
+    idle ones. Open plans only; an archived plan is left out."""
+    if cmds is None:
+        cmds = [c for c in store.find("commands", [("@project", "==", pid)], with_id=True) if not c.get("reportBy")]
+    if inbox is None:
+        inbox = store.find("inbox", [("@project", "==", pid)], with_id=True)
+    rows = []
+    for pl in plans_of(store, pid):
+        if not _reported(pl):
+            continue
+        runs = [c for c in cmds if c.get("planId") == pl["id"]]
+        live = sorted((c for c in runs if c.get("status") in RUN_LIVE), key=lambda c: str(c.get("createdAt") or ""), reverse=True)
+        mine = [i for i in inbox if i.get("planId") == pl["id"]]
+        card = max((i for i in mine if i.get("kind") == "result" and i.get("status") != "temp"), key=_card_at, default=None)
+        last = _newest(runs)
+        at = max(str((last or {}).get("createdAt") or ""), _card_at(card)) \
+            or str(pl.get("updatedAt") or pl.get("createdAt") or "")
+        v = store.get(f"planVersions/{pl['id']}_v{pl.get('current')}") or {}
+        steps = [x for x in ((v.get("parts") or {}).get("steps") or []) if isinstance(x, dict)]
+        states = {x.get("stepId"): str(x.get("state") or "") for x in store.where("planSteps", "planId", pl["id"])}
+        rows.append({"plan": pl, "live": live, "at": at, "card": card, "last": last, "steps": len(steps),
+                     "done": sum(1 for x in steps if states.get(x.get("id")) == "done"),
+                     "failed": sum(1 for x in steps if states.get(x.get("id")) == "failed"),
+                     "waits": [i for i in mine if i.get("status") == "open"]})
+    rows.sort(key=lambda r: (1 if r["live"] else 0, r["at"]), reverse=True)
+    return rows
+
+
+def running_plans(store, pid: str) -> list[dict]:
+    """The plans of the project with a run going now, newest work first: the only ones a reporter is sent into."""
+    return [r for r in report_rows(store, pid) if r["live"]]
+
+
+def direct_report(store, pid: str, cmds: list[dict] | None = None, inbox: list[dict] | None = None, skip: str = "") -> str:
+    """The project's report written from the data and the run log, with no run and no cost: one line per fact, each
+    starting with "Waits for you:", "Open:", "Done:" or "Note:" (the reporter's form, which the report panel folds).
+    Plans in report_rows order: running now first, then latest work, down to the idle ones. skip: a plan left out
+    (the one a reporter reports on)."""
+    if cmds is None:
+        cmds = [c for c in store.find("commands", [("@project", "==", pid)], with_id=True) if not c.get("reportBy")]
+    if inbox is None:
+        inbox = store.find("inbox", [("@project", "==", pid)], with_id=True)
+    rows = [r for r in report_rows(store, pid, cmds, inbox) if r["plan"]["id"] != skip]
+    out = [f"- Note: read from the dashboard's data and run log at {_now()[:16].replace('T', ' ')} UTC, no reporter run; "
+           f"{len(rows)} open plans, {sum(1 for r in rows if r['live'])} with a run going now."]
+    for r in rows:
+        pl, tag = r["plan"], f"(plan {str(r['plan']['id'])[:8]})"
+        title = _one(pl.get("title"), 70)
+        steps = (f"steps {r['done']} of {r['steps']} done" + (f", {r['failed']} failed" if r["failed"] else "")) if r["steps"] else "no steps yet"
+        for i in r["waits"]:
+            out.append(f"- Waits for you: {_one(i.get('title'))} · {title} (card {str(i.get('__id') or i.get('id'))[:8]})")
+        if r["live"]:
+            now = _one((r["live"][0].get("headline") or {}).get("now")) or "no headline yet"
+            out.append(f"- Open: {title} · {pl.get('phase') or 'explore'} · running now: {now} · {steps} {tag}")
+        else:
+            out.append(f"- Open: {title} · {pl.get('phase') or 'explore'} · {steps} · last work {r['at'][:10] or 'never'} {tag}")
+        if r["card"]:
+            c = r["card"]
+            out.append(f"- Done: {_card_at(c)[:10]} {_one(c.get('title'))} · {title} (card {str(c.get('__id') or c.get('id'))[:8]})")
+    free_live = [c for c in cmds if not c.get("planId") and c.get("status") in RUN_LIVE]
+    for c in sorted(free_live, key=lambda c: str(c.get("createdAt") or ""), reverse=True):
+        out.append(f"- Open: work outside a plan, running now: {_one((c.get('headline') or {}).get('now')) or _one(c.get('ownerText') or c.get('prompt'), 80)} (run {str(c.get('__id') or c.get('id'))[:8]})")
+    for i in inbox:
+        if not i.get("planId") and i.get("status") == "open":
+            out.append(f"- Waits for you: {_one(i.get('title'))} (card {str(i.get('__id') or i.get('id'))[:8]})")
+    card = max((i for i in inbox if not i.get("planId") and i.get("kind") == "result" and i.get("status") != "temp"), key=_card_at, default=None)
+    if card:
+        out.append(f"- Done: {_card_at(card)[:10]}{_one(card.get('title'))} · work outside a plan (card {str(card.get('__id') or card.get('id'))[:8]})")
+    return "\n".join(out)
+
+
+def direct_all(store) -> str:
+    """Every project's direct report in one answer: the projects with a run going now first, then by their latest
+    work, down to the idle ones; under each running plan the call that sends its reporter. An archived project is not in it."""
+    blocks = []
+    for p in all_projects(store):
+        if p.get("archivedAt"):
+            continue
+        pid = p["id"]
+        cmds = [c for c in store.find("commands", [("@project", "==", pid)], with_id=True) if not c.get("reportBy")]
+        inbox = store.find("inbox", [("@project", "==", pid)], with_id=True)
+        rows = report_rows(store, pid, cmds, inbox)
+        live = [r for r in rows if r["live"]]
+        at = max([str(c.get("createdAt") or "") for c in cmds] + [_card_at(i) for i in inbox] + [r["at"] for r in rows] + [""])
+        text = f"## {pid}: {p.get('name') or pid} · last work {at[:10] or 'never'}\n" + direct_report(store, pid, cmds, inbox)
+        for r in live:
+            text += (f"\nRunning now: plan \"{_one(r['plan'].get('title'), 70)}\". Ask it with "
+                     f"project_report(project=\"{pid}\", plan=\"{r['plan']['id']}\").")
+        blocks.append(((1 if live or any(c.get("status") in RUN_LIVE for c in cmds) else 0, at), text))
+    blocks.sort(key=lambda b: b[0], reverse=True)
+    going = sum(b[0][0] for b in blocks)
+    return (f"Direct report of {len(blocks)} projects, read from the data and the run log, no reporter run; {going} with work "
+            "going now. Latest work first, idle projects last. A reporter is sent only into a plan with a run going now.\n\n"
+            + "\n\n".join(b[1] for b in blocks))
+
+
+def report_prompt(name: str, question: str, plan: dict | None = None, now: str = "") -> str:
+    only = "" if not plan else (
+        f"- Report on one plan only: \"{_one(plan.get('title'), 120)}\" (id {plan.get('id')}). A run of it is going now"
+        + (f" ({now})" if now else "") + ". Read it with plan_get; say what the running session does now, what is done, "
+        "what is open and what waits for the owner. The other plans are reported from the data without you.\n")
     return (f"You are a reporter inside the project \"{name}\". The Report leader of this dashboard sent you, for the owner.\n\n"
             "Rules of this run:\n"
             "- Read-only. Change no file, start no build, no job and no other agent, write no record, post no card "
             "(no inbox_result, inbox_ask, inbox_suggest, record_add, plan_start).\n"
+            + only +
             "- Read this project's knowledge base with record_query(about=...), its plans with plan_get, and, when this "
             "folder is a git checkout, its newest pushed commits: git fetch, then git log origin/HEAD (the local branch "
             "can be behind; never report from it alone).\n"
@@ -697,38 +827,64 @@ def reports_going(store) -> list[dict]:
     return [c for st in REPORT_LIVE for c in store.where("commands", "status", st) if c.get("reportBy")]
 
 
-def report_folder(store, pid: str, fallback: str) -> str:
-    """Where the reporter runs: the folder of the project's newest plan that has one, else the asking session's."""
-    own = sorted((p for p in plans_of(store, pid) if p.get("cwd")), key=lambda p: str(p.get("updatedAt") or p.get("createdAt") or ""), reverse=True)
-    return str(own[0]["cwd"]) if own else fallback
+NO_RUNNING = "No plan of this project has a run going now, so no reporter is sent. Its report, from the data and the run log:"
 
 
-def start_report(store, session_id: str, command: dict | None, machine: str, cwd: str, project: str, question: str) -> str:
-    """Writes the reporter's start command and returns its id. ValueError with the reason when it is refused: the
-    asker is not free, the project is unknown (the reason carries the project map), or a reporter is going."""
+def start_report(store, session_id: str, command: dict | None, machine: str, cwd: str, project: str, question: str,
+                 plan: str = "") -> str:
+    """Writes the start command of a reporter for one plan that has a run going now (plan: its id; empty: the
+    project's running plan with the newest work) and returns its id. ValueError with the answer when no reporter is
+    sent: the asker is not free, the project is unknown (the project map), no plan of it runs now or the named plan
+    does not (the direct report, read from the data), or a reporter is going."""
     import uuid
 
     if not is_free(store, command, session_id):
         raise ValueError(REPORT_ONLY_FREE)
+    if project in ALL:
+        raise ValueError(direct_all(store))
     p = get(store, project)
     if not p:
         raise ValueError(("" if project in ("", "?") else f"No project {project!r}.\n") + project_map(store))
+    live = running_plans(store, project)
+    row = next((r for r in live if not plan or r["plan"]["id"] == plan), None)
+    if not row:
+        why = NO_RUNNING if not plan else f"Plan {plan!r} of this project has no run going now, so no reporter is sent. The project's report, from the data and the run log:"
+        raise ValueError(why + "\n" + direct_report(store, project))
     going = reports_going(store)
     if going:
         g = going[0]
         raise ValueError(f"Refused: one reporter at a time. Reporter {g['id']} is {g.get('status')} in project "
                          f"{g.get('project')}; wait for it with project_report(id=\"{g['id']}\").")
-    c = command or {}
+    c, pl = command or {}, row["plan"]
     cid = uuid.uuid4().hex[:20]
     q = " ".join(str(question or "").split())[:2000]
     store.put_many({f"commands/{cid}": {
-        "id": cid, "action": "start", "machine": machine, "folder": report_folder(store, project, cwd),
-        "prompt": report_prompt(str(p.get("name") or project), q), "project": project, "readOnly": True,
-        "reportBy": session_id, "reportFor": str(c.get("id") or ""), "ownerText": f"Report: {q or REPORT_Q}"[:300],
+        "id": cid, "action": "start", "machine": machine, "folder": str(pl.get("cwd") or "") or report_folder(store, project, cwd),
+        "prompt": report_prompt(str(p.get("name") or project), q, pl, _one((row["live"][0].get("headline") or {}).get("now"))),
+        "project": project, "readOnly": True, "reportBy": session_id, "reportFor": str(c.get("id") or ""), "reportPlan": pl["id"],
+        "ownerText": f"Report on plan {_one(pl.get('title'), 80)}: {q or REPORT_Q}"[:300],
         **({"mode": c["permissionMode"]} if c.get("permissionMode") in ("auto", "manual") else {}),
         **({k: c[k] for k in ("model", "effort") if c.get(k)}),
         "status": "new", "createdAt": _now()}})
     return cid
+
+
+def report_rest(store, cid: str) -> str:
+    """After a reporter's report: the rest of its project from the data (its own plan left out), and the other plans
+    that run now, each with the call that asks it."""
+    c = store.get(f"commands/{cid}") or {}
+    pid = str(c.get("project") or "")
+    if not pid or not get(store, pid):
+        return ""
+    more = [r for r in running_plans(store, pid) if r["plan"]["id"] != c.get("reportPlan")]
+    return ("\n\nThe rest of this project, from the data and the run log (no reporter):\n" + direct_report(store, pid, skip=str(c.get("reportPlan") or ""))
+            + "".join(f"\nAlso running now: plan \"{_one(r['plan'].get('title'), 70)}\". Ask it with project_report(project=\"{pid}\", plan=\"{r['plan']['id']}\")." for r in more))
+
+
+def report_folder(store, pid: str, fallback: str) -> str:
+    """Where a reporter runs when its plan has no folder: the folder of the project's newest plan that has one, else the asking session's."""
+    own = sorted((p for p in plans_of(store, pid) if p.get("cwd")), key=lambda p: str(p.get("updatedAt") or p.get("createdAt") or ""), reverse=True)
+    return str(own[0]["cwd"]) if own else fallback
 
 
 def report_state(store, cid: str, out_dir=None) -> tuple[str, str]:
@@ -756,11 +912,11 @@ def report_state(store, cid: str, out_dir=None) -> tuple[str, str]:
 # -- The project's report, without an ask (the owner, 2026-12-27) -------------------------------------------------------
 # "I want the project avatar has their report with latest status display without need to ask, leader is used as another
 # automation case"; "C. Both"; on the full flow preview (avatar-report/preview-v3.html): "ok good build and push it now".
-# Two halves: status() is the live part, read from the records on every open (no run); run_ended() keeps the written
-# part fresh: when a project's last run ends, one read-only reporter is sent into it, at most one per project per hour
-# and one at a time over the dashboard; its report is kept in projectReports/<project>.
+# Two halves: status() is the live part, read from the records on every open (no run); the written part was a reporter
+# sent by run_ended() when a project's last run ended. Since 2026-12-29 ("no run sub agent for all plans ... the rest
+# read from log, data and then report directly") the written part is direct_report(), made on every open with no run;
+# the reporters' old texts stay in projectReports/<project>, read by nothing.
 
-REPORT_EVERY_S = 3600
 CHECK_ACTIONS = ("evidence", "step_check", "check")   # the Office's QA runs (web office3d/model.ts CHECKS)
 RUN_LIVE = ("new", "waiting", "running", "paused", "stopping", "queued")
 
@@ -829,7 +985,7 @@ def status(store, pid: str) -> dict:
                       for i in inbox if i.get("status") == "open"],
             "newest": newest and {"id": newest["__id"], "title": str(newest.get("title") or ""), "at": str(newest.get("createdAt") or ""),
                                   "status": str(newest.get("status") or "")},
-            "report": store.get(f"projectReports/{pid}")}
+            "report": {"at": _now(), "text": direct_report(store, pid, cmds, inbox), "costUsd": 0.0, "direct": True}}
 
 
 def project_of_run(store, c: dict) -> str:
@@ -841,34 +997,41 @@ def project_of_run(store, c: dict) -> str:
     return ""
 
 
-def run_ended(store, c: dict, text: str = "") -> str:
-    """After every run's end (runs.py _finish). A reporter that ended keeps its report as the project's newest; any
-    other run of a project, when no other run of that project is still going, sends one read-only reporter into it,
-    at most once per project per hour and one reporter at a time. Returns the reporter's id, or ""."""
-    import uuid
+def inherited(store, c: dict) -> str:
+    """The project a message run takes from its parent session when it names none and no plan: an answer on a review
+    or a question, an ask back, a message (the owner, 2026-12-30: "review message not inherit the project from parent
+    fix and push it"). The parent session's project: the owner's move of it, else its plan's, else the newest of its
+    runs that worked in a project; a session made by a fresh handoff (freshFrom) reads the session it came from too.
+    "" when the parent worked in no project (a free session stays free)."""
+    from .family import parent_session
 
-    pid = project_of_run(store, c)
-    if c.get("reportBy"):
-        if pid and c.get("status") == "done" and text.strip():
-            store.put_many({f"projectReports/{pid}": {"id": pid, "cid": c.get("id"), "at": _now(), "text": text.strip()[:12000],
-                                                      "costUsd": c.get("costUsd"), "model": c.get("model") or "", "effort": c.get("effort") or "",
-                                                      "auto": c.get("reportBy") == "auto"}})
+    if c.get("project") or c.get("planId") or c.get("action") != "message":
         return ""
-    if not pid or not get(store, pid) or get(store, pid).get("archivedAt") or c.get("action") in ("coordinator", "ask_run", "glance"):
-        return ""
-    last = store.get(f"projectReports/{pid}") or {}
-    if _age_h(last.get("at") or "") * 3600 < REPORT_EVERY_S or reports_going(store):
-        return ""
-    if any(x.get("status") in RUN_LIVE and x.get("id") != c.get("id") and not x.get("reportBy")
-           for x in store.find("commands", [("@project", "==", pid)])):
-        return ""   # not the project's last run: the report waits for the last one to end
-    if any(_age_h(x.get("createdAt") or "") * 3600 < REPORT_EVERY_S for x in store.find("commands", [("@project", "==", pid)]) if x.get("reportBy") == "auto"):
-        return ""   # a reporter started within the hour (it may have failed with no report)
-    p = get(store, pid) or {}
-    cid = uuid.uuid4().hex[:20]
-    store.put_many({f"commands/{cid}": {
-        "id": cid, "action": "start", "machine": c.get("machine") or "", "folder": report_folder(store, pid, str(c.get("folder") or "")),
-        "prompt": report_prompt(str(p.get("name") or pid), ""), "project": pid, "readOnly": True, "reportBy": "auto",
-        "reportFor": str(c.get("id") or ""), "ownerText": f"Report: {REPORT_Q}",
-        **({"model": c["model"]} if c.get("model") else {}), "effort": "medium", "status": "new", "createdAt": _now()}})
-    return cid
+    sid = parent_session(store, c)
+    ids = {p["id"] for p in all_projects(store)}
+    seen: set[str] = set()
+    while sid and sid != "unknown" and sid not in seen and len(seen) < 10:
+        seen.add(sid)
+        row = store.get(f"{PICKS}/{sid}")
+        if str((row or {}).get("project") or "") in ids:
+            return str(row["project"])
+        held = sorted(store.where("plans", "sessionId", sid), key=lambda p: str(p.get("updatedAt") or p.get("createdAt") or ""))
+        for p in reversed(held):
+            pj = str(p.get("project") or "")
+            return pj if pj in ids else default_project(store)
+        runs = sorted((r for r in store.where("commands", "sessionId", sid) if r.get("action") in RUNS and r.get("id") != c.get("id")),
+                      key=lambda r: str(r.get("createdAt") or ""), reverse=True)
+        for r in runs:
+            pj = project_of_run(store, r)
+            if pj in ids:
+                return pj
+        sid = next((str(r["freshFrom"]) for r in runs if r.get("freshFrom")), "")
+    return ""
+
+
+def run_ended(store, c: dict, text: str = "") -> str:
+    """After every run's end (runs.py _finish). Sends no reporter (the owner, 2026-12-29: "no run sub agent for all
+    plans, only active running plan got a sub agent to ask, the rest read from log, data and then report directly"):
+    when a project's last run has ended no plan of it runs, so its report is the direct one, written from the data on
+    every open (status). Before, this sent one reporter per project per hour: 18 runs, $27.01 in 3 days. Returns ""."""
+    return ""
