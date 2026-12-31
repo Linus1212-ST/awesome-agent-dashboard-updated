@@ -5,6 +5,7 @@
 // river and harbour) and exported as meshes (public/town3d/city.bin + city.json). Here: a free camera (drag turns and
 // tilts, Shift or right drag pans, wheel or pinch zooms), cars on the rings and avenues, robots walking, the Ferris wheel,
 // the carousel and the globe turning, noon and night (lamps on), rain and snow. One house per project, nothing else.
+import { scenesHeld } from "./hold";
 import type { Stage } from "./stage";
 import { styleOf, type Tod } from "./styles";
 import { makeFloor, ROLE_RGB, RIG, poseOf, type CutMan, type Nav } from "./cutFloor";
@@ -554,7 +555,12 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   // and the order dock (on a phone no dot, name or walker tag stands on it); the owner, 2026-12-25: "Hide covered names
   // while the box is open", "Add the dock to the phone keep-out zone"
   let coverZ: number[][] = [], dockZ: number[][] = [], cornerZ: number[][] = [], barZ: number[][] = [];
-  let tagNear: { id: string; px: number; near: boolean; shown: boolean; waits: number }[] = [];   // the house tags' near rule now (the checks read it)
+  let tagNear: { id: string; px: number; near: boolean; shown: boolean; waits: number; hover?: boolean }[] = [];   // the house tags' near rule now (the checks read it)
+  // the mouse near a house shows its name, as a hover (the owner, 2026-12-30: "check the office view when mouse close to
+  // building then the building name show up like hover, now this feature is missing"): the pointer's place (view units)
+  // and the house its ray enters; with no house under it, the house whose axis (foot to roof) passes within HOVER_PX
+  let hoverAt: number[] | null = null, hoverHit: string | null = null, hoverId = "";
+  const HOVER_PX = 60;
   let hallAt: Record<string, V3> = {}, leaderAt: V3 | null = null, leaderFt: V3 | null = null, hallWalls = "", hallOver = 0, hallOnFloor = 0, hallQuad: number[][] | null = null, hallPer: number[] = [];
   // the avatars' feet, and the hall on screen (its top edge, its bottom edge, its middle, in view units): the names stand
   // in rows outside the hall, the far side's above it and the near side's below it, each with a leader to its avatar
@@ -675,6 +681,7 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
   let raf = 0, alive = true;
   const frame = (now: number) => {
     if (!alive) return;
+    if (scenesHeld()) { raf = requestAnimationFrame(frame); return; } // a full-screen view (the Total report) lies on top
     const t = now / 1000;
     if (fly) { const u = Math.min(1, (now - fly.t0) / fly.ms), k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2, f = fly.from, g = fly.to;
       view.tx = f.tx + (g.tx - f.tx) * k; view.ty = f.ty + (g.ty - f.ty) * k; view.tz = f.tz + (g.tz - f.tz) * k;
@@ -986,13 +993,22 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     // at least nearPx() tall on screen, hides again under 85% of it; a house that waits on the owner keeps its tag and its !
     // (the 2026-12-20 "!" order, held until the owner picks); the ≡ menu's "All" shows every tag
     const nearOn = !dots && !inHall && focus.kind === "town" && !tagsAll(), NP = nearPx(), tn: typeof tagNear = [];
+    // the hovered house: the one under the pointer, else the nearest axis within HOVER_PX (css px); the one hovered now keeps
+    // its name up to 1.3 times as far, so the name does not blink at the edge
+    let hov = "";
+    if (nearOn && hoverAt) { if (hoverHit && order.some((o) => o.h.t.id === hoverHit)) hov = hoverHit;
+      else { let bd = HOVER_PX; const sx = cw / VW, sy = chh / VH;
+        for (const o of order) { if (!o.base || !o.foot) continue; const ax = o.base[0] * sx, ay = o.base[1] * sy, bx = o.foot[0] * sx, by = o.foot[1] * sy, px = hoverAt[0] * sx, py = hoverAt[1] * sy;
+          const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2)), d = Math.hypot(px - ax - t * vx, py - ay - t * vy) / (o.h.t.id === hoverId ? 1.3 : 1);
+          if (d < bd) { bd = d; hov = o.h.t.id; } } } }
+    hoverId = hov;
     for (const o of order) {
       const el = tags[o.h.t.id]; if (!el) continue; const p = o.top;
       if (focus.kind !== "town" && !inHall) { el.style.visibility = "hidden"; continue; }
       if (!p || p[0] < -50 || p[0] > VW + 50 || p[1] < -50 || p[1] > VH + 50) { el.style.visibility = "hidden"; continue; }
-      if (nearOn) { const px = o.base && o.foot ? (o.base[1] - o.foot[1]) / VH * chh : 0, was = el.dataset.near === "1", near = px >= (was ? NP * 0.85 : NP);
+      if (nearOn) { const px = o.base && o.foot ? (o.base[1] - o.foot[1]) / VH * chh : 0, was = el.dataset.near === "1", hover = o.h.t.id === hov, near = hover || px >= (was ? NP * 0.85 : NP);
         if (near !== was) { if (near) el.dataset.near = "1"; else delete el.dataset.near; }
-        tn.push({ id: o.h.t.id, px: Math.round(px), near, shown: near || o.waits > 0, waits: o.waits });
+        tn.push({ id: o.h.t.id, px: Math.round(px), near, shown: near || o.waits > 0, waits: o.waits, hover });
         if (!near && o.waits === 0) { el.style.visibility = "hidden"; continue; } }
       else if (el.dataset.near) delete el.dataset.near;
       const free = el.dataset.open !== "1" && !(el === document.activeElement && el.matches(":focus-visible")); let far = free && ++named > most;
@@ -1454,7 +1470,9 @@ export async function runTown3d(st: Stage, towers: TownTower[], tags: Record<str
     shipTags: (tag: HTMLElement | null, leader: HTMLElement | null) => { shipTag = tag; leaderTag = leader; },
     /** the hall now (the Office checks): its file read, the avatars standing, the walls whole, projects with no bay */
     /** the house tags' near rule now: each house's height on screen (px), near, shown; mode near or all */
-    tagNow: () => ({ mode: tagsAll() ? "all" : "near", near: nearPx(), houses: tagNear }),
+    tagNow: () => ({ mode: tagsAll() ? "all" : "near", near: nearPx(), houses: tagNear, hover: hoverId }),
+    /** the mouse over the town (view units), null when it leaves or presses: the house under or near it shows its name */
+    hover: (vx: number | null, vy = 0) => { if (vx === null || focus.kind !== "town") { hoverAt = null; hoverHit = null; return; } hoverAt = [vx, vy]; const h = api.hit(vx, vy); hoverHit = h && !h.startsWith("__") ? h : null; },
     hallNow: () => ({ file: !!hallMan, level: +SHIP.lv.toFixed(3), avatars: Object.keys(hallAt).length, leader: !!leaderAt, walls: hallWalls, over: hallOver, onFloor: hallOnFloor, per: hallPer, bays: (hallMan?.slots.length ?? 0) + (hallMan?.hall2?.slots.length ?? 0), focus: focus.kind, flying: !!fly }),
     shipHold: (a: number | null) => { SHIP.hold = a; }, shieldHold: (p: number | null) => { SHIELD.hold = p; }, shieldNow: () => ({ on: SHIELD.on, bands: shieldIds.length, look: SLOOK, fx: !!fxAdd }), shipNow: () => ({ ...SHIP }), hasShip: () => !!ship,
     /** the ship's box on screen in view units (the Office checks: no label lies on the ship) */

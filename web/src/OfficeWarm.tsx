@@ -38,6 +38,7 @@ import { FloorRows, WarmFloors, type Anchors } from "./OfficeFloorRows";
 import { GalaxyView } from "./OfficeGalaxy";
 import { AskSheet, UxAskSheet, NowPanel, OrderDock, PanelHead, RUN_AT_WORK, RUN_HELD, Row, RunStrip, runTime, useDraft, type Panel } from "./OfficeOrch";
 import { ProjectReport } from "./ProjectReport";
+import { TotalReport, onTotalReport } from "./TotalReport";
 import { officeBack, type OfficeWhere } from "./officeNav";
 import { OfficeNavProvider, useOfficeNav, type OfficeNav, type Pane } from "./OfficePane";
 import { ItemPane } from "./OfficeItem";
@@ -200,6 +201,8 @@ export function OfficeMenu({ items, stats, theme, onTheme, sky = true, onWaits }
             : <span className="muted">Nothing waits</span>}</div>
           {/* the frontoffice panes the backoffice tabs had (the owner, 2026-12-30: G11 to G14 "A. Build in the Office") */}
           {nav && <>
+            {/* the Total report (the owner, 2026-12-31: "C. Both": this row and the chip in the Report hall corner) */}
+            <div className="ow-cm-r"><span>▣ Total report</span><button data-menu="total" onClick={() => { setOpen(false); nav.open({ kind: "total" }); }}>Open</button></div>
             <div className="ow-cm-r"><span>Projects</span><button data-menu="projects" onClick={() => { setOpen(false); nav.open({ kind: "projects" }); }}>Open</button></div>
             <div className="ow-cm-r"><span>Records</span><button data-menu="records" onClick={() => { setOpen(false); nav.open({ kind: "records" }); }}>Open</button></div>
             <div className="ow-cm-r"><span>Cost{cost ? <> · <b>{cost}</b></> : null}</span><button data-menu="cost" onClick={() => { setOpen(false); nav.open({ kind: "cost" }); }}>Open</button></div>
@@ -246,6 +249,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
     toFloor: (project, plan) => { setPanes([]); go({ at: "floor", project, plan, view: "office" }); },
     toHouse: (project) => { setPanes([]); go({ at: "building", project }); },
   };
+  useEffect(() => onTotalReport(() => openPane({ kind: "total" })), []); // openTotalReport() from anywhere in the page
   const onOpenItem = full || !outItem ? nav.openItem : outItem;
   const onOpenSession = full || !outSession ? nav.openSession : outSession;
   const paneOf = (p: Pane) => {
@@ -260,6 +264,7 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
       case "records": return <RecordsPane key={k} q={p.q} onClose={close} onBack={back} />;
       case "cost": return <CostPane key={k} onClose={close} onBack={back} />;
       case "bridge": return bridges ? <BridgePane key={k} onClose={close} onBack={back} b={bridges} /> : null;
+      case "total": return <TotalReport key={k} projects={projects} onClose={close} />;
     }
   };
   const plans = all ?? [];
@@ -527,6 +532,9 @@ export function OfficeWarm({ plans: _shown, onOpenItem: outItem, onOpenSession: 
               <OfficeMenu onWaits={() => showWaits(true)} items={open} stats={[["Projects", String(towers.length)]]} />
               <button className="ow-cm-t" title="Back to the town from the mothership (Esc)" onClick={() => go({ at: "town" })}><span aria-hidden="true">‹{" "}</span>Back (Esc)</button>
               <span className="ow-cm-t ow-tc-t" title="The hall of the Report mothership: one avatar per project, the Report leader on the dais. Tap a project's name to go to its house.">Report · hall</span>
+              {/* the Total report chip (the owner, 2026-12-31: "C. Both"; on a phone it takes a second line under the corner) */}
+              <i className="ow-tr-br" aria-hidden="true" />
+              <button className="ow-cm-t ow-tr-chip" data-act="total" title="The Total report: every project and plan on the machine screen" onClick={() => nav.open({ kind: "total" })}>▣ Total report</button>
             </div>
           </div>
         )}
@@ -657,7 +665,11 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
   const onPanel = (t: EventTarget) => !!(t as Element).closest(".oo-panel");
   const down = (e: React.PointerEvent) => { if (onPanel(e.target)) return; pts.current.set(e.pointerId, [e.clientX, e.clientY]); dragged.current = false; panMode.current = e.shiftKey || e.button === 2; if (pts.current.size === 2) { const [a, b] = [...pts.current.values()]; pinch.current = Math.hypot(a[0] - b[0], a[1] - b[1]); } };
   const move = (e: React.PointerEvent) => {
-    const was = pts.current.get(e.pointerId), u = unit(); if (!was || !u) return;
+    const was = pts.current.get(e.pointerId), u = unit();
+    // a mouse with no button down: the house under or near it shows its name (the owner, 2026-12-30: "when mouse close to building then the building name show up like hover")
+    if (!was && u && e.pointerType === "mouse" && !pts.current.size) { if (onPanel(e.target)) scene.current?.hover(null); else scene.current?.hover((e.clientX - u.r.left) * u.k, (e.clientY - u.r.top) * u.ky); return; }
+    if (!was || !u) return;
+    if (dragged.current) scene.current?.hover(null);
     if (dragged.current) moved.current[here()] = true;
     if (pts.current.size >= 2) { const [a0, b0] = [...pts.current.values()]; pts.current.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.current.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch.current) scene.current?.zoomAt(d / pinch.current, ((a[0] + b[0]) / 2 - u.r.left) * u.k, ((a[1] + b[1]) / 2 - u.r.top) * u.ky); pinch.current = d; dragged.current = true;
@@ -674,7 +686,7 @@ function Town({ towers, onPick, onShip, onUx, onUxAsk, onAsk, onReport, menu, le
     el.addEventListener("wheel", wheel, { passive: false }); return () => el.removeEventListener("wheel", wheel);
   }, []);
   return (
-    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="ow-fill ow-town" data-tod={tod} data-wx={wx} onContextMenu={(e) => e.preventDefault()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => scene.current?.hover(null)}>
       {menu && atTown && (
         <div className="ow-head-c ow-tc">
           {menu}
